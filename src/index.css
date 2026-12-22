@@ -1,0 +1,223 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-page: #fff8f2;
+  --bg-surface: #ffffff;
+  --bg-surface-soft: #fdf0f3;
+  --bg-surface-mint: #eef7f0;
+  --bg-surface-butter: #fff6e5;
+  --bg-glass: rgba(255, 252, 248, 0.88);
+  --text-primary: #442c38;
+  --text-secondary: #7c5c6b;
+  --text-muted: #9e828f;
+  --border-soft: #f2dce2;
+  --accent-pink: #ee6f91;
+  --accent-pink-soft: #fbd8e1;
+  --accent-mint: #5ca674;
+  --accent-mint-soft: #dff2e5;
+  --accent-amber: #e29b38;
+  --accent-amber-soft: #fcebd2;
+  --accent-sky: #5c9bd6;
+  --shadow-card: 0 8px 24px -10px rgba(120, 74, 92, 0.14);
+  --shadow-float: 0 14px 32px -12px rgba(214, 108, 138, 0.3);
+}
+
+.dark {
+  --bg-page: #1b151c;
+  --bg-surface: #271f28;
+  --bg-surface-soft: #332634;
+  --bg-surface-mint: #213029;
+  --bg-surface-butter: #332a1e;
+  --bg-glass: rgba(33, 25, 34, 0.9);
+  --text-primary: #f7ecf0;
+  --text-secondary: #ccb4c0;
+  --text-muted: #9d8692;
+  --border-soft: #433446;
+  --accent-pink: #f48ba6;
+  --accent-pink-soft: #4c2a3a;
+  --accent-mint: #77c28d;
+  --accent-mint-soft: #243b2d;
+  --accent-amber: #f0b55b;
+  --accent-amber-soft: #3e311f;
+  --accent-sky: #7cb3e6;
+  --shadow-card: 0 10px 28px -12px rgba(0, 0, 0, 0.45);
+  --shadow-float: 0 14px 32px -12px rgba(0, 0, 0, 0.55);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg-page);
+    color: var(--text-primary);
+    font-family: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue',
+      Arial, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: contain;
+    min-height: 100dvh;
+  }
+
+  button,
+  a,
+  input,
+  textarea,
+  select {
+    font-family: inherit;
+  }
+}
+
+.card-cozy {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  border-radius: 22px;
+  box-shadow: var(--shadow-card);
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #f27c9c 0%, #e55e82 100%);
+  color: #ffffff;
+  font-weight: 700;
+  border-radius: 16px;
+  box-shadow: 0 8px 18px -6px rgba(229, 94, 130, 0.45);
+  transition: transform 140ms ease, opacity 140ms ease, box-shadow 140ms ease;
+}
+
+.btn-primary:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn-soft {
+  background: var(--bg-surface-soft);
+  color: var(--text-primary);
+  border: 1px solid var(--border-soft);
+  font-weight: 700;
+  border-radius: 14px;
+  transition: transform 120ms ease, background-color 120ms ease;
+}
+
+.btn-soft:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.safe-pb {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.safe-pt {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+}
+
+/* Lightweight GPU-only cozy animations */
+@keyframes tg-breathe {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-4px) scale(1.02);
+  }
+}
+
+@keyframes tg-sway {
+  0%,
+  100% {
+    transform: rotate(-2deg);
+  }
+  50% {
+    transform: rotate(2deg);
+  }
+}
+
+@keyframes tg-pop {
+  0% {
+    transform: scale(0.9);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.04);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes tg-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes tg-float-heart {
+  0% {
+    transform: translateY(0) scale(0.8);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-42px) scale(1.2);
+    opacity: 0;
+  }
+}
+
+.anim-breathe {
+  animation: tg-breathe 3.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.anim-sway {
+  animation: tg-sway 3.6s ease-in-out infinite;
+  transform-origin: bottom center;
+  will-change: transform;
+}
+
+.anim-pop {
+  animation: tg-pop 240ms ease-out both;
+}
+
+.anim-heart {
+  animation: tg-float-heart 950ms ease-out forwards;
+}
+
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--bg-surface-soft) 25%,
+    var(--border-soft) 50%,
+    var(--bg-surface-soft) 75%
+  );
+  background-size: 200% 100%;
+  animation: tg-shimmer 1.4s ease infinite;
+  border-radius: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-breathe,
+  .anim-sway,
+  .anim-pop,
+  .anim-heart,
+  .skeleton {
+    animation: none !important;
+  }
+}
+
+/* Hide horizontal scrollbar on pill tabs */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

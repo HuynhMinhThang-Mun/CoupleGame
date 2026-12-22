@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+dev-dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Environment variables & Secrets (NEVER commit secrets!)
+.env
+.env.local
+.env.*.local
+supabase/.temp/
+supabase/.branches/
+
+# Playwright / Test artifacts
+playwright-report/
+test-results/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Capacitor future builds
+android/
+ios/

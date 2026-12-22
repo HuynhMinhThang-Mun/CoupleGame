@@ -1,0 +1,82 @@
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { safeStorageGet, safeStorageRemove, safeStorageSet } from '@/platform/adapter';
+
+const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL ?? '').trim();
+const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY ?? '').trim();
+
+export const isSupabaseConfigured =
+  supabaseUrl.length > 0 &&
+  supabaseAnonKey.length > 0 &&
+  !supabaseUrl.includes('your-project-id') &&
+  !supabaseAnonKey.includes('your-anon-public-key');
+
+/**
+ * Resilient storage adapter for Supabase Auth.
+ * Guarantees auth tokens persist across app restarts, device reboots,
+ * and transient network failures without throwing exceptions.
+ */
+const persistentAuthStorage = {
+  getItem: (key: string) => safeStorageGet(key),
+  setItem: (key: string, value: string) => safeStorageSet(key, value),
+  removeItem: (key: string) => safeStorageRemove(key),
+};
+
+let clientInstance: SupabaseClient | null = null;
+
+export function getSupabase(): SupabaseClient | null {
+  if (!isSupabaseConfigured) return null;
+  if (!clientInstance) {
+    clientInstance = createClient(supabaseUrl, supabaseAnonKey, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+        flowType: 'pkce',
+        storageKey: 'together-garden-auth-v1',
+        storage: persistentAuthStorage,
+      },
+      realtime: {
+        params: {
+          eventsPerSecond: 6,
+        },
+      },
+    });
+  }
+  return clientInstance;
+}
+
+/**
+ * Maps Supabase Auth / Postgres RPC errors to friendly Vietnamese messages.
+ * Never logs out the user on network timeouts or offline errors.
+ */
+export function isNetworkError(err: unknown): boolean {
+  const msg = String((err as { message?: string })?.message ?? err ?? '').toLowerCase();
+  return (
+    msg.includes('failed to fetch') ||
+    msg.includes('networkerror') ||
+    msg.includes('network request failed') ||
+    msg.includes('load failed') ||
+    msg.includes('timeout') ||
+    msg.includes('offline')
+  );
+}
+
+export function formatErrorVi(err: unknown): string {
+  const raw = String((err as { message?: string })?.message ?? err ?? '');
+  if (!raw) return 'Có lỗi xảy ra, vui lòng thử lại.';
+  if (isNetworkError(err)) return 'Mất kết nối mạng tạm thời. Dữ liệu vẫn an toàn trên máy.';
+
+  // Extract custom Vietnamese message after CODE: prefix
+  const colonMatch = raw.match(/^[A-Z0-9_]+:\s*(.+)$/);
+  if (colonMatch?.[1]) return colonMatch[1];
+
+  const lower = raw.toLowerCase();
+  if (lower.includes('invalid login credentials')) return 'Email hoặc mật khẩu chưa chính xác.';
+  if (lower.includes('user already registered')) return 'Email này đã được đăng ký rồi.';
+  if (lower.includes('email not confirmed'))
+    return 'Vui lòng xác nhận email trước khi đăng nhập (hoặc kiểm tra hộp thư spam).';
+  if (lower.includes('password should be at least')) return 'Mật khẩu cần tối thiểu 6 ký tự.';
+  if (lower.includes('rate limit')) return 'Thao tác quá nhanh, vui lòng đợi một chút.';
+  if (lower.includes('jwt expired')) return 'Phiên đăng nhập đang tự làm mới, vui lòng thử lại.';
+  return raw.length > 140 ? 'Thao tác chưa thể hoàn tất. Vui lòng thử lại sau.' : raw;
+}

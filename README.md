@@ -1,0 +1,57 @@
+# 🌱 Together Garden — Không Gian Cặp Đôi Riêng Tư (PWA)
+
+Ứng dụng couple game riêng tư dành riêng cho **hai người yêu nhau** với hai tài khoản độc lập, cùng chia sẻ thú cưng, nông trại, nhà cửa, kinh tế và kỷ niệm.
+
+- **Giao diện**: Mobile-first, phong cách Cozy / Warm / Pastel, hỗ trợ Light & Dark Mode, 100% đồ họa SVG & thiết kế riêng.
+- **Nền tảng**: Progressive Web App (PWA) cài trực tiếp lên **Android** và **iPhone** (không cần Google Play / App Store). Kiến trúc sẵn sàng đóng gói **Capacitor** thành APK/IPA sau này (`capacitor.config.ts` + `src/platform/adapter.ts`).
+- **Backend**: **Supabase Free Tier** (Auth + PostgreSQL + RLS + Realtime + Edge Functions).
+- **Hosting**: **Cloudflare Pages Free Tier** (HTTPS, CDN toàn cầu, `_headers` bảo mật).
+
+---
+
+## ✨ Tính năng đã hoàn thiện trong mã nguồn
+
+| Phân hệ | Chi tiết |
+| :--- | :--- |
+| **Auth & Couple Linking** | Đăng ký, đăng nhập, quên mật khẩu, lưu phiên bền vững (`persistSession` + `autoRefreshToken`), không logout khi rớt mạng tạm thời. Ghép đôi bằng mã **6 chữ số** hết hạn sau 15 phút, giới hạn tốc độ chống dò mã, **xác nhận hai chiều**, khóa cứng tối đa **2 thành viên / Couple Space** bằng DB trigger. |
+| **Shared Pets** | Nhận nuôi (Cún, Mèo, Thỏ, Gấu trúc, Cáo, Shiba; bé đầu miễn phí), tùy chỉnh tên & màu lông, phụ kiện mở khóa theo cấp. Cho ăn, tắm, chơi đùa, vuốt ve, ngủ/thức. Chỉ số suy giảm/hồi phục tính bằng **thời gian UTC máy chủ**. |
+| **Shared Farm** | 16 ô đất (4 mở sẵn), 8 loại cây trồng, tưới nước & bón phân rút ngắn thời gian, thu hoạch chống gian lận giờ máy (`now() >= ready_at`), 6 loài vật nuôi, Cửa hàng Mua/Bán, Đơn hàng NPC, Bếp chế biến 4 công thức. |
+| **Shared Home** | 3 phòng bài trí nội thất/đồ trang trí, 5 công trình nâng cấp (`Nhà chính`, `Phòng thú cưng`, `Chuồng trại +2 chỗ`, `Nhà kính -5% thời gian trồng`, `Bếp bánh`), Kho đồ chung. |
+| **Couple Space** | Đếm ngày yêu, chia sẻ tâm trạng hai chiều, hộp thư tình yêu, nhật ký chung, hỏi đáp đôi (chỉ mở khóa câu trả lời đối phương sau khi bạn trả lời — bảo vệ bằng RLS!), mini-game **Lật Thẻ Khu Vườn** có thưởng xu. |
+| **Daily Activities** | Điểm danh chuỗi ngày (streak), nhiệm vụ Ngày / Tuần / Đôi, thành tích chung. |
+| **Offline-first & Sync** | IndexedDB cache & hàng đợi thao tác ngoại tuyến (`idempotency_key` chống cộng/trừ 2 lần), kênh Realtime gộp duy nhất cho mỗi cặp đôi, tự động đồng bộ bù khi có mạng lại. |
+| **Web Push** | Service Worker (`src/sw.ts`) + Supabase Edge Function (`supabase/functions/send-push/index.ts`) hỗ trợ Android PWA & iOS Home Screen PWA. |
+
+---
+
+## 🚀 Chạy nhanh trên máy local
+
+```bash
+# 1. Cài dependencies
+npm install
+
+# 2. Tạo file biến môi trường từ mẫu
+cp .env.example .env.local
+# Điền VITE_SUPABASE_URL và VITE_SUPABASE_ANON_KEY (xem docs/SETUP_AND_DEPLOY.md)
+
+# 3. Chạy dev server
+npm run dev
+
+# 4. Kiểm tra toàn bộ (Typecheck + SQL Security Audit + Unit Tests + Production Build)
+npm run verify
+
+# 5. Kiểm thử giao diện đa thiết bị bằng Playwright
+npm run test:e2e
+```
+
+---
+
+## 📚 Tài liệu đi kèm
+
+- [docs/DATABASE_ARCHITECTURE.md](docs/DATABASE_ARCHITECTURE.md) — Sơ đồ 30 bảng, quan hệ, RLS & cơ chế chống gian lận/chống trùng lặp.
+- [docs/SETUP_AND_DEPLOY.md](docs/SETUP_AND_DEPLOY.md) — Hướng dẫn từng bước tạo Supabase miễn phí, chạy migration, bật Push & triển khai lên Cloudflare Pages.
+- [docs/INSTALL_ANDROID_IOS.md](docs/INSTALL_ANDROID_IOS.md) — Hướng dẫn cài app lên Android, iPhone & cách xử lý khi cập nhật phiên bản.
+- [PROJECT_STATUS.md](PROJECT_STATUS.md) — Trạng thái chi tiết từng hạng mục.
+- [CHANGELOG.md](CHANGELOG.md) — Nhật ký thay đổi.
+
+> **Lưu ý bảo mật:** Không bao giờ đưa `SUPABASE_SERVICE_ROLE_KEY` hoặc `VAPID_PRIVATE_KEY` vào `.env.local` hay Git. Frontend chỉ dùng khóa công khai `VITE_SUPABASE_ANON_KEY`.

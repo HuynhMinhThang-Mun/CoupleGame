@@ -1,0 +1,1303 @@
+import { create } from 'zustand';
+import type { RealtimeChannel, Session, User } from '@supabase/supabase-js';
+import { formatErrorVi, getSupabase, isNetworkError, isSupabaseConfigured } from '@/lib/supabase';
+import {
+  enqueueOfflineMutation,
+  getMeta,
+  getOfflineQueue,
+  loadSnapshotCache,
+  removeOfflineMutation,
+  resetLocalCache,
+  saveSnapshotCache,
+  setMeta,
+  updateOfflineMutation,
+} from '@/lib/db';
+import { createIdempotencyKey } from '@/lib/idempotency';
+import { syncServerTime } from '@/lib/serverTime';
+import { isOnline, safeStorageGet, safeStorageSet, triggerHaptic } from '@/platform/adapter';
+import type {
+  Achievement,
+  AppNotification,
+  AppTab,
+  BootstrapPayload,
+  Building,
+  Couple,
+  CoupleMember,
+  CoupleQuestion,
+  CropCatalog,
+  DailyMission,
+  Decoration,
+  DiaryEntry,
+  Farm,
+  FarmAnimal,
+  FarmPlot,
+  InventoryItem,
+  ItemCatalog,
+  LoveMessage,
+  MoodEntry,
+  MoodKey,
+  OfflineMutation,
+  OrderItem,
+  Pet,
+  PetActionType,
+  PetSpecies,
+  Profile,
+  QuestionAnswer,
+  RecipeCatalog,
+  ToastMessage,
+} from '@/types/game';
+
+export type SyncStatus = 'idle' | 'syncing' | 'live' | 'offline' | 'error';
+export type ThemeMode = 'system' | 'light' | 'dark';
+
+interface GameStoreState {
+  // Connection & App
+  configured: boolean;
+  initialized: boolean;
+  online: boolean;
+  syncStatus: SyncStatus;
+  lastSyncedAt: string | null;
+  activeTab: AppTab;
+  themeMode: ThemeMode;
+  toasts: ToastMessage[];
+  pendingKeys: Record<string, string>; // key -> labelVi
+  offlineQueue: OfflineMutation[];
+
+  // Auth
+  session: Session | null;
+  user: User | null;
+  profile: Profile | null;
+  authLoading: boolean;
+  coupleLoading: boolean;
+
+  // World Snapshot
+  couple: Couple | null;
+  members: CoupleMember[];
+  pets: Pet[];
+  farm: Farm | null;
+  farmPlots: FarmPlot[];
+  farmAnimals: FarmAnimal[];
+  inventories: Record<string, number>;
+  orders: OrderItem[];
+  buildings: Building[];
+  decorations: Decoration[];
+  missions: DailyMission[];
+  achievements: Achievement[];
+  moods: MoodEntry[];
+  messages: LoveMessage[];
+  diaries: DiaryEntry[];
+  questionAnswers: QuestionAnswer[];
+  notifications: AppNotification[];
+
+  // Catalog
+  itemsById: Record<string, ItemCatalog>;
+  items: ItemCatalog[];
+  cropsById: Record<string, CropCatalog>;
+  crops: CropCatalog[];
+  recipes: RecipeCatalog[];
+  questions: CoupleQuestion[];
+
+  // Internal
+  _channel: RealtimeChannel | null;
+
+  // Actions
+  setActiveTab: (tab: AppTab) => void;
+  setThemeMode: (mode: ThemeMode) => void;
+  pushToast: (kind: ToastMessage['kind'], text: string) => void;
+  dismissToast: (id: string) => void;
+  setOnline: (val: boolean) => void;
+
+  // Lifecycle & Auth
+  initialize: () => Promise<void>;
+  signIn: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  signUp: (
+    email: string,
+    password: string,
+    displayName: string,
+    avatarKey: string
+  ) => Promise<{ ok: boolean; error?: string; needsConfirm?: boolean }>;
+  sendPasswordReset: (email: string) => Promise<{ ok: boolean; error?: string }>;
+  signOut: () => Promise<void>;
+  updateProfile: (patch: Partial<Pick<Profile, 'display_name' | 'avatar_key' | 'bio'>>) => Promise<boolean>;
+
+  // Couple Linking
+  createCoupleSpace: (name: string, loveStartDate: string) => Promise<{ ok: boolean; error?: string }>;
+  generateInviteCode: () => Promise<{ ok: boolean; code?: string; expiresAt?: string; error?: string }>;
+  joinByInviteCode: (code: string) => Promise<{ ok: boolean; error?: string }>;
+  confirmPartner: (accept: boolean) => Promise<{ ok: boolean; error?: string }>;
+
+  // Sync & Queue
+  refreshBootstrap: (coupleId?: string, silent?: boolean) => Promise<void>;
+  flushOfflineQueue: () => Promise<void>;
+  subscribeRealtime: (coupleId: string) => void;
+  unsubscribeRealtime: () => void;
+
+  // Core RPC executor (idempotent + offline queue safe)
+  runRpc: (
+    rpcName: string,
+    args: Record<string, unknown>,
+    options: { labelVi: string; queueIfOffline?: boolean; pendingKey?: string; idempotencyKey?: string }
+  ) => Promise<{ ok: boolean; data?: Record<string, unknown>; queued?: boolean; error?: string }>;
+
+  // Gameplay Actions
+  adoptPet: (species: PetSpecies, name: string, colorVariant: string) => Promise<boolean>;
+  petAction: (petId: string, action: PetActionType, itemId?: string | null) => Promise<boolean>;
+  stylePet: (petId: string, patch: { name?: string; color_variant?: string; accessory?: string }) => Promise<boolean>;
+  unlockPlot: (plotIndex: number) => Promise<boolean>;
+  plantCrop: (plotId: string, cropId: string) => Promise<boolean>;
+  tendPlot: (plotId: string, action: 'water' | 'fertilize') => Promise<boolean>;
+  harvestPlot: (plotId: string) => Promise<boolean>;
+  buyItem: (itemId: string, qty?: number) => Promise<boolean>;
+  sellItem: (itemId: string, qty?: number) => Promise<boolean>;
+  craftRecipe: (recipeId: string) => Promise<boolean>;
+  fulfillOrder: (orderId: string) => Promise<boolean>;
+  buyAnimal: (species: FarmAnimal['species'], name: string) => Promise<boolean>;
+  interactAnimal: (animalId: string, action: 'feed' | 'collect') => Promise<boolean>;
+  upgradeBuilding: (buildingType: Building['building_type']) => Promise<boolean>;
+  placeDecoration: (itemId: string, room: Decoration['room'], slotIndex: number) => Promise<boolean>;
+  dailyCheckIn: () => Promise<boolean>;
+  claimMission: (missionId: string) => Promise<boolean>;
+  submitMinigame: (gameKey: 'memory_match' | 'harvest_catch' | 'love_quiz', score: number) => Promise<boolean>;
+
+  // Couple Space direct RLS actions
+  setMood: (moodKey: MoodKey, note: string) => Promise<boolean>;
+  sendLoveMessage: (body: string, stamp?: string) => Promise<boolean>;
+  markMessagesRead: () => Promise<void>;
+  createDiary: (entry: { title: string; content: string; mood_key: string; memory_date: string }) => Promise<boolean>;
+  deleteDiary: (id: string) => Promise<boolean>;
+  answerQuestion: (questionId: string, answer: string) => Promise<boolean>;
+  markNotificationRead: (id: string) => Promise<void>;
+}
+
+const THEME_KEY = 'tg-theme-mode';
+
+function applyThemeClass(mode: ThemeMode): void {
+  if (typeof document === 'undefined') return;
+  const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+  const isDark = mode === 'dark' || (mode === 'system' && prefersDark);
+  document.documentElement.classList.toggle('dark', isDark);
+}
+
+function indexInventories(list: InventoryItem[]): Record<string, number> {
+  const map: Record<string, number> = {};
+  for (const row of list) {
+    if (row.quantity > 0) map[row.item_id] = row.quantity;
+  }
+  return map;
+}
+
+function applySnapshotToState(payload: BootstrapPayload) {
+  syncServerTime(payload.server_time);
+  const itemsById: Record<string, ItemCatalog> = {};
+  for (const item of payload.catalog.items) itemsById[item.id] = item;
+  const cropsById: Record<string, CropCatalog> = {};
+  for (const crop of payload.catalog.crops) cropsById[crop.id] = crop;
+
+  return {
+    couple: payload.couple,
+    members: payload.members ?? [],
+    pets: payload.pets ?? [],
+    farm: payload.farm ?? null,
+    farmPlots: payload.farm_plots ?? [],
+    farmAnimals: payload.farm_animals ?? [],
+    inventories: indexInventories(payload.inventories ?? []),
+    orders: payload.orders ?? [],
+    buildings: payload.buildings ?? [],
+    decorations: payload.decorations ?? [],
+    missions: payload.missions ?? [],
+    achievements: payload.achievements ?? [],
+    moods: payload.moods ?? [],
+    messages: payload.messages ?? [],
+    diaries: payload.diaries ?? [],
+    questionAnswers: payload.question_answers ?? [],
+    notifications: payload.notifications ?? [],
+    items: payload.catalog.items ?? [],
+    itemsById,
+    crops: payload.catalog.crops ?? [],
+    cropsById,
+    recipes: payload.catalog.recipes ?? [],
+    questions: payload.catalog.questions ?? [],
+    lastSyncedAt: payload.server_time,
+  };
+}
+
+let authUnsubscribe: (() => void) | null = null;
+let flushingQueue = false;
+
+export const useGameStore = create<GameStoreState>((set, get) => ({
+  configured: isSupabaseConfigured,
+  initialized: false,
+  online: isOnline(),
+  syncStatus: isOnline() ? 'idle' : 'offline',
+  lastSyncedAt: null,
+  activeTab: 'home',
+  themeMode: ((safeStorageGet(THEME_KEY) as ThemeMode | null) ?? 'system'),
+  toasts: [],
+  pendingKeys: {},
+  offlineQueue: [],
+
+  session: null,
+  user: null,
+  profile: null,
+  authLoading: false,
+  coupleLoading: false,
+
+  couple: null,
+  members: [],
+  pets: [],
+  farm: null,
+  farmPlots: [],
+  farmAnimals: [],
+  inventories: {},
+  orders: [],
+  buildings: [],
+  decorations: [],
+  missions: [],
+  achievements: [],
+  moods: [],
+  messages: [],
+  diaries: [],
+  questionAnswers: [],
+  notifications: [],
+
+  itemsById: {},
+  items: [],
+  cropsById: {},
+  crops: [],
+  recipes: [],
+  questions: [],
+
+  _channel: null,
+
+  setActiveTab: (tab) => set({ activeTab: tab }),
+
+  setThemeMode: (mode) => {
+    safeStorageSet(THEME_KEY, mode);
+    applyThemeClass(mode);
+    set({ themeMode: mode });
+  },
+
+  pushToast: (kind, text) => {
+    const id = createIdempotencyKey('toast');
+    set((s) => ({ toasts: [...s.toasts.slice(-2), { id, kind, text }] }));
+    setTimeout(() => {
+      get().dismissToast(id);
+    }, kind === 'error' ? 4200 : 2800);
+  },
+
+  dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
+
+  setOnline: (val) => {
+    set({ online: val, syncStatus: val ? 'syncing' : 'offline' });
+    if (val) {
+      const sb = getSupabase();
+      if (sb) {
+        sb.auth.getSession().then(({ data }) => {
+          if (data.session) {
+            set({ session: data.session, user: data.session.user });
+          }
+        });
+      }
+      void get().flushOfflineQueue().then(() => {
+        const cid = get().couple?.id;
+        if (cid) void get().refreshBootstrap(cid, true);
+      });
+    }
+  },
+
+  initialize: async () => {
+    applyThemeClass(get().themeMode);
+    if (typeof window !== 'undefined' && window.matchMedia) {
+      const mq = window.matchMedia('(prefers-color-scheme: dark)');
+      mq.addEventListener?.('change', () => {
+        if (get().themeMode === 'system') applyThemeClass('system');
+      });
+    }
+
+    // Load offline queue immediately
+    const queue = await getOfflineQueue().catch(() => []);
+    set({ offlineQueue: queue });
+
+    const sb = getSupabase();
+    if (!sb) {
+      set({ configured: false, initialized: true, syncStatus: 'idle' });
+      return;
+    }
+
+    // Subscribe to auth state changes (NEVER clear couple/cache on transient network error)
+    authUnsubscribe?.();
+    const { data: listener } = sb.auth.onAuthStateChange(async (event, session) => {
+      if (event === 'SIGNED_OUT') {
+        get().unsubscribeRealtime();
+        set({
+          session: null,
+          user: null,
+          profile: null,
+          couple: null,
+          members: [],
+          pets: [],
+          farm: null,
+          farmPlots: [],
+          farmAnimals: [],
+          inventories: {},
+          orders: [],
+          buildings: [],
+          decorations: [],
+          missions: [],
+          achievements: [],
+          moods: [],
+          messages: [],
+          diaries: [],
+          questionAnswers: [],
+          notifications: [],
+          syncStatus: 'idle',
+        });
+        return;
+      }
+
+      if (session) {
+        set({ session, user: session.user });
+        if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+          const cid = get().couple?.id;
+          if (cid && get().online) {
+            get().subscribeRealtime(cid);
+          }
+        }
+      }
+    });
+    authUnsubscribe = () => listener.subscription.unsubscribe();
+
+    try {
+      const { data } = await sb.auth.getSession();
+      const session = data.session;
+      if (!session) {
+        set({ initialized: true, session: null, user: null });
+        return;
+      }
+
+      set({ session, user: session.user });
+
+      // Step 1: Hydrate cached couple snapshot from IndexedDB for instant offline-first boot
+      const cachedCoupleId = await getMeta('last_couple_id').catch(() => null);
+      if (cachedCoupleId) {
+        const cached = await loadSnapshotCache(cachedCoupleId).catch(() => null);
+        if (cached) {
+          set({ ...applySnapshotToState(cached.payload), initialized: true });
+        }
+      }
+
+      // Step 2: Reconcile authoritatively with server if online
+      if (isOnline()) {
+        const { data: prof } = await sb
+          .from('profiles')
+          .select('id, display_name, avatar_key, bio, birthday, theme_pref')
+          .eq('id', session.user.id)
+          .maybeSingle();
+        if (prof) set({ profile: prof as Profile });
+
+        const { data: memberRow } = await sb
+          .from('couple_members')
+          .select('couple_id, status')
+          .eq('user_id', session.user.id)
+          .in('status', ['pending_confirm', 'active'])
+          .maybeSingle();
+
+        if (memberRow?.couple_id) {
+          await setMeta('last_couple_id', memberRow.couple_id);
+          await get().refreshBootstrap(memberRow.couple_id, true);
+          get().subscribeRealtime(memberRow.couple_id);
+          void get().flushOfflineQueue();
+        } else {
+          set({ couple: null, syncStatus: 'idle' });
+        }
+      } else {
+        set({ syncStatus: 'offline' });
+      }
+    } catch (err) {
+      // Never wipe session or logout on transient network failures!
+      if (isNetworkError(err)) {
+        set({ syncStatus: 'offline' });
+      } else {
+        set({ syncStatus: 'error' });
+      }
+    } finally {
+      set({ initialized: true });
+    }
+  },
+
+  signIn: async (email, password) => {
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: 'Chưa cấu hình Supabase.' };
+    set({ authLoading: true });
+    try {
+      const { data, error } = await sb.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (error) return { ok: false, error: formatErrorVi(error) };
+      set({ session: data.session, user: data.user });
+      await get().initialize();
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: formatErrorVi(err) };
+    } finally {
+      set({ authLoading: false });
+    }
+  },
+
+  signUp: async (email, password, displayName, avatarKey) => {
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: 'Chưa cấu hình Supabase.' };
+    set({ authLoading: true });
+    try {
+      const { data, error } = await sb.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          data: { display_name: displayName.trim(), avatar_key: avatarKey },
+          emailRedirectTo: window.location.origin + window.location.pathname,
+        },
+      });
+      if (error) return { ok: false, error: formatErrorVi(error) };
+      if (!data.session) {
+        return { ok: true, needsConfirm: true };
+      }
+      set({ session: data.session, user: data.user });
+      await get().initialize();
+      return { ok: true, needsConfirm: false };
+    } catch (err) {
+      return { ok: false, error: formatErrorVi(err) };
+    } finally {
+      set({ authLoading: false });
+    }
+  },
+
+  sendPasswordReset: async (email) => {
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: 'Chưa cấu hình Supabase.' };
+    set({ authLoading: true });
+    try {
+      const { error } = await sb.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: window.location.origin + window.location.pathname,
+      });
+      if (error) return { ok: false, error: formatErrorVi(error) };
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: formatErrorVi(err) };
+    } finally {
+      set({ authLoading: false });
+    }
+  },
+
+  signOut: async () => {
+    const sb = getSupabase();
+    get().unsubscribeRealtime();
+    await resetLocalCache().catch(() => {});
+    if (sb) await sb.auth.signOut().catch(() => {});
+    set({
+      session: null,
+      user: null,
+      profile: null,
+      couple: null,
+      members: [],
+      pets: [],
+      farm: null,
+      farmPlots: [],
+      farmAnimals: [],
+      inventories: {},
+      orders: [],
+      buildings: [],
+      decorations: [],
+      missions: [],
+      achievements: [],
+      moods: [],
+      messages: [],
+      diaries: [],
+      questionAnswers: [],
+      notifications: [],
+      offlineQueue: [],
+      syncStatus: 'idle',
+    });
+  },
+
+  updateProfile: async (patch) => {
+    const sb = getSupabase();
+    const uid = get().user?.id;
+    if (!sb || !uid) return false;
+    const { data, error } = await sb
+      .from('profiles')
+      .update(patch)
+      .eq('id', uid)
+      .select('id, display_name, avatar_key, bio, birthday, theme_pref')
+      .single();
+    if (error) {
+      get().pushToast('error', formatErrorVi(error));
+      return false;
+    }
+    set({ profile: data as Profile });
+    get().pushToast('success', 'Đã cập nhật hồ sơ cá nhân ✨');
+    return true;
+  },
+
+  createCoupleSpace: async (name, loveStartDate) => {
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: 'Chưa cấu hình Supabase.' };
+    set({ coupleLoading: true });
+    try {
+      const { data, error } = await sb.rpc('create_couple_space', {
+        p_name: name.trim(),
+        p_love_start_date: loveStartDate,
+      });
+      if (error) return { ok: false, error: formatErrorVi(error) };
+      const couple = (data as { couple: Couple }).couple;
+      await setMeta('last_couple_id', couple.id);
+      await get().refreshBootstrap(couple.id, false);
+      get().subscribeRealtime(couple.id);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: formatErrorVi(err) };
+    } finally {
+      set({ coupleLoading: false });
+    }
+  },
+
+  generateInviteCode: async () => {
+    const sb = getSupabase();
+    const cid = get().couple?.id;
+    if (!sb || !cid) return { ok: false, error: 'Chưa có không gian cặp đôi.' };
+    try {
+      const { data, error } = await sb.rpc('generate_couple_invite', { p_couple_id: cid });
+      if (error) return { ok: false, error: formatErrorVi(error) };
+      const res = data as { code: string; expires_at: string };
+      return { ok: true, code: res.code, expiresAt: res.expires_at };
+    } catch (err) {
+      return { ok: false, error: formatErrorVi(err) };
+    }
+  },
+
+  joinByInviteCode: async (code) => {
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: 'Chưa cấu hình Supabase.' };
+    set({ coupleLoading: true });
+    try {
+      const { data, error } = await sb.rpc('join_couple_invite', { p_code: code });
+      if (error) return { ok: false, error: formatErrorVi(error) };
+      const res = data as { couple_id: string };
+      await setMeta('last_couple_id', res.couple_id);
+      await get().refreshBootstrap(res.couple_id, false);
+      get().subscribeRealtime(res.couple_id);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: formatErrorVi(err) };
+    } finally {
+      set({ coupleLoading: false });
+    }
+  },
+
+  confirmPartner: async (accept) => {
+    const sb = getSupabase();
+    const cid = get().couple?.id;
+    if (!sb || !cid) return { ok: false, error: 'Không tìm thấy không gian.' };
+    try {
+      const { error } = await sb.rpc('confirm_couple_member', {
+        p_couple_id: cid,
+        p_accept: accept,
+      });
+      if (error) return { ok: false, error: formatErrorVi(error) };
+      await get().refreshBootstrap(cid, true);
+      get().pushToast('success', accept ? 'Đã xác nhận ghép đôi thành công! 💕' : 'Đã từ chối lời mời.');
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: formatErrorVi(err) };
+    }
+  },
+
+  refreshBootstrap: async (coupleIdArg, silent = false) => {
+    const sb = getSupabase();
+    const cid = coupleIdArg ?? get().couple?.id;
+    if (!sb || !cid) return;
+    if (!isOnline()) {
+      set({ syncStatus: 'offline' });
+      return;
+    }
+    if (!silent) set({ coupleLoading: true });
+    set({ syncStatus: 'syncing' });
+    try {
+      const { data, error } = await sb.rpc('get_couple_bootstrap', { p_couple_id: cid });
+      if (error) {
+        if (isNetworkError(error)) set({ syncStatus: 'offline' });
+        else {
+          set({ syncStatus: 'error' });
+          get().pushToast('error', formatErrorVi(error));
+        }
+        return;
+      }
+      const payload = data as BootstrapPayload;
+      set({ ...applySnapshotToState(payload), syncStatus: 'live' });
+      await saveSnapshotCache(cid, payload).catch(() => {});
+    } catch (err) {
+      set({ syncStatus: isNetworkError(err) ? 'offline' : 'error' });
+    } finally {
+      if (!silent) set({ coupleLoading: false });
+    }
+  },
+
+  subscribeRealtime: (coupleId) => {
+    const sb = getSupabase();
+    if (!sb) return;
+    const existing = get()._channel;
+    if (existing) {
+      sb.removeChannel(existing);
+    }
+
+    const filter = `couple_id=eq.${coupleId}`;
+    const channel = sb
+      .channel(`couple-world:${coupleId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'couples', filter: `id=eq.${coupleId}` }, (p) => {
+        if (p.new && typeof p.new === 'object') {
+          set({ couple: p.new as Couple });
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'couple_members', filter }, () => {
+        void get().refreshBootstrap(coupleId, true);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'pets', filter }, (p) => {
+        const row = p.new as Pet;
+        if (!row?.id) return;
+        set((s) => {
+          const exists = s.pets.some((x) => x.id === row.id);
+          return {
+            pets: exists ? s.pets.map((x) => (x.id === row.id ? row : x)) : [...s.pets, row],
+          };
+        });
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'farm_plots', filter }, (p) => {
+        const row = p.new as FarmPlot;
+        if (!row?.id) return;
+        set((s) => ({
+          farmPlots: s.farmPlots.map((x) => (x.id === row.id ? row : x)),
+        }));
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'farm_animals', filter }, (p) => {
+        const row = p.new as FarmAnimal;
+        if (!row?.id) return;
+        set((s) => {
+          const exists = s.farmAnimals.some((x) => x.id === row.id);
+          return {
+            farmAnimals: exists
+              ? s.farmAnimals.map((x) => (x.id === row.id ? row : x))
+              : [...s.farmAnimals, row],
+          };
+        });
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'inventories', filter }, (p) => {
+        const row = p.new as InventoryItem;
+        if (!row?.item_id) return;
+        set((s) => {
+          const next = { ...s.inventories };
+          if (row.quantity > 0) next[row.item_id] = row.quantity;
+          else delete next[row.item_id];
+          return { inventories: next };
+        });
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'decorations', filter }, (p) => {
+        const row = p.new as Decoration;
+        if (!row?.id) return;
+        set((s) => {
+          const idx = s.decorations.findIndex((d) => d.room === row.room && d.slot_index === row.slot_index);
+          const next = [...s.decorations];
+          if (idx >= 0) next[idx] = row;
+          else next.push(row);
+          return { decorations: next };
+        });
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'daily_missions', filter }, (p) => {
+        const row = p.new as DailyMission;
+        if (!row?.id) return;
+        set((s) => ({
+          missions: s.missions.map((m) => (m.id === row.id ? row : m)),
+        }));
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'moods', filter }, (p) => {
+        const row = p.new as MoodEntry;
+        if (!row?.user_id) return;
+        set((s) => {
+          const idx = s.moods.findIndex((m) => m.user_id === row.user_id);
+          const next = [...s.moods];
+          if (idx >= 0) next[idx] = row;
+          else next.push(row);
+          return { moods: next };
+        });
+      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter }, (p) => {
+        const row = p.new as LoveMessage;
+        if (!row?.id) return;
+        set((s) => {
+          if (s.messages.some((m) => m.id === row.id)) return s;
+          return { messages: [row, ...s.messages].slice(0, 60) };
+        });
+        if (row.sender_id !== get().user?.id) {
+          get().pushToast('info', '💌 Người yêu vừa gửi cho bạn một lá thư mới!');
+        }
+      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter }, (p) => {
+        const row = p.new as AppNotification;
+        if (!row?.id || row.recipient_id !== get().user?.id) return;
+        set((s) => ({ notifications: [row, ...s.notifications].slice(0, 30) }));
+      })
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          set({ syncStatus: 'live' });
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          set({ syncStatus: isOnline() ? 'error' : 'offline' });
+        }
+      });
+
+    set({ _channel: channel });
+  },
+
+  unsubscribeRealtime: () => {
+    const sb = getSupabase();
+    const ch = get()._channel;
+    if (sb && ch) sb.removeChannel(ch);
+    set({ _channel: null });
+  },
+
+  runRpc: async (rpcName, args, options) => {
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: 'Chưa cấu hình Supabase.' };
+    const idKey = options.idempotencyKey ?? createIdempotencyKey(rpcName);
+    const pendingKey = options.pendingKey ?? idKey;
+    const rpcArgs = { ...args, p_idempotency_key: idKey };
+
+    if (!isOnline()) {
+      if (options.queueIfOffline) {
+        const mut: OfflineMutation = {
+          id: idKey,
+          rpcName,
+          args: rpcArgs,
+          labelVi: options.labelVi,
+          createdAt: Date.now(),
+          retries: 0,
+        };
+        await enqueueOfflineMutation(mut);
+        set((s) => ({ offlineQueue: [...s.offlineQueue, mut], syncStatus: 'offline' }));
+        get().pushToast('info', `Đang ngoại tuyến — đã lưu "${options.labelVi}" chờ đồng bộ.`);
+        return { ok: false, queued: true };
+      }
+      get().pushToast('error', 'Cần kết nối mạng để thực hiện thao tác này.');
+      return { ok: false, error: 'Offline' };
+    }
+
+    set((s) => ({ pendingKeys: { ...s.pendingKeys, [pendingKey]: options.labelVi } }));
+    try {
+      const { data, error } = await sb.rpc(rpcName, rpcArgs);
+      if (error) {
+        if (isNetworkError(error) && options.queueIfOffline) {
+          const mut: OfflineMutation = {
+            id: idKey,
+            rpcName,
+            args: rpcArgs,
+            labelVi: options.labelVi,
+            createdAt: Date.now(),
+            retries: 0,
+          };
+          await enqueueOfflineMutation(mut);
+          set((s) => ({ offlineQueue: [...s.offlineQueue, mut], syncStatus: 'offline' }));
+          get().pushToast('info', `Mạng chập chờn — đã xếp hàng "${options.labelVi}" tự gửi lại.`);
+          return { ok: false, queued: true };
+        }
+        const msg = formatErrorVi(error);
+        get().pushToast('error', msg);
+        return { ok: false, error: msg };
+      }
+
+      const payload = (data ?? {}) as Record<string, unknown>;
+      if (typeof payload.server_time === 'string') {
+        syncServerTime(payload.server_time);
+      }
+      // Patch common returned entities atomically (no full DB refetch!)
+      set((s) => {
+        const next: Partial<GameStoreState> = {};
+        if (payload.couple) next.couple = payload.couple as Couple;
+        if (payload.farm) next.farm = payload.farm as Farm;
+        if (payload.pet) {
+          const pet = payload.pet as Pet;
+          const exists = s.pets.some((x) => x.id === pet.id);
+          next.pets = exists ? s.pets.map((x) => (x.id === pet.id ? pet : x)) : [...s.pets, pet];
+        }
+        if (payload.plot) {
+          const plot = payload.plot as FarmPlot;
+          next.farmPlots = s.farmPlots.map((x) => (x.id === plot.id ? plot : x));
+        }
+        if (payload.animal) {
+          const animal = payload.animal as FarmAnimal;
+          const exists = s.farmAnimals.some((x) => x.id === animal.id);
+          next.farmAnimals = exists
+            ? s.farmAnimals.map((x) => (x.id === animal.id ? animal : x))
+            : [...s.farmAnimals, animal];
+        }
+        if (payload.building) {
+          const b = payload.building as Building;
+          next.buildings = s.buildings.map((x) => (x.id === b.id ? b : x));
+        }
+        if (payload.decoration) {
+          const d = payload.decoration as Decoration;
+          const idx = s.decorations.findIndex((x) => x.room === d.room && x.slot_index === d.slot_index);
+          const list = [...s.decorations];
+          if (idx >= 0) list[idx] = d;
+          else list.push(d);
+          next.decorations = list;
+        }
+        if (payload.mission) {
+          const m = payload.mission as DailyMission;
+          next.missions = s.missions.map((x) => (x.id === m.id ? m : x));
+        }
+        if (typeof payload.item_id === 'string' && typeof payload.item_qty === 'number') {
+          const inv = { ...s.inventories };
+          if (payload.item_qty > 0) inv[payload.item_id] = payload.item_qty;
+          else delete inv[payload.item_id];
+          next.inventories = inv;
+        }
+        return next;
+      });
+      triggerHaptic(12);
+      return { ok: true, data: payload };
+    } finally {
+      set((s) => {
+        const nextPending = { ...s.pendingKeys };
+        delete nextPending[pendingKey];
+        return { pendingKeys: nextPending };
+      });
+    }
+  },
+
+  flushOfflineQueue: async () => {
+    if (flushingQueue || !isOnline()) return;
+    const sb = getSupabase();
+    if (!sb) return;
+    flushingQueue = true;
+    try {
+      const queue = await getOfflineQueue();
+      if (queue.length === 0) return;
+
+      let synced = 0;
+      for (const mut of queue) {
+        try {
+          const { error } = await sb.rpc(mut.rpcName, mut.args);
+          if (!error) {
+            await removeOfflineMutation(mut.id);
+            synced++;
+          } else if (isNetworkError(error)) {
+            break; // Still offline; retry later without dropping action
+          } else {
+            // Authoritative server rejection (e.g. item already used by partner)
+            if (mut.retries >= 1) {
+              await removeOfflineMutation(mut.id);
+              get().pushToast('error', `Bỏ qua "${mut.labelVi}": ${formatErrorVi(error)}`);
+            } else {
+              await updateOfflineMutation({ ...mut, retries: mut.retries + 1, lastError: formatErrorVi(error) });
+            }
+          }
+        } catch {
+          break;
+        }
+      }
+
+      const remaining = await getOfflineQueue();
+      set({ offlineQueue: remaining });
+      if (synced > 0) {
+        get().pushToast('success', `Đã đồng bộ bù ${synced} thao tác ngoại tuyến ✓`);
+        const cid = get().couple?.id;
+        if (cid) await get().refreshBootstrap(cid, true);
+      }
+    } finally {
+      flushingQueue = false;
+    }
+  },
+
+  // --- Gameplay Actions ---
+  adoptPet: async (species, name, colorVariant) => {
+    const cid = get().couple?.id;
+    if (!cid) return false;
+    const res = await get().runRpc(
+      'adopt_pet',
+      { p_couple_id: cid, p_species: species, p_name: name, p_color_variant: colorVariant },
+      { labelVi: 'Nhận nuôi thú cưng', pendingKey: 'adopt_pet' }
+    );
+    if (res.ok) get().pushToast('success', `Chào mừng bé ${name} về nhà! 🐾`);
+    return res.ok;
+  },
+
+  petAction: async (petId, action, itemId = null) => {
+    const labels: Record<PetActionType, string> = {
+      feed: 'Cho thú cưng ăn',
+      bathe: 'Tắm cho thú cưng',
+      play: 'Chơi với thú cưng',
+      pet: 'Vuốt ve thú cưng',
+      sleep: 'Thay đổi giấc ngủ',
+    };
+    const res = await get().runRpc(
+      'perform_pet_action',
+      { p_pet_id: petId, p_action: action, p_item_id: itemId },
+      { labelVi: labels[action], pendingKey: `pet:${petId}:${action}`, queueIfOffline: true }
+    );
+    if (res.ok) {
+      get().pushToast('success', `${labels[action]} thành công ✨`);
+    }
+    return res.ok;
+  },
+
+  stylePet: async (petId, patch) => {
+    const sb = getSupabase();
+    if (!sb) return false;
+    const { data, error } = await sb.rpc('update_pet_appearance', {
+      p_pet_id: petId,
+      p_name: patch.name ?? null,
+      p_color_variant: patch.color_variant ?? null,
+      p_accessory: patch.accessory ?? '__keep__',
+    });
+    if (error) {
+      get().pushToast('error', formatErrorVi(error));
+      return false;
+    }
+    const pet = (data as { pet: Pet }).pet;
+    set((s) => ({ pets: s.pets.map((p) => (p.id === pet.id ? pet : p)) }));
+    get().pushToast('success', 'Đã lưu diện mạo mới cho bé!');
+    return true;
+  },
+
+  unlockPlot: async (plotIndex) => {
+    const cid = get().couple?.id;
+    if (!cid) return false;
+    const res = await get().runRpc(
+      'unlock_farm_plot',
+      { p_couple_id: cid, p_plot_index: plotIndex },
+      { labelVi: 'Mở khóa ô đất', pendingKey: `unlock:${plotIndex}` }
+    );
+    if (res.ok) get().pushToast('success', 'Đã mở thêm một ô đất mới! 🌱');
+    return res.ok;
+  },
+
+  plantCrop: async (plotId, cropId) => {
+    const res = await get().runRpc(
+      'plant_crop',
+      { p_plot_id: plotId, p_crop_id: cropId },
+      { labelVi: 'Gieo hạt', pendingKey: `plot:${plotId}`, queueIfOffline: true }
+    );
+    if (res.ok) get().pushToast('success', 'Đã gieo hạt thành công! 🌿');
+    return res.ok;
+  },
+
+  tendPlot: async (plotId, action) => {
+    const res = await get().runRpc(
+      'tend_plot',
+      { p_plot_id: plotId, p_action: action },
+      {
+        labelVi: action === 'water' ? 'Tưới nước' : 'Bón phân',
+        pendingKey: `plot:${plotId}`,
+        queueIfOffline: true,
+      }
+    );
+    if (res.ok) get().pushToast('success', action === 'water' ? 'Đã tưới nước mát lành 💧' : 'Đã bón phân hữu cơ ✨');
+    return res.ok;
+  },
+
+  harvestPlot: async (plotId) => {
+    const res = await get().runRpc(
+      'harvest_plot',
+      { p_plot_id: plotId },
+      { labelVi: 'Thu hoạch', pendingKey: `plot:${plotId}`, queueIfOffline: true }
+    );
+    if (res.ok) {
+      const y = Number(res.data?.yield ?? 1);
+      get().pushToast('success', `Thu hoạch thành công +${y} nông sản! 🎉`);
+    }
+    return res.ok;
+  },
+
+  buyItem: async (itemId, qty = 1) => {
+    const cid = get().couple?.id;
+    if (!cid) return false;
+    const itemName = get().itemsById[itemId]?.name_vi ?? 'vật phẩm';
+    const res = await get().runRpc(
+      'buy_item',
+      { p_couple_id: cid, p_item_id: itemId, p_qty: qty },
+      { labelVi: `Mua ${itemName}`, pendingKey: `buy:${itemId}` }
+    );
+    if (res.ok) get().pushToast('success', `Đã mua ${qty}x ${itemName}`);
+    return res.ok;
+  },
+
+  sellItem: async (itemId, qty = 1) => {
+    const cid = get().couple?.id;
+    if (!cid) return false;
+    const itemName = get().itemsById[itemId]?.name_vi ?? 'nông sản';
+    const res = await get().runRpc(
+      'sell_item',
+      { p_couple_id: cid, p_item_id: itemId, p_qty: qty },
+      { labelVi: `Bán ${itemName}`, pendingKey: `sell:${itemId}` }
+    );
+    if (res.ok) {
+      get().pushToast('success', `Đã bán ${qty}x ${itemName} (+${res.data?.coins_earned ?? 0} xu)`);
+    }
+    return res.ok;
+  },
+
+  craftRecipe: async (recipeId) => {
+    const cid = get().couple?.id;
+    if (!cid) return false;
+    const res = await get().runRpc(
+      'craft_recipe',
+      { p_couple_id: cid, p_recipe_id: recipeId },
+      { labelVi: 'Chế biến', pendingKey: `craft:${recipeId}` }
+    );
+    if (res.ok) {
+      await get().refreshBootstrap(cid, true);
+      get().pushToast('success', 'Chế biến hoàn tất! 🍰');
+    }
+    return res.ok;
+  },
+
+  fulfillOrder: async (orderId) => {
+    const res = await get().runRpc(
+      'fulfill_order',
+      { p_order_id: orderId },
+      { labelVi: 'Giao đơn hàng', pendingKey: `order:${orderId}` }
+    );
+    if (res.ok) {
+      const cid = get().couple?.id;
+      if (cid) await get().refreshBootstrap(cid, true);
+      get().pushToast('success', 'Đã giao đơn hàng thành công! 🚚');
+    }
+    return res.ok;
+  },
+
+  buyAnimal: async (species, name) => {
+    const cid = get().couple?.id;
+    if (!cid) return false;
+    const res = await get().runRpc(
+      'buy_farm_animal',
+      { p_couple_id: cid, p_species: species, p_name: name },
+      { labelVi: 'Mua vật nuôi', pendingKey: `buy_animal:${species}` }
+    );
+    if (res.ok) get().pushToast('success', `Chào mừng ${name} về chuồng trại!`);
+    return res.ok;
+  },
+
+  interactAnimal: async (animalId, action) => {
+    const res = await get().runRpc(
+      'interact_farm_animal',
+      { p_animal_id: animalId, p_action: action },
+      {
+        labelVi: action === 'feed' ? 'Cho vật nuôi ăn' : 'Thu thập sản phẩm',
+        pendingKey: `animal:${animalId}`,
+        queueIfOffline: true,
+      }
+    );
+    if (res.ok) {
+      get().pushToast('success', action === 'feed' ? 'Đã cho ăn ngon lành!' : 'Đã thu thập sản phẩm tươi! 🥚');
+    }
+    return res.ok;
+  },
+
+  upgradeBuilding: async (buildingType) => {
+    const cid = get().couple?.id;
+    if (!cid) return false;
+    const res = await get().runRpc(
+      'upgrade_building',
+      { p_couple_id: cid, p_building_type: buildingType },
+      { labelVi: 'Nâng cấp công trình', pendingKey: `upgrade:${buildingType}` }
+    );
+    if (res.ok) get().pushToast('success', 'Nâng cấp công trình thành công! 🏡');
+    return res.ok;
+  },
+
+  placeDecoration: async (itemId, room, slotIndex) => {
+    const cid = get().couple?.id;
+    if (!cid) return false;
+    const res = await get().runRpc(
+      'place_decoration',
+      { p_couple_id: cid, p_item_id: itemId, p_room: room, p_slot_index: slotIndex },
+      { labelVi: 'Bài trí nội thất', pendingKey: `deco:${room}:${slotIndex}` }
+    );
+    if (res.ok) get().pushToast('success', 'Đã bài trí góc nhỏ xinh xắn!');
+    return res.ok;
+  },
+
+  dailyCheckIn: async () => {
+    const cid = get().couple?.id;
+    if (!cid) return false;
+    const res = await get().runRpc(
+      'daily_check_in',
+      { p_couple_id: cid },
+      { labelVi: 'Điểm danh hằng ngày', pendingKey: 'checkin' }
+    );
+    if (res.ok) {
+      if (res.data?.already_checked_in) {
+        get().pushToast('info', 'Hai đứa đã điểm danh hôm nay rồi ✨');
+      } else {
+        get().pushToast('success', `Điểm danh thành công +${res.data?.coins_earned ?? 0} xu!`);
+      }
+    }
+    return res.ok;
+  },
+
+  claimMission: async (missionId) => {
+    const res = await get().runRpc(
+      'claim_mission_reward',
+      { p_mission_id: missionId },
+      { labelVi: 'Nhận thưởng nhiệm vụ', pendingKey: `mission:${missionId}` }
+    );
+    if (res.ok) get().pushToast('success', 'Đã nhận thưởng nhiệm vụ! 🎁');
+    return res.ok;
+  },
+
+  submitMinigame: async (gameKey, score) => {
+    const cid = get().couple?.id;
+    if (!cid) return false;
+    const res = await get().runRpc(
+      'submit_minigame_score',
+      { p_couple_id: cid, p_game_key: gameKey, p_score: score },
+      { labelVi: 'Lưu điểm mini-game', pendingKey: `game:${gameKey}` }
+    );
+    if (res.ok) {
+      const coins = Number(res.data?.coins_awarded ?? 0);
+      get().pushToast('success', coins > 0 ? `Tuyệt vời! +${coins} xu thưởng 🎉` : 'Đã ghi nhận kỷ lục mới!');
+    }
+    return res.ok;
+  },
+
+  // --- Couple Space Direct RLS Actions ---
+  setMood: async (moodKey, note) => {
+    const sb = getSupabase();
+    const cid = get().couple?.id;
+    const uid = get().user?.id;
+    if (!sb || !cid || !uid) return false;
+    const { data, error } = await sb
+      .from('moods')
+      .upsert({ couple_id: cid, user_id: uid, mood_key: moodKey, note: note.trim().slice(0, 100) })
+      .select()
+      .single();
+    if (error) {
+      get().pushToast('error', formatErrorVi(error));
+      return false;
+    }
+    const row = data as MoodEntry;
+    set((s) => {
+      const idx = s.moods.findIndex((m) => m.user_id === uid);
+      const next = [...s.moods];
+      if (idx >= 0) next[idx] = row;
+      else next.push(row);
+      return { moods: next };
+    });
+    get().pushToast('success', 'Đã chia sẻ tâm trạng với người yêu 💕');
+    return true;
+  },
+
+  sendLoveMessage: async (body, stamp = 'heart') => {
+    const sb = getSupabase();
+    const cid = get().couple?.id;
+    const uid = get().user?.id;
+    if (!sb || !cid || !uid) return false;
+    const { data, error } = await sb
+      .from('messages')
+      .insert({ couple_id: cid, sender_id: uid, body: body.trim(), stamp })
+      .select()
+      .single();
+    if (error) {
+      get().pushToast('error', formatErrorVi(error));
+      return false;
+    }
+    const row = data as LoveMessage;
+    set((s) => ({ messages: [row, ...s.messages.filter((m) => m.id !== row.id)] }));
+    get().pushToast('success', 'Đã gửi thư vào hộp thư chung 💌');
+    return true;
+  },
+
+  markMessagesRead: async () => {
+    const sb = getSupabase();
+    const cid = get().couple?.id;
+    const uid = get().user?.id;
+    if (!sb || !cid || !uid) return;
+    await sb
+      .from('messages')
+      .update({ is_read: true, read_at: new Date().toISOString() })
+      .eq('couple_id', cid)
+      .neq('sender_id', uid)
+      .eq('is_read', false);
+    set((s) => ({
+      messages: s.messages.map((m) => (m.sender_id !== uid ? { ...m, is_read: true } : m)),
+    }));
+  },
+
+  createDiary: async (entry) => {
+    const sb = getSupabase();
+    const cid = get().couple?.id;
+    const uid = get().user?.id;
+    if (!sb || !cid || !uid) return false;
+    const { data, error } = await sb
+      .from('diaries')
+      .insert({ ...entry, couple_id: cid, author_id: uid })
+      .select()
+      .single();
+    if (error) {
+      get().pushToast('error', formatErrorVi(error));
+      return false;
+    }
+    set((s) => ({ diaries: [data as DiaryEntry, ...s.diaries] }));
+    get().pushToast('success', 'Đã lưu trang nhật ký kỷ niệm 📔');
+    return true;
+  },
+
+  deleteDiary: async (id) => {
+    const sb = getSupabase();
+    if (!sb) return false;
+    const { error } = await sb.from('diaries').delete().eq('id', id);
+    if (error) {
+      get().pushToast('error', formatErrorVi(error));
+      return false;
+    }
+    set((s) => ({ diaries: s.diaries.filter((d) => d.id !== id) }));
+    return true;
+  },
+
+  answerQuestion: async (questionId, answer) => {
+    const sb = getSupabase();
+    const cid = get().couple?.id;
+    const uid = get().user?.id;
+    if (!sb || !cid || !uid) return false;
+    const { error } = await sb
+      .from('couple_question_answers')
+      .insert({ couple_id: cid, question_id: questionId, user_id: uid, answer: answer.trim() });
+    if (error) {
+      get().pushToast('error', formatErrorVi(error));
+      return false;
+    }
+    // Refetch answers for this question so partner's answer reveals immediately if both answered
+    const { data } = await sb
+      .from('couple_question_answers')
+      .select('*')
+      .eq('couple_id', cid)
+      .eq('question_id', questionId);
+    if (data) {
+      set((s) => ({
+        questionAnswers: [
+          ...s.questionAnswers.filter((a) => a.question_id !== questionId),
+          ...(data as QuestionAnswer[]),
+        ],
+      }));
+    }
+    get().pushToast('success', 'Đã gửi câu trả lời của bạn 💬');
+    return true;
+  },
+
+  markNotificationRead: async (id) => {
+    const sb = getSupabase();
+    if (!sb) return;
+    await sb.from('notifications').update({ is_read: true }).eq('id', id);
+    set((s) => ({
+      notifications: s.notifications.map((n) => (n.id === id ? { ...n, is_read: true } : n)),
+    }));
+  },
+}));

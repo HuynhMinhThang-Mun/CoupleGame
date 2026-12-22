@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffd5df"/>
+      <stop offset="55%" stop-color="#ffe8d6"/>
+      <stop offset="100%" stop-color="#d8f0dd"/>
+    </linearGradient>
+    <linearGradient id="heart" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ff8ea8"/>
+      <stop offset="100%" stop-color="#ec6b8a"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="30" fill="url(#bg)"/>
+  <!-- Ground mound -->
+  <ellipse cx="64" cy="98" rx="40" ry="14" fill="#9ccf9f"/>
+  <ellipse cx="64" cy="95" rx="34" ry="10" fill="#b4dfb6"/>
+  <!-- Sprout stem -->
+  <path d="M64 92 C64 76 62 66 64 52" stroke="#4f9a66" stroke-width="6" stroke-linecap="round" fill="none"/>
+  <!-- Left leaf -->
+  <path d="M62 72 C42 74 34 56 46 48 C56 42 63 58 62 72Z" fill="#70b97e"/>
+  <!-- Right leaf -->
+  <path d="M66 66 C86 68 94 50 82 42 C72 36 65 52 66 66Z" fill="#5da970"/>
+  <!-- Heart blossom -->
+  <path d="M64 49 C64 49 48 39 48 28 C48 22 53 18 58 18 C61 18 63 20 64 23 C65 20 67 18 70 18 C75 18 80 22 80 28 C80 39 64 49 64 49Z" fill="url(#heart)"/>
+  <circle cx="57" cy="26" r="3" fill="#ffd2dc" opacity="0.8"/>
+</svg>
