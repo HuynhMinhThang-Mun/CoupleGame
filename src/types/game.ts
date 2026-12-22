@@ -299,7 +299,7 @@ export interface BootstrapPayload {
   };
 }
 
-export type AppTab = 'home' | 'pet' | 'farm' | 'couple' | 'house';
+export type AppTab = 'world' | 'home' | 'pet' | 'farm' | 'couple' | 'house';
 
 export interface OfflineMutation {
   id: string; // idempotency key

@@ -61,7 +61,7 @@ export default defineConfig({
       },
       injectManifest: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+        maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
       },
       devOptions: {
         enabled: false,
@@ -77,6 +77,7 @@ export default defineConfig({
           react: ['react', 'react-dom'],
           supabase: ['@supabase/supabase-js'],
           state: ['zustand', 'idb'],
+          phaser: ['phaser'],
         },
       },
     },

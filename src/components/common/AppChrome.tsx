@@ -12,6 +12,7 @@ import {
   Sun,
   Wifi,
   Sparkles,
+  Trees,
   CheckCircle2,
   AlertCircle,
   X,
@@ -126,11 +127,12 @@ export const TopHeader: React.FC<{ onOpenNotifications: () => void; onOpenSettin
 };
 
 const TABS: { key: AppTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { key: 'home', label: 'Trang chủ', icon: Sparkles },
+  { key: 'world', label: 'Vườn 2D', icon: Trees },
+  { key: 'home', label: 'Tổng quan', icon: Sparkles },
   { key: 'pet', label: 'Thú cưng', icon: PawPrint },
   { key: 'farm', label: 'Nông trại', icon: Sprout },
   { key: 'couple', label: 'Đôi ta', icon: Heart },
-  { key: 'house', label: 'Nhà chung', icon: Home },
+  { key: 'house', label: 'Nhà', icon: Home },
 ];
 
 export const BottomNav: React.FC = () => {
@@ -146,7 +148,7 @@ export const BottomNav: React.FC = () => {
       style={{ backgroundColor: 'var(--bg-glass)' }}
       aria-label="Điều hướng chính"
     >
-      <div className="max-w-lg mx-auto grid grid-cols-5 px-1 pt-1.5">
+      <div className="max-w-lg mx-auto grid grid-cols-6 px-0.5 pt-1.5">
         {TABS.map(({ key, label, icon: Icon }) => {
           const active = activeTab === key;
           return (

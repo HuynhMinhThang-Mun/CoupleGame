@@ -1,34 +1,31 @@
 # PROJECT STATUS — TOGETHER GARDEN
 
-Cập nhật lần cuối: `2026-12-22`
+Cập nhật lần cuối: `2026-12-22` (Phiên bản `0.2.0` — Phaser 4.3.0 2D World Transformation)
 
 ## 1. Đã hoàn thành trong workspace
 
-- **Kiến trúc & Dự án**: React 19 + TypeScript + Vite 6 + Tailwind CSS v4 + Zustand + IndexedDB (`idb`) + `vite-plugin-pwa` (Workbox `injectManifest`), cấu trúc sẵn sàng đóng gói **Capacitor** (`capacitor.config.ts`, `src/platform/adapter.ts`).
-- **Git**: Đã khởi tạo repository độc lập tại `d:\Couple`.
+- **Game Engine 2D thực sự (Phaser 4.3.0)**:
+  - `src/game/core/` — Kiến trúc lõi (`GameEngine.ts` singleton chống tạo canvas trùng, `eventBus.ts` tách biệt Phaser/React, `worldConfig.ts`, `demoWorld.ts`, `types.ts`).
+  - `src/game/scenes/` — `BootScene`, `PreloadScene`, `YardScene` (`1600×1120`), `HouseScene` (`1040×760`).
+  - `src/game/pets/` — `PetEntity.ts` (11 trạng thái animation, sprite sheet 8 frame, shadow squash/stretch, particles, throttled broadcast) + `PetStateMachine.ts` (AI FSM tự nhiên).
+  - `src/game/pathfinding/` — `NavigationGrid.ts` (A* 8 hướng, chống cắt góc, né elip/chữ nhật, line-of-sight smoothing).
+  - `src/game/world/TerrainGenerator.ts` — Địa hình cỏ, đường cong liền mạch, ao nước hoa sen, nền gỗ/gạch nội thất.
+  - `src/game/audio/SoundEngine.ts` — Âm thanh cozy Web Audio API.
+  - `src/game/ui/GameWorldScreen.tsx` — React HUD nổi gọn, Interaction Wheel, chọn hạt giống/thức ăn, chuyển scene, chế độ Bài trí, âm thanh, chế độ tiết kiệm pin, zoom +/-.
+- **Tài nguyên đồ họa 2D (`public/game-assets/`)**: 43 file PNG RGBA trong suốt (17 sprite AI hand-painted + 26 sprite đạo cụ/nội thất/cây trồng/VFX), ghi đầy đủ tại `ASSET_MANIFEST.md`.
 - **Database & Backend (Supabase PostgreSQL)**:
-  - `supabase/migrations/20261222000001_core_schema.sql` — 30 bảng chuẩn hóa, index, trigger `updated_at`, trigger khóa cứng tối đa **2 thành viên / Couple Space**.
-  - `supabase/migrations/20261222000002_rls_security.sql` — Bật RLS cho 30/30 bảng, cách ly hoàn toàn giữa các cặp đôi, bảo vệ bucket ảnh `couple-media`, giấu câu trả lời đối phương đến khi cả hai cùng trả lời.
-  - `supabase/migrations/20261222000003_game_rpcs.sql` — 23 PostgreSQL RPC `SECURITY DEFINER` có khóa dòng `FOR UPDATE`, `idempotency_keys` chống cộng/trừ 2 lần, tính thời gian cây lớn/sản xuất & suy giảm chỉ số thú cưng 100% theo **UTC máy chủ**.
-  - `supabase/migrations/20261222000004_seed_catalog.sql` — Dữ liệu catalog tiếng Việt (hạt giống, nông sản, vật nuôi, công thức chế biến, thức ăn, phụ kiện, nội thất, câu hỏi đôi) + cấu hình `supabase_realtime`.
-  - `supabase/functions/send-push/index.ts` — Edge Function gửi Web Push VAPID, tự dọn subscription hết hạn (404/410).
-- **Frontend PWA đầy đủ**:
-  - Màn hình Setup trung thực khi chưa gắn khóa Supabase (không dùng backend giả).
-  - Auth (Đăng nhập / Đăng ký / Quên mật khẩu / Hồ sơ cá nhân) & Ghép đôi mã 6 số + xác nhận 2 chiều.
-  - Shared Pets (6 loài SVG gốc, màu lông, phụ kiện, 5 thao tác chăm sóc, hiển thị decay UTC).
-  - Shared Farm (16 ô đất, 8 loại cây, 6 loài vật nuôi, Cửa hàng Mua/Bán, Đơn hàng NPC, Chế biến).
-  - Shared Home (3 phòng bài trí, 5 công trình nâng cấp, Kho đồ chung).
-  - Couple Space (Đếm ngày yêu, tâm trạng, hộp thư, nhật ký, hỏi đáp đôi, mini-game Lật Thẻ).
-  - Offline Queue (IndexedDB), kênh Realtime gộp duy nhất, Service Worker, PWA Manifest, 4 file PNG icon tạo tự động, Light/Dark mode, thông báo cập nhật phiên bản.
-- **Tài liệu**: `README.md`, `CHANGELOG.md`, `docs/DATABASE_ARCHITECTURE.md`, `docs/SETUP_AND_DEPLOY.md`, `docs/INSTALL_ANDROID_IOS.md`.
+  - Bảo toàn 100% 4 migration cũ (30 bảng, 30/30 RLS, 23 RPC `SECURITY DEFINER`, `idempotency_keys`, UTC server time).
+  - Thêm migration bổ sung an toàn `supabase/migrations/20261222000005_world_persistence.sql` (cột `world_scene`, `world_x`, `world_y`, `facing`, `current_action` cho `pets`; `pos_x`, `pos_y`, `rotation`, `flipped` cho `decorations`; 2 RPC `save_pet_world_position`, `save_decoration_layout`).
+- **Tài liệu mới & cập nhật**: `GAME_DESIGN.md`, `ASSET_MANIFEST.md`, `TEST_REPORT.md`, `CHANGELOG.md`, `README.md`, `PROJECT_STATUS.md`.
+- **Bảo toàn ứng dụng cũ**: Toàn bộ màn hình Auth, Couple Link, Tổng quan, Thú cưng, Nông trại, Đôi ta, Nhà chung, Offline Queue, PWA Service Worker vẫn hoạt động nguyên vẹn.
 
 ## 2. Đã kiểm thử tự động thành công
 
-- `npm run typecheck` (`tsc --noEmit`): **0 lỗi**.
-- `npm run test:sql` (`scripts/verify-sql-schema.mjs`): **30 bảng, 30/30 bật RLS, 4 migration, 0 rò rỉ secret**.
-- `npm run test` (`vitest run`): **3 test files / 11 tests passed** (server UTC clock offset anti-cheat, pet decay/recovery & auto-wake, IndexedDB snapshot cache & FIFO offline queue, idempotency uniqueness, React components).
-- `npm run build`: **Pass** — các màn hình tách lazy chunk nhỏ (7.6–16.4 KB raw), `dist/sw.js` & `dist/manifest.webmanifest` sinh thành công (24 precache entries / 785 KiB).
-- `npx playwright test`: **6/6 passed** (Android Pixel 7, iOS iPhone 14, Desktop Chrome — 0 lỗi console, 0 tràn ngang, manifest/icon/SW hợp lệ).
+- `npm run typecheck`: **0 lỗi**.
+- `npm run test:sql`: **30 bảng, 30/30 bật RLS, 5 migrations, 0 rò rỉ secret**.
+- `npm run test`: **5 test files / 22 tests passed**.
+- `npm run build`: **Pass** (71 precache entries / 4089.55 KiB).
+- `node scripts/qa-screenshot.mjs`: **Pass** (Desktop `1280×720`, HouseScene, Edit Mode, Mobile Portrait `390×844`, Mobile Landscape `844×390` — 0 lỗi console, ~78–80 FPS WebGL).
 
 ## 3. Cần tài khoản hoặc thao tác thủ công của bạn
 

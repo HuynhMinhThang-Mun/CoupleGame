@@ -1,7 +1,7 @@
 import React from 'react';
-import { Database, ShieldCheck, Smartphone, ExternalLink } from 'lucide-react';
+import { Database, Play, ShieldCheck, Smartphone, ExternalLink } from 'lucide-react';
 
-export const SetupGuideScreen: React.FC = () => {
+export const SetupGuideScreen: React.FC<{ onEnterDemo?: () => void }> = ({ onEnterDemo }) => {
   return (
     <div className="min-h-dvh px-4 py-8 flex flex-col items-center justify-center bg-[var(--bg-page)]">
       <div className="max-w-md w-full card-cozy p-6 space-y-5 anim-pop">
@@ -69,6 +69,16 @@ export const SetupGuideScreen: React.FC = () => {
             PWA Android &amp; iOS
           </div>
         </div>
+
+        {onEnterDemo && (
+          <button
+            onClick={onEnterDemo}
+            className="w-full btn-primary py-3 px-4 text-sm flex items-center justify-center gap-2"
+          >
+            <Play className="w-4 h-4 fill-current" />
+            Chơi thử Khu Vườn 2D ngay (Demo cục bộ)
+          </button>
+        )}
 
         <p className="text-[11px] text-center text-[var(--text-muted)] flex items-center justify-center gap-1">
           <ExternalLink className="w-3.5 h-3.5" />

@@ -1,11 +1,12 @@
-# 🌱 Together Garden — Không Gian Cặp Đôi Riêng Tư (PWA)
+# 🌱 Together Garden — Trò Chơi Mô Phỏng 2D Cho Cặp Đôi (Phaser 4.3.0 + PWA)
 
-Ứng dụng couple game riêng tư dành riêng cho **hai người yêu nhau** với hai tài khoản độc lập, cùng chia sẻ thú cưng, nông trại, nhà cửa, kinh tế và kỷ niệm.
+Trò chơi mô phỏng 2D tương tác dành riêng cho **hai người yêu nhau** với hai tài khoản độc lập, cùng chăm sóc thú cưng hoạt ảnh thật (Mèo **Mochi**, Chó Shiba **Bơ**), làm nông trại, bài trí nhà cửa và lưu giữ kỷ niệm.
 
-- **Giao diện**: Mobile-first, phong cách Cozy / Warm / Pastel, hỗ trợ Light & Dark Mode, 100% đồ họa SVG & thiết kế riêng.
-- **Nền tảng**: Progressive Web App (PWA) cài trực tiếp lên **Android** và **iPhone** (không cần Google Play / App Store). Kiến trúc sẵn sàng đóng gói **Capacitor** thành APK/IPA sau này (`capacitor.config.ts` + `src/platform/adapter.ts`).
-- **Backend**: **Supabase Free Tier** (Auth + PostgreSQL + RLS + Realtime + Edge Functions).
-- **Hosting**: **Cloudflare Pages Free Tier** (HTTPS, CDN toàn cầu, `_headers` bảo mật).
+- **Game Engine**: **Phaser 4.3.0** (`Phaser.AUTO` WebGL + Canvas fallback), 43 sprite PNG trong suốt RGBA, pathfinding A*, va chạm, camera pinch/wheel zoom, âm thanh Web Audio cozy.
+- **Application Shell**: React 19 + TypeScript + Vite 6 + Tailwind CSS v4 + Zustand + IndexedDB PWA (giữ nguyên toàn bộ tính năng Auth, Couple Linking, Quản lý, Hộp thư, Nhật ký, Nhiệm vụ).
+- **Nền tảng**: Progressive Web App (PWA) cài trực tiếp lên **Android** và **iPhone**. Kiến trúc sẵn sàng đóng gói **Capacitor** (`capacitor.config.ts`).
+- **Backend**: **Supabase Free Tier** (Auth + PostgreSQL 30 bảng/30 RLS + Realtime Postgres Changes, Broadcast & Presence + Edge Functions).
+- **Hosting**: **Cloudflare Pages** (`https://couplegame-82c.pages.dev/`).
 
 ---
 

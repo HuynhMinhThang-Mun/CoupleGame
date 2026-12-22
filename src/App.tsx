@@ -13,6 +13,9 @@ import {
 import { NotificationsModal, SettingsModal } from '@/components/common/SettingsModal';
 import { getSupabase } from '@/lib/supabase';
 
+const GameWorldScreen = lazy(() =>
+  import('@/game/ui/GameWorldScreen').then((m) => ({ default: m.GameWorldScreen }))
+);
 const HomeDashboard = lazy(() =>
   import('@/components/screens/HomeDashboard').then((m) => ({ default: m.HomeDashboard }))
 );
@@ -74,6 +77,7 @@ export const App: React.FC = () => {
 
   const [showNotifs, setShowNotifs] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [demoMode, setDemoMode] = useState(false);
 
   useEffect(() => {
     void initialize();
@@ -115,9 +119,21 @@ export const App: React.FC = () => {
           <LoadingSkeleton />
         </div>
       ) : !configured ? (
-        <SetupGuideScreen />
+        demoMode ? (
+          <Suspense fallback={<LoadingSkeleton />}>
+            <GameWorldScreen demoOnly onExitDemo={() => setDemoMode(false)} />
+          </Suspense>
+        ) : (
+          <SetupGuideScreen onEnterDemo={() => setDemoMode(true)} />
+        )
       ) : !session ? (
-        <AuthScreen />
+        demoMode ? (
+          <Suspense fallback={<LoadingSkeleton />}>
+            <GameWorldScreen demoOnly onExitDemo={() => setDemoMode(false)} />
+          </Suspense>
+        ) : (
+          <AuthScreen onEnterDemo={() => setDemoMode(true)} />
+        )
       ) : !couple || hasPendingConfirm ? (
         <CoupleLinkScreen />
       ) : (
@@ -129,6 +145,7 @@ export const App: React.FC = () => {
 
           <main>
             <Suspense fallback={<LoadingSkeleton />}>
+              {activeTab === 'world' && <GameWorldScreen />}
               {activeTab === 'home' && <HomeDashboard />}
               {activeTab === 'pet' && <PetsScreen />}
               {activeTab === 'farm' && <FarmScreen />}

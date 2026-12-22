@@ -1,0 +1,105 @@
+{
+  "sprites": [
+    {
+      "file": "house_exterior_1797936804646.jpg",
+      "cols": 1,
+      "rows": 1,
+      "items": [
+        { "col": 0, "row": 0, "out": "house_exterior", "maxDim": 380, "threshold": 238 }
+      ]
+    },
+    {
+      "file": "cozy_nature_sprites_2x2_1797936805276.jpg",
+      "cols": 2,
+      "rows": 2,
+      "items": [
+        { "col": 0, "row": 0, "out": "tree_oak", "maxDim": 230, "threshold": 238 },
+        { "col": 1, "row": 0, "out": "tree_sakura", "maxDim": 230, "threshold": 238 },
+        { "col": 0, "row": 1, "out": "nature_bush", "maxDim": 120, "threshold": 238 },
+        { "col": 1, "row": 1, "out": "nature_rock", "maxDim": 120, "threshold": 238 }
+      ]
+    },
+    {
+      "file": "cozy_farm_structures_sheet_v2_1797936825743.jpg",
+      "cols": 2,
+      "rows": 2,
+      "items": [
+        { "col": 0, "row": 0, "out": "prop_barn", "maxDim": 260, "threshold": 238 },
+        { "col": 1, "row": 0, "out": "prop_well", "maxDim": 165, "threshold": 238 },
+        { "col": 0, "row": 1, "out": "prop_mailbox", "maxDim": 110, "threshold": 238 },
+        { "col": 1, "row": 1, "out": "prop_fence", "maxDim": 145, "threshold": 238 }
+      ]
+    },
+    {
+      "file": "farm_yard_sprites_3x2_clean_1797936776625.jpg",
+      "cols": 3,
+      "rows": 2,
+      "items": [
+        { "col": 0, "row": 0, "out": "animal_chicken", "maxDim": 78, "threshold": 238 },
+        { "col": 1, "row": 0, "out": "animal_cow", "maxDim": 118, "threshold": 238 },
+        { "col": 2, "row": 0, "out": "animal_sheep", "maxDim": 96, "threshold": 238 },
+        { "col": 0, "row": 1, "out": "prop_bath", "maxDim": 118, "threshold": 238 },
+        { "col": 1, "row": 1, "out": "crop_strawberry", "maxDim": 82, "threshold": 238 },
+        { "col": 2, "row": 1, "out": "prop_crate", "maxDim": 108, "threshold": 238 }
+      ]
+    }
+  ],
+  "pets": [
+    {
+      "out": "cat_sheet",
+      "frameSize": 160,
+      "sources": [
+        {
+          "file": "ginger_tabby_cat_spritesheet_v2_1797936804936.jpg",
+          "cols": 2,
+          "rows": 2,
+          "order": [
+            { "col": 0, "row": 0, "threshold": 238 },
+            { "col": 1, "row": 0, "threshold": 238 },
+            { "col": 0, "row": 1, "threshold": 238 },
+            { "col": 1, "row": 1, "threshold": 238 }
+          ]
+        },
+        {
+          "file": "ginger_tabby_cat_sprite_sheet_2x2_1797936754644.jpg",
+          "cols": 2,
+          "rows": 2,
+          "order": [
+            { "col": 0, "row": 0, "threshold": 238 },
+            { "col": 1, "row": 0, "threshold": 238 },
+            { "col": 0, "row": 1, "threshold": 238 },
+            { "col": 1, "row": 1, "threshold": 238 }
+          ]
+        }
+      ]
+    },
+    {
+      "out": "dog_sheet",
+      "frameSize": 160,
+      "sources": [
+        {
+          "file": "shiba_puppy_sprite_sheet_v3_1797936821880.jpg",
+          "cols": 2,
+          "rows": 2,
+          "order": [
+            { "col": 0, "row": 0, "threshold": 238 },
+            { "col": 1, "row": 0, "threshold": 238 },
+            { "col": 0, "row": 1, "threshold": 238 },
+            { "col": 1, "row": 1, "threshold": 238 }
+          ]
+        },
+        {
+          "file": "shiba_puppy_sprite_sheet_2x2_1797936756779.jpg",
+          "cols": 2,
+          "rows": 2,
+          "order": [
+            { "col": 0, "row": 0, "threshold": 238 },
+            { "col": 1, "row": 0, "threshold": 238 },
+            { "col": 0, "row": 1, "threshold": 238 },
+            { "col": 1, "row": 1, "threshold": 238 }
+          ]
+        }
+      ]
+    }
+  ]
+}
