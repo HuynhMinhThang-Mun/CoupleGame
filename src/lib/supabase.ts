@@ -77,10 +77,24 @@ export function isNetworkError(err: unknown): boolean {
   );
 }
 
+export function isMissingRpcError(err: unknown): boolean {
+  const code = String((err as { code?: string })?.code ?? '').toUpperCase();
+  const msg = String((err as { message?: string })?.message ?? err ?? '').toLowerCase();
+  return (
+    code === 'PGRST202' ||
+    code === '42883' ||
+    msg.includes('could not find the function') ||
+    (msg.includes('function') && msg.includes('does not exist'))
+  );
+}
+
 export function formatErrorVi(err: unknown): string {
   const raw = String((err as { message?: string })?.message ?? err ?? '');
   if (!raw) return 'Có lỗi xảy ra, vui lòng thử lại.';
   if (isNetworkError(err)) return 'Mất kết nối mạng tạm thời. Dữ liệu vẫn an toàn trên máy.';
+  if (isMissingRpcError(err)) {
+    return 'Máy chủ chưa có hàm RPC mới. Hãy áp dụng migration 20261223000010_audit_security_fixes.sql trên Supabase.';
+  }
 
   // Extract custom Vietnamese message after CODE: prefix
   const colonMatch = raw.match(/^[A-Z0-9_]+:\s*(.+)$/);

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { RealtimeChannel, Session, User } from '@supabase/supabase-js';
-import { formatErrorVi, getSupabase, isNetworkError, isSupabaseConfigured } from '@/lib/supabase';
+import { formatErrorVi, getSupabase, isMissingRpcError, isNetworkError, isSupabaseConfigured } from '@/lib/supabase';
 import {
   clearOfflineQueueForUser,
   clearSnapshotsAndMeta,
@@ -121,8 +121,8 @@ interface GameStoreState {
   setDemoMode: (val: boolean) => void;
   broadcastPetMove: (evt: RemotePetEvent) => void;
   broadcastPresence: (scene: 'yard' | 'house', x: number, y: number) => void;
-  savePetWorldPosition: (petId: string, scene: 'yard' | 'house', x: number, y: number, facing: string, action: string) => Promise<void>;
-  saveDecorationLayout: (room: Decoration['room'], itemId: string, slotIndex: number, x: number, y: number, flipped: boolean) => Promise<void>;
+  savePetWorldPosition: (petId: string, scene: 'yard' | 'house', x: number, y: number, facing: string, action: string) => Promise<{ ok: boolean; error?: string }>;
+  saveDecorationLayout: (room: Decoration['room'], itemId: string, slotIndex: number, x: number, y: number, flipped: boolean) => Promise<{ ok: boolean; error?: string }>;
   setThemeMode: (mode: ThemeMode) => void;
   pushToast: (kind: ToastMessage['kind'], text: string) => void;
   dismissToast: (id: string) => void;
@@ -363,22 +363,37 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
   savePetWorldPosition: async (petId, scene, x, y, facing, action) => {
     const sb = getSupabase();
-    if (!sb || !isOnline() || get().demoMode) return;
-    // Best-effort RPC (gracefully ignored if migration 0005 not yet applied)
-    await sb.rpc('save_pet_world_position', {
-      p_pet_id: petId,
-      p_world_scene: scene,
-      p_world_x: x,
-      p_world_y: y,
-      p_facing: facing,
-      p_current_action: action,
-    }).then(() => {}, () => {});
+    if (!sb || !isOnline() || get().demoMode) return { ok: false, error: 'Offline' };
+    try {
+      const { error } = await sb.rpc('save_pet_world_position', {
+        p_pet_id: petId,
+        p_world_scene: scene,
+        p_world_x: x,
+        p_world_y: y,
+        p_facing: facing,
+        p_current_action: action,
+      });
+      if (error) {
+        if (!isMissingRpcError(error) && !isNetworkError(error)) {
+          console.warn('[savePetWorldPosition]', error.message);
+        }
+        return { ok: false, error: formatErrorVi(error) };
+      }
+      return { ok: true };
+    } catch (err) {
+      if (!isNetworkError(err)) {
+        console.warn('[savePetWorldPosition]', err);
+      }
+      return { ok: false, error: formatErrorVi(err) };
+    }
   },
 
   saveDecorationLayout: async (room, itemId, slotIndex, x, y, flipped) => {
     const cid = get().couple?.id;
     const sb = getSupabase();
-    if (!sb || !cid || !isOnline() || get().demoMode) return;
+    if (!sb || !cid || !isOnline() || get().demoMode) {
+      return { ok: false, error: 'Cần kết nối mạng để lưu vị trí nội thất.' };
+    }
     try {
       const { data, error } = await sb.rpc('save_decoration_layout', {
         p_couple_id: cid,
@@ -390,18 +405,43 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         p_flipped: flipped,
         p_idempotency_key: createIdempotencyKey('deco_layout'),
       });
-      if (!error && data && (data as { decoration?: Decoration }).decoration) {
-        const d = (data as { decoration: Decoration }).decoration;
+      if (error) {
+        const msg = formatErrorVi(error);
+        get().pushToast('error', msg);
+        return { ok: false, error: msg };
+      }
+      const payload = (data ?? {}) as {
+        decoration?: Decoration;
+        item_id?: string | null;
+        item_qty?: number | null;
+        refunded_item_id?: string | null;
+        refunded_item_qty?: number | null;
+      };
+      if (payload.decoration) {
+        const d = payload.decoration;
         set((s) => {
           const idx = s.decorations.findIndex((row) => row.room === d.room && row.slot_index === d.slot_index);
           const list = [...s.decorations];
           if (idx >= 0) list[idx] = d;
           else list.push(d);
-          return { decorations: list };
+          const nextInv = { ...s.inventories };
+          if (typeof payload.item_id === 'string' && typeof payload.item_qty === 'number') {
+            if (payload.item_qty > 0) nextInv[payload.item_id] = payload.item_qty;
+            else delete nextInv[payload.item_id];
+          }
+          if (typeof payload.refunded_item_id === 'string' && typeof payload.refunded_item_qty === 'number') {
+            if (payload.refunded_item_qty > 0) nextInv[payload.refunded_item_id] = payload.refunded_item_qty;
+            else delete nextInv[payload.refunded_item_id];
+          }
+          return { decorations: list, inventories: nextInv };
         });
       }
-    } catch {
-      // Best-effort RPC (gracefully ignored if offline or migration 0005 not yet applied)
+      get().pushToast('success', 'Đã lưu bố cục nội thất lên máy chủ!');
+      return { ok: true };
+    } catch (err) {
+      const msg = formatErrorVi(err);
+      get().pushToast('error', msg);
+      return { ok: false, error: msg };
     }
   },
 
@@ -434,11 +474,16 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           if (data.session) {
             set({ session: data.session, user: data.session.user });
           }
-        });
+        }).catch(() => {});
+      }
+      const cid = get().couple?.id;
+      const ch = get()._channel;
+      if (cid && (!ch || ch.state !== 'joined')) {
+        get().subscribeRealtime(cid);
       }
       void get().flushOfflineQueue().then(() => {
-        const cid = get().couple?.id;
-        if (cid) void get().refreshBootstrap(cid, true);
+        const activeCid = get().couple?.id;
+        if (activeCid) void get().refreshBootstrap(activeCid, true);
       });
     }
   },
@@ -1602,7 +1647,16 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   cancelFishingSession: async (sessionId) => {
     const sb = getSupabase();
     if (!sb || !isOnline() || get().demoMode) return;
-    await sb.rpc('cancel_fishing_session', { p_session_id: sessionId }).then(() => {}, () => {});
+    try {
+      const { error } = await sb.rpc('cancel_fishing_session', { p_session_id: sessionId });
+      if (error && !isMissingRpcError(error) && !isNetworkError(error)) {
+        console.warn('[cancelFishingSession]', error.message);
+      }
+    } catch (err) {
+      if (!isNetworkError(err)) {
+        console.warn('[cancelFishingSession]', err);
+      }
+    }
   },
 
   placeYardDecor: async (decorId, slotIndex) => {

@@ -100,8 +100,14 @@ export const App: React.FC = () => {
         if (sb && navigator.onLine) {
           // Silently ensure session & fresh delta when reopening PWA from background
           void sb.auth.getSession();
-          const cid = useGameStore.getState().couple?.id;
-          if (cid) void refreshBootstrap(cid, true);
+          const state = useGameStore.getState();
+          const cid = state.couple?.id;
+          if (cid) {
+            if (!state._channel || state._channel.state !== 'joined') {
+              state.subscribeRealtime(cid);
+            }
+            void refreshBootstrap(cid, true);
+          }
         }
       }
     };

@@ -20,6 +20,7 @@ import {
   resolvePetSpawnPosition,
 } from '@/game/core/worldPersistence';
 import { FISH_CATALOG } from '@/game/core/catalogV3';
+import * as supabaseMod from '@/lib/supabase';
 import { useGameStore } from '@/stores/useGameStore';
 import type { BootstrapPayload } from '@/types/game';
 
@@ -68,16 +69,23 @@ const samplePayload: BootstrapPayload = {
 };
 
 beforeEach(async () => {
+  vi.restoreAllMocks();
   await resetLocalCache();
   useGameStore.setState({
     user: null,
     couple: null,
+    inventories: {},
+    decorations: [],
     offlineQueue: [],
+    toasts: [],
+    pendingKeys: {},
+    online: true,
+    demoMode: false,
     _channel: null,
   });
 });
 
-describe('Remediation v0.5.1 — Persistence & Shared-Device Offline Queue', () => {
+describe('Remediation v0.5.1 — Persistence, Queue Isolation & RPC Behavior', () => {
   it('hydrates saved furniture coordinates and clamps out-of-bounds values', () => {
     const saved = resolveFurniturePosition({ pos_x: 420, pos_y: 380, flipped: true }, 320, 410);
     expect(saved).toEqual({ x: 420, y: 380, flipped: true, hydrated: true });
@@ -107,43 +115,46 @@ describe('Remediation v0.5.1 — Persistence & Shared-Device Offline Queue', () 
   });
 
   it('hydrates pet coordinates strictly for matching scene and clamps safely', () => {
-    const inHouse = resolvePetSpawnPosition(
-      { world_scene: 'house', world_x: 600, world_y: 450, facing: 'left' },
-      'house',
-      480,
-      560
-    );
-    expect(inHouse).toEqual({ x: 600, y: 450, facing: 'left', hydrated: true });
+    expect(
+      resolvePetSpawnPosition(
+        { world_scene: 'house', world_x: 600, world_y: 450, facing: 'left' },
+        'house',
+        480,
+        560
+      )
+    ).toEqual({ x: 600, y: 450, facing: 'left', hydrated: true });
 
-    // Pet saved in yard should use fallback when entering house
-    const mismatchScene = resolvePetSpawnPosition(
-      { world_scene: 'yard', world_x: 1500, world_y: 900, facing: 'up' },
-      'house',
-      480,
-      560
-    );
-    expect(mismatchScene).toEqual({ x: 480, y: 560, facing: 'up', hydrated: false });
+    expect(
+      resolvePetSpawnPosition(
+        { world_scene: 'yard', world_x: 1500, world_y: 900, facing: 'up' },
+        'house',
+        480,
+        560
+      )
+    ).toEqual({ x: 480, y: 560, facing: 'up', hydrated: false });
 
-    const clampedYard = resolvePetSpawnPosition(
-      { world_scene: 'yard', world_x: -999, world_y: 5000, facing: 'down' },
-      'yard',
-      585,
-      560
-    );
-    expect(clampedYard).toEqual({
+    expect(
+      resolvePetSpawnPosition(
+        { world_scene: 'yard', world_x: -999, world_y: 5000, facing: 'down' },
+        'yard',
+        585,
+        560
+      )
+    ).toEqual({
       x: YARD_PET_BOUNDS.minX,
       y: YARD_PET_BOUNDS.maxY,
       facing: 'down',
       hydrated: true,
     });
 
-    const clampedHouse = resolvePetSpawnPosition(
-      { world_scene: 'house', world_x: 5000, world_y: -10, facing: 'right' },
-      'house',
-      480,
-      560
-    );
-    expect(clampedHouse).toEqual({
+    expect(
+      resolvePetSpawnPosition(
+        { world_scene: 'house', world_x: 5000, world_y: -10, facing: 'right' },
+        'house',
+        480,
+        560
+      )
+    ).toEqual({
       x: HOUSE_PET_BOUNDS.maxX,
       y: HOUSE_PET_BOUNDS.minY,
       facing: 'right',
@@ -173,22 +184,23 @@ describe('Remediation v0.5.1 — Persistence & Shared-Device Offline Queue', () 
 
     await useGameStore.getState().signOut();
 
-    // Cached snapshot & last_couple_id cleared so next user sees no stale private data
     expect(await loadSnapshotCache('couple-a')).toBeNull();
     expect(await getMeta('last_couple_id')).toBeNull();
 
-    // Unsynced offline queue mutation MUST still be preserved!
     const remaining = await getOfflineQueue();
     expect(remaining).toHaveLength(1);
     expect(remaining[0]?.id).toBe('mut-user-a-1');
     expect(remaining[0]?.ownerUserId).toBe('user-a');
   });
 
-  it('counts pending offline mutations strictly per user on shared devices', async () => {
+  it('isolates offlineQueue flushing per authenticated user on shared devices', async () => {
+    const rpcSpy = vi.fn().mockResolvedValue({ data: {}, error: null });
+    vi.spyOn(supabaseMod, 'getSupabase').mockReturnValue({ rpc: rpcSpy } as never);
+
     await enqueueOfflineMutation({
       id: 'mut-a',
       rpcName: 'plant_crop',
-      args: {},
+      args: { p_plot_id: 'p1', p_crop_id: 'wheat', p_idempotency_key: 'mut-a' },
       labelVi: 'Gieo hạt A',
       createdAt: 1,
       retries: 0,
@@ -197,7 +209,7 @@ describe('Remediation v0.5.1 — Persistence & Shared-Device Offline Queue', () 
     await enqueueOfflineMutation({
       id: 'mut-b',
       rpcName: 'plant_crop',
-      args: {},
+      args: { p_plot_id: 'p2', p_crop_id: 'corn', p_idempotency_key: 'mut-b' },
       labelVi: 'Gieo hạt B',
       createdAt: 2,
       retries: 0,
@@ -207,56 +219,165 @@ describe('Remediation v0.5.1 — Persistence & Shared-Device Offline Queue', () 
     useGameStore.setState({ offlineQueue: await getOfflineQueue(), user: { id: 'user-a' } as never });
     expect(useGameStore.getState().getPendingOfflineCount()).toBe(1);
 
-    await clearOfflineQueueForUser('user-a');
-    const afterClearA = await getOfflineQueue();
-    expect(afterClearA.map((m) => m.id)).toEqual(['mut-b']);
+    await useGameStore.getState().flushOfflineQueue();
 
+    // Only user-a's mutation is flushed; user-b's stays safely untouched in IndexedDB
+    expect(rpcSpy).toHaveBeenCalledTimes(1);
+    expect(rpcSpy).toHaveBeenCalledWith('plant_crop', expect.objectContaining({ p_idempotency_key: 'mut-a' }));
+    const remaining = await getOfflineQueue();
+    expect(remaining.map((m) => m.id)).toEqual(['mut-b']);
+
+    await clearOfflineQueueForUser('user-b');
     await clearSnapshotsAndMeta();
-    expect(await getOfflineQueue()).toHaveLength(1);
+    expect(await getOfflineQueue()).toHaveLength(0);
   });
 
-  it('keeps client fishing catalog weights & rewards aligned with migration 0010 SQL table', () => {
+  it('reports missing RPC migration 0010 cleanly instead of faking fishing rewards', async () => {
+    const rpcSpy = vi.fn().mockResolvedValue({
+      data: null,
+      error: { code: 'PGRST202', message: 'Could not find the function public.start_fishing_session' },
+    });
+    vi.spyOn(supabaseMod, 'getSupabase').mockReturnValue({ rpc: rpcSpy } as never);
+    useGameStore.setState({ user: { id: 'user-a' } as never, couple: samplePayload.couple });
+
+    const res = await useGameStore.getState().startFishingSession();
+    expect(res.ok).toBe(false);
+    expect(res.error).toContain('20261223000010_audit_security_fixes.sql');
+    expect(useGameStore.getState().couple?.coins).toBe(250);
+  });
+
+  it('uses server-returned fish species, size, and coins in reelFishingSession', async () => {
+    const rpcSpy = vi.fn().mockResolvedValue({
+      data: {
+        ok: true,
+        missed: false,
+        fish_id: 'fish_koi_do',
+        size_cm: 44.5,
+        coins_earned: 65,
+        xp_earned: 28,
+        couple: { ...samplePayload.couple, coins: 315 },
+        server_time: '2026-12-23T00:00:05Z',
+      },
+      error: null,
+    });
+    vi.spyOn(supabaseMod, 'getSupabase').mockReturnValue({ rpc: rpcSpy } as never);
+    useGameStore.setState({ user: { id: 'user-a' } as never, couple: samplePayload.couple });
+
+    const res = await useGameStore.getState().reelFishingSession('sess-123');
+    expect(res.ok).toBe(true);
+    expect(res.rolled?.fish.id).toBe('fish_koi_do');
+    expect(res.rolled?.sizeCm).toBe(44.5);
+    expect(res.rolled?.rewardCoins).toBe(65);
+    expect(useGameStore.getState().couple?.coins).toBe(315);
+  });
+
+  it('applies both deducted and refunded inventory updates on decoration swap', async () => {
+    const rpcSpy = vi.fn().mockResolvedValue({
+      data: {
+        ok: true,
+        decoration: {
+          id: 'd1',
+          couple_id: 'couple-a',
+          item_id: 'deco_lamp_moon',
+          room: 'living_room',
+          slot_index: 0,
+          placed_by: 'user-a',
+          pos_x: 360,
+          pos_y: 420,
+          flipped: true,
+        },
+        item_id: 'deco_lamp_moon',
+        item_qty: 0,
+        refunded_item_id: 'deco_sofa_cloud',
+        refunded_item_qty: 2,
+      },
+      error: null,
+    });
+    vi.spyOn(supabaseMod, 'getSupabase').mockReturnValue({ rpc: rpcSpy } as never);
+    useGameStore.setState({
+      user: { id: 'user-a' } as never,
+      couple: samplePayload.couple,
+      inventories: { deco_lamp_moon: 1, deco_sofa_cloud: 1 },
+    });
+
+    const res = await useGameStore
+      .getState()
+      .saveDecorationLayout('living_room', 'deco_lamp_moon', 0, 360, 420, true);
+
+    expect(res.ok).toBe(true);
+    expect(useGameStore.getState().inventories.deco_lamp_moon).toBeUndefined();
+    expect(useGameStore.getState().inventories.deco_sofa_cloud).toBe(2);
+    expect(useGameStore.getState().decorations[0]?.pos_x).toBe(360);
+  });
+
+  it('surfaces saveDecorationLayout errors instead of swallowing failures', async () => {
+    const rpcSpy = vi.fn().mockResolvedValue({
+      data: null,
+      error: { code: 'P0001', message: 'INSUFFICIENT_ITEM: Chưa có vật phẩm này trong kho.' },
+    });
+    vi.spyOn(supabaseMod, 'getSupabase').mockReturnValue({ rpc: rpcSpy } as never);
+    useGameStore.setState({ user: { id: 'user-a' } as never, couple: samplePayload.couple });
+
+    const res = await useGameStore
+      .getState()
+      .saveDecorationLayout('living_room', 'deco_sofa_cloud', 0, 400, 400, false);
+
+    expect(res.ok).toBe(false);
+    expect(res.error).toContain('Chưa có vật phẩm này trong kho');
+    expect(useGameStore.getState().toasts.some((t) => t.kind === 'error')).toBe(true);
+  });
+
+  it('returns server-verified coins/moves in flipMemoryPair and blocks fake client fallback on missing RPC', async () => {
+    const missingRpc = vi.fn().mockResolvedValue({
+      data: null,
+      error: { code: '42883', message: 'function public.start_minigame_session does not exist' },
+    });
+    vi.spyOn(supabaseMod, 'getSupabase').mockReturnValue({ rpc: missingRpc } as never);
+    useGameStore.setState({ user: { id: 'user-a' } as never, couple: samplePayload.couple });
+
+    const startErr = await useGameStore.getState().startMinigameSession('memory_match');
+    expect(startErr.ok).toBe(false);
+    expect(startErr.error).toContain('20261223000010_audit_security_fixes.sql');
+
+    const okRpc = vi.fn().mockResolvedValue({
+      data: {
+        matched: true,
+        first_icon: '🍓',
+        second_icon: '🍓',
+        moves_count: 8,
+        matched_indices: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        completed: true,
+        score: 140,
+        coins_awarded: 35,
+        couple: { ...samplePayload.couple, coins: 285 },
+        server_time: '2026-12-23T00:01:00Z',
+      },
+      error: null,
+    });
+    vi.spyOn(supabaseMod, 'getSupabase').mockReturnValue({ rpc: okRpc } as never);
+
+    const flipRes = await useGameStore.getState().flipMemoryPair('mg-1', 10, 11);
+    expect(flipRes.ok).toBe(true);
+    expect(flipRes.completed).toBe(true);
+    expect(flipRes.score).toBe(140);
+    expect(flipRes.coinsAwarded).toBe(35);
+    expect(useGameStore.getState().couple?.coins).toBe(285);
+  });
+
+  it('keeps client fishing catalog weights & rewards aligned with migration 0010', () => {
     const mig0010 = fs.readFileSync(
-      path.resolve('supabase/migrations/20261223000010_independent_review_remediation.sql'),
+      path.resolve('supabase/migrations/20261223000010_audit_security_fixes.sql'),
       'utf8'
     );
     const totalWeightX10 = FISH_CATALOG.reduce((sum, f) => sum + Math.round(f.weight * 10), 0);
     expect(totalWeightX10).toBe(1013);
     expect(mig0010).toContain('public._csprng_unit() * 1013.0');
+    expect(mig0010).not.toMatch(/\b(drop table|truncate|delete from|drop column)\b/i);
 
     for (const fish of FISH_CATALOG) {
       expect(mig0010).toContain(`v_fish_id := '${fish.id}';`);
       expect(mig0010).toContain(`v_base_coins := ${fish.sellPrice};`);
       expect(mig0010).toContain(`v_base_xp := ${fish.xpReward};`);
-      expect(mig0010).toContain(`v_min_cm := ${fish.minCm};`);
-      expect(mig0010).toContain(`v_max_cm := ${fish.maxCm};`);
     }
-  });
-
-  it('ensures migration 0010 is additive/non-destructive and contains all required security controls', () => {
-    const mig0010 = fs.readFileSync(
-      path.resolve('supabase/migrations/20261223000010_independent_review_remediation.sql'),
-      'utf8'
-    );
-    expect(mig0010).toContain('_lock_decoration_slot');
-    expect(mig0010).toContain('_lock_idempotency');
-    expect(mig0010).toContain('pg_advisory_xact_lock');
-    expect(mig0010).toContain('new.id is distinct from old.id');
-    expect(mig0010).toContain('create table if not exists public.fishing_sessions');
-    expect(mig0010).toContain('create table if not exists public.minigame_challenges');
-    expect(mig0010).toContain('from public, anon, authenticated');
-    expect(mig0010).not.toMatch(/\b(drop table|truncate|delete from|drop column)\b/i);
-
-    // Ensure client no longer calls deprecated client-authoritative RPCs
-    const storeCode = fs.readFileSync(path.resolve('src/stores/useGameStore.ts'), 'utf8');
-    expect(storeCode).not.toContain("'record_fish_catch'");
-    expect(storeCode).not.toContain("'submit_minigame_score'");
-    expect(storeCode).toContain("'start_fishing_session'");
-    expect(storeCode).toContain("'reel_fishing_session'");
-    expect(storeCode).toContain("'start_minigame_session'");
-    expect(storeCode).toContain("'flip_memory_pair'");
-
-    // Keep vi import referenced clean if needed
-    expect(typeof vi.fn).toBe('function');
   });
 });

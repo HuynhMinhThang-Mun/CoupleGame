@@ -177,11 +177,13 @@ export class HouseScene extends Phaser.Scene {
           y: def.y,
           flipped: sprite.flipX,
         });
+        // Success/error toast is emitted by saveDecorationLayout after server responds
+      } else {
+        engineEvents.emit('toast', {
+          kind: 'info',
+          text: `Đã di chuyển "${def.label}" trong phiên này.`,
+        });
       }
-      engineEvents.emit('toast', {
-        kind: dbItemId ? 'success' : 'info',
-        text: dbItemId ? `Đã lưu vị trí "${def.label}"!` : `Đã di chuyển "${def.label}" trong phiên này.`,
-      });
     });
 
     this.furnVisuals.set(def.id, { def, sprite, shadow });

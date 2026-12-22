@@ -1,4 +1,4 @@
-# Rollback Plan — Migration `20261223000010_independent_review_remediation.sql`
+# Rollback Plan — Migration `20261223000010_audit_security_fixes.sql`
 
 > **QUAN TRỌNG:** Migration `0010` là additive & non-destructive (không xóa bảng, không xóa cột, không xóa dòng).
 > Luôn tạo **backup database Staging/Production** trước khi apply.
