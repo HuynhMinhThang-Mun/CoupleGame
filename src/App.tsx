@@ -75,9 +75,19 @@ export const App: React.FC = () => {
   const setOnline = useGameStore((s) => s.setOnline);
   const refreshBootstrap = useGameStore((s) => s.refreshBootstrap);
 
+  const hasPendingConfirm = members.some((m) => m.status === 'pending_confirm');
+
   const [showNotifs, setShowNotifs] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
+  const [worldMounted, setWorldMounted] = useState(false);
+
+  // Keep Phaser canvas mounted once visited so switching tabs is instant & never loses WebGL context
+  useEffect(() => {
+    if (couple && !hasPendingConfirm && activeTab === 'world' && !worldMounted) {
+      setWorldMounted(true);
+    }
+  }, [activeTab, couple, hasPendingConfirm, worldMounted]);
 
   useEffect(() => {
     void initialize();
@@ -106,8 +116,6 @@ export const App: React.FC = () => {
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [initialize, setOnline, refreshBootstrap]);
-
-  const hasPendingConfirm = members.some((m) => m.status === 'pending_confirm');
 
   return (
     <ErrorBoundary>
@@ -145,7 +153,11 @@ export const App: React.FC = () => {
 
           <main>
             <Suspense fallback={<LoadingSkeleton />}>
-              {activeTab === 'world' && <GameWorldScreen />}
+              {(worldMounted || activeTab === 'world') && (
+                <div className={activeTab === 'world' ? 'block' : 'hidden'} aria-hidden={activeTab !== 'world'}>
+                  <GameWorldScreen isActive={activeTab === 'world'} />
+                </div>
+              )}
               {activeTab === 'home' && <HomeDashboard />}
               {activeTab === 'pet' && <PetsScreen />}
               {activeTab === 'farm' && <FarmScreen />}

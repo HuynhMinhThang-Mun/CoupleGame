@@ -33,22 +33,35 @@ export const PetAvatar: React.FC<{
   accessory?: string | null;
   sleeping?: boolean;
   happy?: boolean;
+  action?: 'idle' | 'pet' | 'feed' | 'bathe' | 'play' | 'sleep';
   size?: number;
   className?: string;
 }> = React.memo(
-  ({ species, colorVariant = 'cream', accessory = null, sleeping = false, happy = true, size = 148, className = '' }) => {
+  ({ species, colorVariant = 'cream', accessory = null, sleeping = false, happy = true, action = 'idle', size = 148, className = '' }) => {
     const pal = PET_PALETTES[colorVariant] ?? PET_PALETTES.cream!;
     const isPanda = species === 'panda';
     const bodyColor = isPanda ? '#fbfaf8' : pal.main;
     const earColor = isPanda ? '#3c3640' : pal.accent;
     const cheekColor = '#f798aa';
+    const actionClass =
+      action === 'feed'
+        ? 'anim-chew'
+        : action === 'play'
+          ? 'anim-play-hop'
+          : action === 'bathe'
+            ? 'anim-bath-wiggle'
+            : action === 'pet'
+              ? 'anim-bath-wiggle'
+              : sleeping || action === 'sleep'
+                ? ''
+                : 'anim-breathe';
 
     return (
       <svg
         width={size}
         height={size}
         viewBox="0 0 160 160"
-        className={`select-none ${sleeping ? '' : 'anim-breathe'} ${className}`}
+        className={`select-none ${actionClass} ${className}`}
         aria-label={PET_SPECIES_META[species]?.label ?? species}
       >
         {/* Ground shadow */}
@@ -105,12 +118,17 @@ export const PetAvatar: React.FC<{
         )}
 
         {/* Eyes */}
-        {sleeping ? (
+        {sleeping || action === 'sleep' ? (
           <>
             <path d="M54 75 Q62 81 70 75" fill="none" stroke={isPanda ? '#fff' : '#4a323e'} strokeWidth="3.2" strokeLinecap="round" />
             <path d="M90 75 Q98 81 106 75" fill="none" stroke={isPanda ? '#fff' : '#4a323e'} strokeWidth="3.2" strokeLinecap="round" />
             <text x="114" y="42" fill="#8b7ab8" fontSize="14" fontWeight="800">z</text>
             <text x="125" y="31" fill="#8b7ab8" fontSize="11" fontWeight="800">z</text>
+          </>
+        ) : action === 'pet' || action === 'bathe' || action === 'play' ? (
+          <>
+            <path d="M54 76 Q62 68 70 76" fill="none" stroke={isPanda ? '#fff' : '#4a323e'} strokeWidth="3.2" strokeLinecap="round" />
+            <path d="M90 76 Q98 68 106 76" fill="none" stroke={isPanda ? '#fff' : '#4a323e'} strokeWidth="3.2" strokeLinecap="round" />
           </>
         ) : (
           <>
@@ -122,12 +140,14 @@ export const PetAvatar: React.FC<{
         )}
 
         {/* Rosy cheeks */}
-        <ellipse cx="47" cy="85" rx="8" ry="5" fill={cheekColor} opacity="0.48" />
-        <ellipse cx="113" cy="85" rx="8" ry="5" fill={cheekColor} opacity="0.48" />
+        <ellipse cx="47" cy="85" rx={action === 'pet' || action === 'bathe' ? 10 : 8} ry={action === 'pet' || action === 'bathe' ? 6 : 5} fill={cheekColor} opacity={action === 'pet' || action === 'bathe' ? '0.72' : '0.48'} />
+        <ellipse cx="113" cy="85" rx={action === 'pet' || action === 'bathe' ? 10 : 8} ry={action === 'pet' || action === 'bathe' ? 6 : 5} fill={cheekColor} opacity={action === 'pet' || action === 'bathe' ? '0.72' : '0.48'} />
 
         {/* Nose & Mouth */}
         <ellipse cx="80" cy="83" rx="5.5" ry="4" fill="#4a323e" />
-        {happy ? (
+        {action === 'feed' ? (
+          <ellipse cx="80" cy="94" rx="7" ry="6" fill="#f07d94" stroke="#4a323e" strokeWidth="2.2" />
+        ) : happy || action === 'play' || action === 'bathe' || action === 'pet' ? (
           <path d="M71 91 Q80 98 89 91" fill="none" stroke="#4a323e" strokeWidth="2.8" strokeLinecap="round" />
         ) : (
           <path d="M73 94 Q80 90 87 94" fill="none" stroke="#4a323e" strokeWidth="2.6" strokeLinecap="round" />
@@ -225,6 +245,17 @@ export const ITEM_EMOJI: Record<string, string> = {
   deco_bench_wood: '🪑',
   deco_lantern_garden: '🏮',
   deco_arch_flower: '🌸',
+  deco_fountain: '⛲',
+  deco_swing: '💕',
+  deco_tent: '⛺',
+  deco_flower_bed: '🌷',
+  deco_fruit_tree: '🍊',
+  feed_poultry: '🌽',
+  feed_cattle: '🥕',
+  ing_flour: '🌾',
+  craft_cheese: '🧀',
+  craft_butter: '🧈',
+  craft_carrot_juice: '🧃',
 };
 
 export const COUPLE_AVATARS = [

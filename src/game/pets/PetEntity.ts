@@ -40,8 +40,6 @@ export class PetEntity extends Phaser.GameObjects.Container {
   private shadow: Phaser.GameObjects.Ellipse;
   private nameTag: Phaser.GameObjects.Text;
   private stateBubble: Phaser.GameObjects.Text;
-  // Distinct visual styling for species that share base sprite sheets
-  private earOverlay?: Phaser.GameObjects.Container;
 
   private navGrid: NavigationGrid;
   private path: GridPoint[] = [];
@@ -74,8 +72,17 @@ export class PetEntity extends Phaser.GameObjects.Container {
     this.petId = opts.id;
     this.petName = opts.name;
     this.species = opts.species;
-    // Map dog/shiba -> dog_sheet, cat/others -> cat_sheet (graceful fallback until extra sheets added)
-    this.sheetKey = opts.species === 'dog' || opts.species === 'shiba' ? 'dog_sheet' : 'cat_sheet';
+    // Map every species to its real dedicated hand-painted 4x2 sprite sheet!
+    this.sheetKey =
+      opts.species === 'dog' || opts.species === 'shiba'
+        ? 'dog_sheet'
+        : opts.species === 'bunny'
+          ? 'bunny_sheet'
+          : opts.species === 'panda'
+            ? 'panda_sheet'
+            : opts.species === 'fox'
+              ? 'fox_sheet'
+              : 'cat_sheet';
     this.navGrid = opts.navGrid;
     this.hunger = opts.hunger;
     this.happiness = opts.happiness;
@@ -93,35 +100,24 @@ export class PetEntity extends Phaser.GameObjects.Container {
     // Animated sprite (160x160 bottom-aligned frames -> origin 0.5, 0.94)
     this.sprite = scene.add.sprite(0, 0, this.sheetKey, 0);
     this.sprite.setOrigin(0.5, 0.94);
-    this.sprite.setScale(0.58);
-    if (this.species === 'bunny') {
-      this.sprite.setTint(0xfff4ea);
-    } else if (this.species === 'panda') {
-      this.sprite.setTint(0xf2f4f8);
-    } else if (this.species === 'fox') {
-      this.sprite.setTint(0xffc99e);
+    this.sprite.setScale(0.6);
+    if (this.species === 'shiba') {
+      this.sprite.setTint(0xffdf9e);
     }
     this.add(this.sprite);
 
-    // Distinct cute ear overlays so bunny/panda pets don't look identical to ginger cat
-    if (this.species === 'bunny') {
-      const earLOuter = scene.add.ellipse(-10, -64, 12, 26, 0xfff0e4).setStrokeStyle(2, 0x8f6b56).setAngle(-16);
-      const earLInner = scene.add.ellipse(-10, -64, 5, 16, 0xf8bcc8).setAngle(-16);
-      const earROuter = scene.add.ellipse(11, -64, 12, 26, 0xfff0e4).setStrokeStyle(2, 0x8f6b56).setAngle(16);
-      const earRInner = scene.add.ellipse(11, -64, 5, 16, 0xf8bcc8).setAngle(16);
-      this.earOverlay = scene.add.container(0, 0, [earLOuter, earLInner, earROuter, earRInner]);
-      this.add(this.earOverlay);
-    } else if (this.species === 'panda') {
-      const earL = scene.add.circle(-16, -60, 8, 0x2f2f38);
-      const earR = scene.add.circle(16, -60, 8, 0x2f2f38);
-      this.earOverlay = scene.add.container(0, 0, [earL, earR]);
-      this.add(this.earOverlay);
-    }
-
     // Compact cozy floating name badge
     const speciesBadge =
-      this.species === 'bunny' ? '🐰 ' : this.species === 'panda' ? '🐼 ' : this.species === 'fox' ? '🦊 ' : '';
-    this.nameTag = scene.add.text(0, this.species === 'bunny' ? -106 : -96, `${speciesBadge}${this.petName}`, {
+      this.species === 'bunny'
+        ? '🐰 '
+        : this.species === 'panda'
+          ? '🐼 '
+          : this.species === 'fox'
+            ? '🦊 '
+            : this.species === 'dog' || this.species === 'shiba'
+              ? '🐶 '
+              : '🐱 ';
+    this.nameTag = scene.add.text(0, -98, `${speciesBadge}${this.petName}`, {
       fontFamily: 'Nunito, sans-serif',
       fontSize: '12px',
       fontStyle: 'bold',
@@ -198,7 +194,15 @@ export class PetEntity extends Phaser.GameObjects.Container {
     if (stats.name && stats.name !== this.petName) {
       this.petName = stats.name;
       const speciesBadge =
-        this.species === 'bunny' ? '🐰 ' : this.species === 'panda' ? '🐼 ' : this.species === 'fox' ? '🦊 ' : '';
+        this.species === 'bunny'
+          ? '🐰 '
+          : this.species === 'panda'
+            ? '🐼 '
+            : this.species === 'fox'
+              ? '🦊 '
+              : this.species === 'dog' || this.species === 'shiba'
+                ? '🐶 '
+                : '🐱 ';
       this.nameTag.setText(`${speciesBadge}${this.petName}`);
     }
     this.hunger = stats.hunger;
@@ -347,6 +351,36 @@ export class PetEntity extends Phaser.GameObjects.Container {
         this.sprite.setTint(0xcad4e4);
         break;
 
+      case 'bathe':
+        this.stateBubble.setText('🫧');
+        this.stateBubble.setStyle({ color: '#459ed1' });
+        this.stateBubble.setVisible(true);
+        this.scene.tweens.add({
+          targets: this.sprite,
+          angle: { from: -6, to: 6 },
+          scaleX: 0.62,
+          scaleY: 0.56,
+          duration: 210,
+          yoyo: true,
+          repeat: 8,
+          ease: 'Sine.easeInOut',
+        });
+        break;
+
+      case 'fish':
+        this.stateBubble.setText('🎣');
+        this.stateBubble.setStyle({ color: '#3988b8' });
+        this.stateBubble.setVisible(true);
+        this.scene.tweens.add({
+          targets: this.sprite,
+          scaleY: 0.57,
+          duration: 900,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+        break;
+
       case 'sit':
         this.stateBubble.setVisible(false);
         this.sprite.clearTint();
@@ -372,8 +406,10 @@ export class PetEntity extends Phaser.GameObjects.Container {
         break;
     }
 
-    if (state !== 'sad') {
+    if (state !== 'sad' && this.species !== 'shiba') {
       this.sprite.clearTint();
+    } else if (state !== 'sad' && this.species === 'shiba') {
+      this.sprite.setTint(0xffdf9e);
     }
   }
 
@@ -541,6 +577,8 @@ export function registerPetAnimations(scene: Phaser.Scene, sheetKey: string): vo
     { key: `${sheetKey}_happy`, frames: [7, 6], frameRate: 3, repeat: -1 },
     { key: `${sheetKey}_petting`, frames: [7], frameRate: 1, repeat: -1 },
     { key: `${sheetKey}_sad`, frames: [3], frameRate: 1, repeat: -1 },
+    { key: `${sheetKey}_bathe`, frames: [7, 3, 6], frameRate: 4, repeat: -1 },
+    { key: `${sheetKey}_fish`, frames: [3], frameRate: 1, repeat: -1 },
   ];
 
   for (const def of defs) {

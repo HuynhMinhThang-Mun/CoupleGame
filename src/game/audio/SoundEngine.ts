@@ -115,6 +115,39 @@ class SoundEngine {
   playPlace(): void {
     this.tone(300, 460, 0.09, 0.06, 'triangle', 0);
   }
+
+  playBubble(): void {
+    const base = 480 + Math.random() * 260;
+    this.tone(base, base * 1.45, 0.09, 0.045, 'sine', 0);
+  }
+
+  playScrub(): void {
+    this.tone(240, 380, 0.055, 0.03, 'triangle', 0);
+    this.tone(360, 260, 0.055, 0.025, 'triangle', 0.06);
+  }
+
+  playFishCast(): void {
+    this.tone(320, 620, 0.14, 0.045, 'sine', 0);
+    this.tone(620, 210, 0.16, 0.04, 'triangle', 0.12);
+    this.tone(180, 120, 0.12, 0.05, 'sine', 0.25);
+  }
+
+  playFishBite(): void {
+    this.tone(660, 880, 0.08, 0.07, 'square', 0);
+    this.tone(880, 1100, 0.12, 0.06, 'triangle', 0.09);
+  }
+
+  playFishCatch(): void {
+    this.tone(523.25, 659.25, 0.09, 0.07, 'triangle', 0);
+    this.tone(659.25, 783.99, 0.09, 0.07, 'triangle', 0.09);
+    this.tone(783.99, 1046.5, 0.22, 0.08, 'sine', 0.18);
+  }
+
+  playFactoryBuild(): void {
+    this.tone(260, 330, 0.1, 0.06, 'triangle', 0);
+    this.tone(330, 440, 0.1, 0.06, 'triangle', 0.09);
+    this.tone(440, 587.33, 0.18, 0.07, 'sine', 0.18);
+  }
 }
 
 export const soundEngine = new SoundEngine();

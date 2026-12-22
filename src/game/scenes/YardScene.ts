@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { engineEvents, uiEvents } from '../core/eventBus';
+import { engineEvents, getLatestWorldSnapshot, uiEvents } from '../core/eventBus';
 import type {
   PetAnimState,
   RemotePetEvent,
@@ -10,11 +10,21 @@ import type {
 import {
   ANIMAL_PEN_RECT,
   FARM_PLOT_COORDS,
+  FISHING_DOCK,
   YARD_HEIGHT,
   YARD_OBJECTS,
   YARD_POND,
   YARD_WIDTH,
 } from '../core/worldConfig';
+import {
+  FACTORY_CATALOG,
+  YARD_DECOR_CATALOG,
+  YARD_DECOR_SLOTS,
+  rollRandomFish,
+  type FactoryId,
+  type FactoryRuntimeState,
+  type YardPlacedDecor,
+} from '../core/catalogV3';
 import { NavigationGrid, type WorldCollider } from '../pathfinding/NavigationGrid';
 import { PetEntity } from '../pets/PetEntity';
 import { buildYardTerrainTexture } from '../world/TerrainGenerator';
@@ -43,6 +53,33 @@ interface AnimalVisual {
   waitMs: number;
 }
 
+interface FactoryVisual {
+  id: FactoryId;
+  sprite: Phaser.GameObjects.Image;
+  shadow: Phaser.GameObjects.Ellipse;
+  sails?: Phaser.GameObjects.Image;
+  label: Phaser.GameObjects.Text;
+  badge: Phaser.GameObjects.Text;
+  smokeTimer: number;
+}
+
+interface DecorSlotVisual {
+  slotIndex: number;
+  placeholder: Phaser.GameObjects.Container;
+  decorSprite?: Phaser.GameObjects.Image;
+  decorShadow?: Phaser.GameObjects.Ellipse;
+}
+
+interface FishingState {
+  phase: 'idle' | 'walking' | 'casting' | 'waiting' | 'bite' | 'reeling';
+  petId: string | null;
+  waitTimerMs: number;
+  biteTimerMs: number;
+  rodGraphics: Phaser.GameObjects.Graphics | null;
+  bobber: Phaser.GameObjects.Image | null;
+  alertIcon: Phaser.GameObjects.Image | null;
+}
+
 export class YardScene extends Phaser.Scene {
   private navGrid!: NavigationGrid;
   private pets = new Map<string, PetEntity>();
@@ -50,10 +87,24 @@ export class YardScene extends Phaser.Scene {
   private objectSprites = new Map<string, Phaser.GameObjects.Image>();
   private plotVisuals = new Map<number, PlotVisual>();
   private animalVisuals = new Map<string, AnimalVisual>();
+  private factoryVisuals = new Map<FactoryId, FactoryVisual>();
+  private decorSlotVisuals = new Map<number, DecorSlotVisual>();
   private partnerMarker: Phaser.GameObjects.Container | null = null;
   private partnerLabel: Phaser.GameObjects.Text | null = null;
   private rippleGraphics: Phaser.GameObjects.Graphics | null = null;
+  private fishShadowGraphics: Phaser.GameObjects.Graphics | null = null;
   private latestSnapshot: WorldSnapshotForEngine | null = null;
+  private isBathingActive = false;
+
+  private fishing: FishingState = {
+    phase: 'idle',
+    petId: null,
+    waitTimerMs: 0,
+    biteTimerMs: 0,
+    rodGraphics: null,
+    bobber: null,
+    alertIcon: null,
+  };
 
   // Camera gesture state
   private isDraggingCam = false;
@@ -62,8 +113,8 @@ export class YardScene extends Phaser.Scene {
   private camStartScrollX = 0;
   private camStartScrollY = 0;
   private lastPinchDist: number | null = null;
-  private minZoom = 0.55;
-  private maxZoom = 1.95;
+  private minZoom = 0.48;
+  private maxZoom = 1.9;
 
   // Timers & cleanup
   private unsubs: Array<() => void> = [];
@@ -78,18 +129,22 @@ export class YardScene extends Phaser.Scene {
     super('YardScene');
   }
 
-  create(data?: { fromHouse?: boolean }): void {
+  create(data?: { fromHouse?: boolean; snapshot?: WorldSnapshotForEngine | null }): void {
     this.isTransitioning = false;
+    this.isBathingActive = false;
+    this.latestSnapshot = data?.snapshot ?? getLatestWorldSnapshot() ?? this.latestSnapshot;
+
     this.navGrid = new NavigationGrid(YARD_WIDTH, YARD_HEIGHT, 32);
 
     // 1. Ground terrain layer
     const terrainKey = buildYardTerrainTexture(this);
     this.add.image(0, 0, terrainKey).setOrigin(0, 0).setDepth(-100);
 
-    // 2. Animated water ripples on pond
+    // 2. Animated water ripples & swimming fish shadows in pond
+    this.fishShadowGraphics = this.add.graphics().setDepth(-85);
     this.rippleGraphics = this.add.graphics().setDepth(-80);
 
-    // 3. Build decorative fences around animal pen & garden perimeter
+    // 3. Build decorative fences & collision grid
     this.buildFencesAndColliders();
 
     // 4. Spawn all static & interactive world objects
@@ -97,39 +152,44 @@ export class YardScene extends Phaser.Scene {
       this.spawnWorldObject(def);
     }
 
-    // 5. Build 16 interactive farm crop plots
+    // 5. Spawn Hay Day production factories on brick artisan plaza
+    this.buildFactories();
+
+    // 6. Spawn non-overlapping garden decoration slots
+    this.buildDecorSlots();
+
+    // 7. Build 16 interactive farm crop plots
     this.buildFarmPlots();
 
-    // 6. Setup camera bounds & cozy initial framing
+    // 8. Setup camera bounds & cozy initial framing (centered on house + pet yard + pond + plaza edge)
     const cam = this.cameras.main;
     cam.setBounds(0, 0, YARD_WIDTH, YARD_HEIGHT);
     this.updateResponsiveZoomBounds();
     cam.setZoom(this.getIdealZoom());
     const isPortrait = this.scale.height > this.scale.width;
-    cam.centerOn(isPortrait ? 520 : 620, isPortrait ? 500 : 510);
+    cam.centerOn(isPortrait ? 580 : 780, isPortrait ? 600 : 620);
     if (data?.fromHouse) {
       cam.fadeIn(360, 255, 248, 242);
     }
 
-    // 7. Partner live presence marker
+    // 9. Partner live presence marker
     this.buildPartnerMarker();
 
-    // 8. Wire unified touch/mouse input & camera gestures
+    // 10. Wire unified touch/mouse input & camera gestures
     this.setupInput();
 
-    // 9. Wire UI event bridges
+    // 11. Wire UI event bridges
     this.wireUIEvents();
 
-    // 10. Announce active scene & sync any cached snapshot from React store
+    // 12. Apply cached snapshot immediately (zero race condition!)
+    if (this.latestSnapshot) {
+      this.applySnapshot(this.latestSnapshot);
+    }
+
     engineEvents.emit('scene:changed', { scene: 'yard' });
     this.scale.on(Phaser.Scale.Events.RESIZE, this.onResize, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
     this.events.once(Phaser.Scenes.Events.DESTROY, this.onShutdown, this);
-
-    // Ensure at least a fallback snapshot isn't missed
-    if (this.latestSnapshot) {
-      this.applySnapshot(this.latestSnapshot);
-    }
   }
 
   private buildFencesAndColliders(): void {
@@ -159,35 +219,46 @@ export class YardScene extends Phaser.Scene {
       }
     }
 
-    // Decorative wooden fences along top/sides of yard + animal pen front rail
+    // Factory building colliders
+    for (const f of FACTORY_CATALOG) {
+      colliders.push({
+        id: `factory_${f.id}`,
+        x: f.x - 68,
+        y: f.y - 78,
+        w: 136,
+        h: 82,
+      });
+    }
+
+    // Decorative wooden fences
     const addFence = (x: number, y: number, w = 132, withCollider = true) => {
       const f = this.add.image(x, y, 'prop_fence').setOrigin(0.5, 0.9);
-      f.setScale(w / 145, 0.92);
+      f.setScale(w / 145, 0.9);
       f.setDepth(y);
       if (withCollider) {
-        colliders.push({ id: `fence_${x}_${y}`, x: x - w * 0.48, y: y - 22, w: w * 0.96, h: 24 });
+        colliders.push({ id: `fence_${x}_${y}`, x: x - w * 0.48, y: y - 20, w: w * 0.96, h: 22 });
       }
     };
 
     // North yard fences
-    for (let x = 260; x <= 690; x += 140) addFence(x, 120, 140, false);
-    for (let x = 940; x <= 1480; x += 140) addFence(x, 120, 140, false);
+    for (let x = 390; x <= 810; x += 140) addFence(x, 125, 140, false);
+    for (let x = 1160; x <= 1860; x += 140) addFence(x, 145, 140, false);
 
-    // Animal pen bottom fence (leaving an open gate on the left)
-    addFence(ANIMAL_PEN_RECT.x + 175, ANIMAL_PEN_RECT.y + ANIMAL_PEN_RECT.h + 6, 130, true);
-    addFence(ANIMAL_PEN_RECT.x + 315, ANIMAL_PEN_RECT.y + ANIMAL_PEN_RECT.h + 6, 130, true);
+    // Animal pasture south rail (leaving wide open gate on the left!)
+    addFence(ANIMAL_PEN_RECT.x + 215, ANIMAL_PEN_RECT.y + ANIMAL_PEN_RECT.h + 4, 150, true);
+    addFence(ANIMAL_PEN_RECT.x + 380, ANIMAL_PEN_RECT.y + ANIMAL_PEN_RECT.h + 4, 150, true);
+    addFence(ANIMAL_PEN_RECT.x + 545, ANIMAL_PEN_RECT.y + ANIMAL_PEN_RECT.h + 4, 150, true);
 
-    // Low cozy fence framing south-west corner
-    addFence(150, 1020, 140, false);
-    addFence(310, 1020, 140, false);
-    addFence(760, 1020, 140, false);
-    addFence(920, 1020, 140, false);
+    // South garden border fences
+    addFence(280, 1265, 150, false);
+    addFence(440, 1265, 150, false);
+    addFence(830, 1265, 150, false);
+    addFence(990, 1265, 150, false);
 
     this.navGrid.rebuild(colliders, 12, 1);
   }
 
   private spawnWorldObject(def: WorldObjectDef): void {
-    // Contact shadow under sprite
     if (def.shadow) {
       const sh = this.add.ellipse(
         def.x,
@@ -201,11 +272,10 @@ export class YardScene extends Phaser.Scene {
     }
 
     const img = this.add.image(def.x, def.y, def.texture);
-    img.setOrigin(0.5, 0.92);
+    img.setOrigin(0.5, def.id === 'fishing_dock' ? 0.55 : 0.92);
     img.setScale(def.scale ?? 1);
-    img.setDepth(def.y);
+    img.setDepth(def.id === 'fishing_dock' ? def.y - 52 : def.y);
 
-    // Gentle sway animation for trees & bushes
     if (def.texture.startsWith('tree_')) {
       this.tweens.add({
         targets: img,
@@ -217,17 +287,26 @@ export class YardScene extends Phaser.Scene {
       });
     }
 
-    // Subtle floating glow label cue on door & mailbox
-    if (def.id === 'house_main') {
-      const tag = this.add.text(def.x - 62, def.y - 12, 'Vào nhà', {
+    // Helpful crisp cozy zone labels
+    const labelMap: Record<string, { text: string; ox: number; oy: number }> = {
+      house_main: { text: '🏡 Vào nhà', ox: -54, oy: -12 },
+      fishing_dock: { text: '🎣 Câu cá', ox: 0, oy: -48 },
+      pet_bath: { text: '🫧 Tắm', ox: 0, oy: -98 },
+      market_stall: { text: '🛒 Cửa hàng', ox: 0, oy: -135 },
+      barn_cow: { text: '🐄 Chuồng Bò', ox: 0, oy: -175 },
+      coop_main: { text: '🐔 Chuồng Gà', ox: 0, oy: -145 },
+    };
+    const lbl = labelMap[def.id];
+    if (lbl) {
+      const tag = this.add.text(def.x + lbl.ox, def.y + lbl.oy, lbl.text, {
         fontFamily: 'Nunito, sans-serif',
         fontSize: '11px',
         fontStyle: 'bold',
         color: '#5a3642',
-        backgroundColor: 'rgba(255, 248, 240, 0.92)',
-        padding: { x: 8, y: 3 },
+        backgroundColor: 'rgba(255, 250, 244, 0.92)',
+        padding: { x: 8, y: 2 },
       });
-      tag.setOrigin(0.5, 0.5).setDepth(def.y + 8);
+      tag.setOrigin(0.5, 0.5).setDepth(def.y + 30);
     }
 
     img.setInteractive({ useHandCursor: true });
@@ -246,6 +325,174 @@ export class YardScene extends Phaser.Scene {
     this.objectSprites.set(def.id, img);
   }
 
+  private buildFactories(): void {
+    for (const f of FACTORY_CATALOG) {
+      const shadow = this.add
+        .ellipse(f.x, f.y - 2, 136, 26, 0x3a2a1d, 0.2)
+        .setDepth(f.y - 4);
+      const sprite = this.add.image(f.x, f.y, f.texture).setOrigin(0.5, 0.92).setScale(f.scale);
+      sprite.setDepth(f.y);
+      sprite.setInteractive({ useHandCursor: true });
+
+      let sails: Phaser.GameObjects.Image | undefined;
+      if (f.hasWindmillSails) {
+        sails = this.add.image(f.x - 10, f.y - 122, 'factory_windmill_sails').setScale(0.76);
+        sails.setDepth(f.y + 6);
+      }
+
+      const label = this.add
+        .text(f.x, f.y - (f.hasWindmillSails ? 196 : 176), `${f.emoji} ${f.nameVi}`, {
+          fontFamily: 'Nunito, sans-serif',
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: '#4e3128',
+          backgroundColor: 'rgba(255, 250, 242, 0.92)',
+          padding: { x: 8, y: 2 },
+        })
+        .setOrigin(0.5, 0.5)
+        .setDepth(f.y + 25);
+
+      const badge = this.add
+        .text(f.x, f.y - 46, '', {
+          fontFamily: 'Nunito, sans-serif',
+          fontSize: '10px',
+          fontStyle: 'bold',
+          color: '#ffffff',
+          backgroundColor: 'rgba(229, 94, 130, 0.94)',
+          padding: { x: 8, y: 3 },
+        })
+        .setOrigin(0.5, 0.5)
+        .setDepth(f.y + 30)
+        .setVisible(false);
+
+      sprite.on(
+        Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
+        (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
+          if (this.isPointerOverHud(pointer) || pointer.getDistance() > 14) return;
+          event.stopPropagation();
+          soundEngine.unlock();
+          soundEngine.playTap();
+          this.pulseSprite(sprite);
+          const fState = this.latestSnapshot?.factories?.find((x) => x.id === f.id);
+          if (fState?.isBuilt && fState.readyAt && getRemainingSeconds(fState.readyAt) === 0) {
+            engineEvents.emit('factory:collect', { factoryId: f.id });
+          } else {
+            engineEvents.emit('factory:open', { factoryId: f.id });
+          }
+        }
+      );
+
+      this.factoryVisuals.set(f.id, { id: f.id, sprite, shadow, sails, label, badge, smokeTimer: 0 });
+    }
+  }
+
+  private buildDecorSlots(): void {
+    for (const slot of YARD_DECOR_SLOTS) {
+      const ring = this.add.circle(0, 0, 22, 0xfffaf2, 0.52).setStrokeStyle(2, 0xd49eb2);
+      const plus = this.add
+        .text(0, -1, '+', { fontFamily: 'Nunito, sans-serif', fontSize: '20px', fontStyle: 'bold', color: '#c45b7d' })
+        .setOrigin(0.5, 0.5);
+      const placeholder = this.add.container(slot.x, slot.y, [ring, plus]).setDepth(-50);
+      placeholder.setSize(52, 52);
+      placeholder.setInteractive(new Phaser.Geom.Circle(0, 0, 28), Phaser.Geom.Circle.Contains);
+      if (placeholder.input) placeholder.input.cursor = 'pointer';
+      placeholder.on(
+        Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
+        (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
+          if (this.isPointerOverHud(pointer) || pointer.getDistance() > 14) return;
+          event.stopPropagation();
+          soundEngine.unlock();
+          soundEngine.playTap();
+          engineEvents.emit('decor:slotTapped', { slotIndex: slot.slotIndex });
+        }
+      );
+      this.decorSlotVisuals.set(slot.slotIndex, { slotIndex: slot.slotIndex, placeholder });
+    }
+  }
+
+  private syncDecorSlots(placed: YardPlacedDecor[]): void {
+    for (const slot of YARD_DECOR_SLOTS) {
+      const vis = this.decorSlotVisuals.get(slot.slotIndex);
+      if (!vis) continue;
+      const entry = placed.find((p) => p.slotIndex === slot.slotIndex);
+      const def = entry ? YARD_DECOR_CATALOG.find((d) => d.id === entry.decorId) : undefined;
+
+      if (!def) {
+        vis.placeholder.setVisible(true);
+        vis.decorSprite?.destroy();
+        vis.decorShadow?.destroy();
+        vis.decorSprite = undefined;
+        vis.decorShadow = undefined;
+        continue;
+      }
+
+      vis.placeholder.setVisible(false);
+      if (vis.decorSprite && vis.decorSprite.texture.key === def.texture) continue;
+      vis.decorSprite?.destroy();
+      vis.decorShadow?.destroy();
+
+      const shadow = this.add.ellipse(slot.x, slot.y - 2, 86, 22, 0x3a2a1d, 0.18).setDepth(slot.y - 3);
+      const sprite = this.add
+        .image(slot.x, slot.y, def.texture)
+        .setOrigin(0.5, 0.92)
+        .setScale(def.scale)
+        .setDepth(slot.y);
+      sprite.setInteractive({ useHandCursor: true });
+      sprite.on(
+        Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
+        (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
+          if (this.isPointerOverHud(pointer) || pointer.getDistance() > 14) return;
+          event.stopPropagation();
+          soundEngine.unlock();
+          soundEngine.playTap();
+          this.pulseSprite(sprite);
+          engineEvents.emit('decor:slotTapped', { slotIndex: slot.slotIndex });
+        }
+      );
+      vis.decorShadow = shadow;
+      vis.decorSprite = sprite;
+    }
+  }
+
+  private syncFactories(factories: FactoryRuntimeState[]): void {
+    for (const def of FACTORY_CATALOG) {
+      const vis = this.factoryVisuals.get(def.id);
+      if (!vis) continue;
+      const st = factories.find((x) => x.id === def.id);
+      const built = Boolean(st?.isBuilt);
+
+      if (!built) {
+        vis.sprite.setAlpha(0.52).setTint(0xd9d2cc);
+        vis.sails?.setAlpha(0.45);
+        vis.badge.setText(`Xây ${def.buildCost} xu`);
+        vis.badge.setStyle({ backgroundColor: 'rgba(130, 108, 92, 0.92)' });
+        vis.badge.setVisible(true);
+        continue;
+      }
+
+      vis.sprite.setAlpha(1).clearTint();
+      vis.sails?.setAlpha(1);
+
+      if (!st?.activeRecipeId || !st.readyAt) {
+        vis.badge.setText('Chế biến');
+        vis.badge.setStyle({ backgroundColor: 'rgba(92, 166, 116, 0.9)' });
+        vis.badge.setVisible(true);
+        continue;
+      }
+
+      const rem = getRemainingSeconds(st.readyAt);
+      if (rem === 0) {
+        vis.badge.setText('Nhận ngay! ✨');
+        vis.badge.setStyle({ backgroundColor: 'rgba(229, 94, 130, 0.96)' });
+        vis.badge.setVisible(true);
+      } else {
+        vis.badge.setText(`⏳ ${rem}s`);
+        vis.badge.setStyle({ backgroundColor: 'rgba(226, 155, 56, 0.94)' });
+        vis.badge.setVisible(true);
+      }
+    }
+  }
+
   private buildFarmPlots(): void {
     for (const coord of FARM_PLOT_COORDS) {
       const soil = this.add.image(coord.x, coord.y, 'plot_dry');
@@ -258,7 +505,7 @@ export class YardScene extends Phaser.Scene {
       crop.setDepth(coord.y - 20);
       crop.setVisible(false);
 
-      const badge = this.add.text(coord.x, coord.y - 44, '', {
+      const badge = this.add.text(coord.x, coord.y - 46, '', {
         fontFamily: 'Nunito, sans-serif',
         fontSize: '10px',
         fontStyle: 'bold',
@@ -295,17 +542,19 @@ export class YardScene extends Phaser.Scene {
   private buildPartnerMarker(): void {
     const ring = this.add.circle(0, 0, 14, 0xf27c9c, 0.28).setStrokeStyle(2.5, 0xe55e82);
     const dot = this.add.circle(0, 0, 5, 0xe55e82);
-    this.partnerLabel = this.add.text(0, -24, 'Người yêu', {
-      fontFamily: 'Nunito, sans-serif',
-      fontSize: '11px',
-      fontStyle: 'bold',
-      color: '#b83c63',
-      backgroundColor: 'rgba(255,245,248,0.92)',
-      padding: { x: 6, y: 2 },
-    }).setOrigin(0.5, 0.5);
+    this.partnerLabel = this.add
+      .text(0, -24, 'Người yêu', {
+        fontFamily: 'Nunito, sans-serif',
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: '#b83c63',
+        backgroundColor: 'rgba(255,245,248,0.92)',
+        padding: { x: 6, y: 2 },
+      })
+      .setOrigin(0.5, 0.5);
 
-    this.partnerMarker = this.add.container(600, 500, [ring, dot, this.partnerLabel]);
-    this.partnerMarker.setDepth(2000).setVisible(false);
+    this.partnerMarker = this.add.container(665, 575, [ring, dot, this.partnerLabel]);
+    this.partnerMarker.setDepth(2200).setVisible(false);
     this.tweens.add({
       targets: ring,
       scale: 1.4,
@@ -325,7 +574,6 @@ export class YardScene extends Phaser.Scene {
   }
 
   private setupInput(): void {
-    // Pointer down: start camera drag tracking or pinch zoom tracking
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
       if (this.isPointerOverHud(pointer)) return;
       soundEngine.unlock();
@@ -339,7 +587,6 @@ export class YardScene extends Phaser.Scene {
         );
         return;
       }
-
       this.isDraggingCam = true;
       this.dragStartX = pointer.x;
       this.dragStartY = pointer.y;
@@ -349,8 +596,6 @@ export class YardScene extends Phaser.Scene {
 
     this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => {
       const cam = this.cameras.main;
-
-      // Two-finger pinch zoom (mobile)
       if (this.input.pointer1.isDown && this.input.pointer2.isDown) {
         const dist = Phaser.Math.Distance.Between(
           this.input.pointer1.x,
@@ -359,13 +604,11 @@ export class YardScene extends Phaser.Scene {
           this.input.pointer2.y
         );
         if (this.lastPinchDist && this.lastPinchDist > 8) {
-          const factor = dist / this.lastPinchDist;
-          cam.setZoom(Phaser.Math.Clamp(cam.zoom * factor, this.minZoom, this.maxZoom));
+          cam.setZoom(Phaser.Math.Clamp(cam.zoom * (dist / this.lastPinchDist), this.minZoom, this.maxZoom));
         }
         this.lastPinchDist = dist;
         return;
       }
-
       this.lastPinchDist = null;
       if (this.isDraggingCam && pointer.isDown) {
         const dx = (pointer.x - this.dragStartX) / cam.zoom;
@@ -377,34 +620,45 @@ export class YardScene extends Phaser.Scene {
       }
     });
 
-    // Pointer up on ground: tap-to-move active pet
     this.input.on(
       Phaser.Input.Events.POINTER_UP,
       (pointer: Phaser.Input.Pointer, currentlyOver: Phaser.GameObjects.GameObject[]) => {
         this.isDraggingCam = false;
         this.lastPinchDist = null;
-
-        if (this.isPointerOverHud(pointer)) return;
-        if (currentlyOver.length > 0) return;
-        if (pointer.getDistance() > 14) return;
+        if (this.isPointerOverHud(pointer) || currentlyOver.length > 0 || pointer.getDistance() > 14) return;
         if (pointer.rightButtonReleased()) {
           engineEvents.emit('wheel:close', undefined);
           return;
         }
-
         engineEvents.emit('wheel:close', undefined);
         const worldPt = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+
+        // If user taps inside pond while fishing -> attempt reel!
+        const pCx = YARD_POND.x + YARD_POND.w * 0.5;
+        const pCy = YARD_POND.y + YARD_POND.h * 0.5;
+        const nx = (worldPt.x - pCx) / (YARD_POND.w * 0.52);
+        const ny = (worldPt.y - pCy) / (YARD_POND.h * 0.52);
+        if (nx * nx + ny * ny <= 1.0) {
+          if (this.fishing.phase === 'bite' || this.fishing.phase === 'waiting') {
+            this.attemptReelFishing();
+          } else {
+            this.startFishingCommand();
+          }
+          return;
+        }
+
+        if (this.fishing.phase !== 'idle') {
+          this.cancelFishing();
+        }
         this.commandPetMoveTo(worldPt.x, worldPt.y);
       }
     );
 
-    // Mouse wheel zoom (desktop)
     this.input.on(
       Phaser.Input.Events.POINTER_WHEEL,
       (_pointer: Phaser.Input.Pointer, _over: Phaser.GameObjects.GameObject[], _dx: number, dy: number) => {
         const cam = this.cameras.main;
-        const nextZoom = Phaser.Math.Clamp(cam.zoom - dy * 0.0011, this.minZoom, this.maxZoom);
-        cam.setZoom(nextZoom);
+        cam.setZoom(Phaser.Math.Clamp(cam.zoom - dy * 0.0011, this.minZoom, this.maxZoom));
       }
     );
   }
@@ -421,9 +675,20 @@ export class YardScene extends Phaser.Scene {
       uiEvents.on('pet:select', ({ petId }) => {
         this.selectPet(petId);
       }),
+      uiEvents.on('fishing:start', ({ petId }) => {
+        if (petId) this.selectPet(petId);
+        this.startFishingCommand();
+      }),
+      uiEvents.on('fishing:reel', () => {
+        this.attemptReelFishing();
+      }),
+      uiEvents.on('fishing:cancel', () => {
+        this.cancelFishing();
+      }),
       uiEvents.on('pet:command', ({ petId, command, itemId }) => {
         const pet = this.pets.get(petId) ?? this.getActivePet();
         if (!pet) return;
+        if (this.fishing.phase !== 'idle') this.cancelFishing();
         if (command === 'pet') {
           pet.playAnim('petting', true);
           soundEngine.playHeart();
@@ -440,8 +705,10 @@ export class YardScene extends Phaser.Scene {
           this.sendPetToObjectAndRun(pet, 'pet_bath', 'bathe_pet');
         } else if (command === 'scratch') {
           this.sendPetToObjectAndRun(pet, 'scratch_post', 'scratch');
+        } else if (command === 'fish') {
+          this.startFishingCommand();
         } else if (command === 'wander') {
-          const pt = this.navGrid.getRandomWalkablePoint(220, 920, 380, 900);
+          const pt = this.navGrid.getRandomWalkablePoint(300, 1020, 440, 960);
           if (pt) pet.walkTo(pt.x, pt.y, { playerControlled: true });
         }
       }),
@@ -453,7 +720,7 @@ export class YardScene extends Phaser.Scene {
       uiEvents.on('camera:reset', () => {
         const pet = this.getActivePet();
         if (pet) this.cameras.main.pan(pet.x, pet.y - 30, 320, 'Sine.easeOut', true);
-        else this.cameras.main.pan(610, 520, 320, 'Sine.easeOut', true);
+        else this.cameras.main.pan(720, 600, 320, 'Sine.easeOut', true);
       }),
       uiEvents.on('settings:perf', ({ lowPerfMode }) => {
         this.lowPerfMode = lowPerfMode;
@@ -465,21 +732,16 @@ export class YardScene extends Phaser.Scene {
         if (evt.targetX !== undefined && evt.targetY !== undefined) {
           pet.walkTo(evt.targetX, evt.targetY, { fromNetwork: true, playerControlled: true });
         } else {
-          if (Math.hypot(pet.x - evt.x, pet.y - evt.y) > 90) {
-            pet.setPosition(evt.x, evt.y);
-          }
+          if (Math.hypot(pet.x - evt.x, pet.y - evt.y) > 90) pet.setPosition(evt.x, evt.y);
           pet.setFacing(evt.facing);
-          if (evt.anim !== 'walk' && evt.anim !== 'run') {
-            pet.playAnim(evt.anim);
-          }
+          if (evt.anim !== 'walk' && evt.anim !== 'run') pet.playAnim(evt.anim);
         }
       }),
       uiEvents.on('remote:presence', ({ partners }: { partners: RemotePresenceState[] }) => {
         const p = partners.find((x) => x.scene === 'yard');
         if (!this.partnerMarker) return;
         if (p) {
-          this.partnerMarker.setVisible(true);
-          this.partnerMarker.setPosition(p.x, p.y);
+          this.partnerMarker.setVisible(true).setPosition(p.x, p.y);
           this.partnerLabel?.setText(p.displayName || 'Người yêu');
         } else {
           this.partnerMarker.setVisible(false);
@@ -493,12 +755,11 @@ export class YardScene extends Phaser.Scene {
     this.lowPerfMode = snap.lowPerfMode;
     soundEngine.setEnabled(snap.soundEnabled);
 
-    // Sync pets (spawn missing, update existing)
     const defaultPositions: ReadonlyArray<[number, number]> = [
-      [505, 510],
-      [625, 540],
-      [440, 580],
-      [690, 560],
+      [585, 560],
+      [695, 585],
+      [485, 610],
+      [760, 565],
     ];
     snap.pets.forEach((p, idx) => {
       const displayStats = computeDisplayPetStats(p);
@@ -553,13 +814,13 @@ export class YardScene extends Phaser.Scene {
       this.selectPet(snap.pets[0].id);
     }
 
-    // Sync farm plots
     for (const plot of snap.farmPlots) {
       this.renderPlotState(plot);
     }
 
-    // Sync farm animals in pen
     this.syncFarmAnimals(snap.farmAnimals);
+    if (snap.factories) this.syncFactories(snap.factories);
+    if (snap.yardDecor) this.syncDecorSlots(snap.yardDecor);
   }
 
   private renderPlotState(plot: FarmPlot): void {
@@ -596,17 +857,17 @@ export class YardScene extends Phaser.Scene {
             : plot.crop_id === 'sunflower'
               ? 'crop_sunflower'
               : 'crop_strawberry';
-      vis.crop.setTexture(texKey).setScale(0.92);
+      vis.crop.setTexture(texKey).setScale(0.95);
       vis.badge.setText('Thu hoạch!');
       vis.badge.setStyle({ backgroundColor: 'rgba(229, 94, 130, 0.94)' });
       vis.badge.setVisible(true);
     } else if (rem > 12) {
-      vis.crop.setTexture('crop_sprout').setScale(0.88);
+      vis.crop.setTexture('crop_sprout').setScale(0.9);
       vis.badge.setText(`${rem}s`);
       vis.badge.setStyle({ backgroundColor: 'rgba(92, 166, 116, 0.9)' });
       vis.badge.setVisible(true);
     } else {
-      vis.crop.setTexture('crop_growing').setScale(0.9);
+      vis.crop.setTexture('crop_growing').setScale(0.92);
       vis.badge.setText(`${rem}s`);
       vis.badge.setStyle({ backgroundColor: 'rgba(92, 166, 116, 0.9)' });
       vis.badge.setVisible(true);
@@ -614,7 +875,7 @@ export class YardScene extends Phaser.Scene {
   }
 
   private syncFarmAnimals(animals: FarmAnimal[]): void {
-    const pad = 42;
+    const pad = 64;
     for (let i = 0; i < animals.length; i++) {
       const a = animals[i]!;
       const rem = a.product_ready_at ? getRemainingSeconds(a.product_ready_at) : 999;
@@ -630,40 +891,43 @@ export class YardScene extends Phaser.Scene {
       }
 
       const texKey =
-        a.species === 'cow'
-          ? 'animal_cow'
-          : a.species === 'sheep'
-            ? 'animal_sheep'
-            : 'animal_chicken';
-      const ax = ANIMAL_PEN_RECT.x + pad + (i % 3) * 115 + Math.random() * 24;
-      const ay = ANIMAL_PEN_RECT.y + 85 + Math.floor(i / 3) * 85;
+        a.species === 'cow' ? 'animal_cow' : a.species === 'sheep' ? 'animal_sheep' : 'animal_chicken';
+      const ax = ANIMAL_PEN_RECT.x + pad + (i % 4) * 150 + Math.random() * 24;
+      const ay = ANIMAL_PEN_RECT.y + 85 + Math.floor(i / 4) * 76;
 
       const shadow = this.add.ellipse(ax, ay + 2, 46, 14, 0x3b2a1e, 0.2).setDepth(ay - 2);
-      const sprite = this.add.image(ax, ay, texKey).setOrigin(0.5, 0.92).setScale(a.species === 'cow' ? 0.72 : 0.76);
+      const sprite = this.add.image(ax, ay, texKey).setOrigin(0.5, 0.92).setScale(a.species === 'cow' ? 0.78 : 0.8);
       sprite.setDepth(ay);
       sprite.setInteractive({ useHandCursor: true });
 
-      const badge = this.add.text(ax, ay - 62, 'Thu hoạch!', {
-        fontFamily: 'Nunito, sans-serif',
-        fontSize: '10px',
-        fontStyle: 'bold',
-        color: '#ffffff',
-        backgroundColor: 'rgba(226, 155, 56, 0.95)',
-        padding: { x: 6, y: 2 },
-      }).setOrigin(0.5, 0.5).setDepth(ay + 20).setVisible(rem === 0);
+      const badge = this.add
+        .text(ax, ay - 62, 'Thu hoạch!', {
+          fontFamily: 'Nunito, sans-serif',
+          fontSize: '10px',
+          fontStyle: 'bold',
+          color: '#ffffff',
+          backgroundColor: 'rgba(226, 155, 56, 0.95)',
+          padding: { x: 6, y: 2 },
+        })
+        .setOrigin(0.5, 0.5)
+        .setDepth(ay + 20)
+        .setVisible(rem === 0);
 
-      sprite.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
-        if (pointer.getDistance() > 14) return;
-        event.stopPropagation();
-        soundEngine.unlock();
-        soundEngine.playHarvest();
-        this.pulseSprite(sprite);
-        const nowRem = a.product_ready_at ? getRemainingSeconds(a.product_ready_at) : 999;
-        engineEvents.emit('animal:interactRequest', {
-          animalId: a.id,
-          action: nowRem === 0 ? 'collect' : 'feed',
-        });
-      });
+      sprite.on(
+        Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
+        (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
+          if (pointer.getDistance() > 14) return;
+          event.stopPropagation();
+          soundEngine.unlock();
+          soundEngine.playHarvest();
+          this.pulseSprite(sprite);
+          const nowRem = a.product_ready_at ? getRemainingSeconds(a.product_ready_at) : 999;
+          engineEvents.emit('animal:interactRequest', {
+            animalId: a.id,
+            action: nowRem === 0 ? 'collect' : 'feed',
+          });
+        }
+      );
 
       this.animalVisuals.set(a.id, {
         id: a.id,
@@ -676,6 +940,302 @@ export class YardScene extends Phaser.Scene {
         waitMs: 1500 + Math.random() * 2500,
       });
     }
+  }
+
+  // ============================================================
+  // LUSH BATHING ANIMATION SEQUENCE (Tub + Sponge + Duck + Bubbles)
+  // ============================================================
+  private runBathSequence(pet: PetEntity): void {
+    if (this.isBathingActive) return;
+    this.isBathingActive = true;
+    engineEvents.emit('bath:started', { petId: pet.petId });
+
+    const tub = this.objectSprites.get('pet_bath');
+    const tubX = tub?.x ?? pet.x;
+    const tubY = tub?.y ?? pet.y;
+    const origX = pet.x;
+    const origY = pet.y;
+
+    // Gentle camera pan to the wooden bath tub
+    this.cameras.main.pan(tubX, tubY - 24, 340, 'Sine.easeOut', true);
+
+    // Hop pet right into the tub!
+    this.tweens.add({
+      targets: pet,
+      x: tubX,
+      y: tubY - 12,
+      duration: 280,
+      ease: 'Quad.easeOut',
+      onComplete: () => {
+        pet.setDepth(tubY + 4);
+        pet.playAnim('bathe', true);
+        soundEngine.playWater();
+
+        // Rubber ducky bobbing on the rim
+        const duck = this.add.image(tubX + 34, tubY - 40, 'prop_rubber_duck').setScale(0.65).setDepth(tubY + 12);
+        this.tweens.add({
+          targets: duck,
+          y: tubY - 48,
+          angle: { from: -10, to: 10 },
+          duration: 360,
+          yoyo: true,
+          repeat: 7,
+          ease: 'Sine.easeInOut',
+        });
+
+        // Cute sponge scrubbing smoothly back and forth
+        const sponge = this.add.image(tubX - 24, tubY - 58, 'prop_sponge').setScale(0.75).setDepth(tubY + 18);
+        this.tweens.add({
+          targets: sponge,
+          x: tubX + 26,
+          y: tubY - 46,
+          angle: { from: -16, to: 16 },
+          duration: 320,
+          yoyo: true,
+          repeat: 7,
+          ease: 'Sine.easeInOut',
+        });
+
+        // Fluffy white soap suds puffs around the tub
+        const suds: Phaser.GameObjects.Arc[] = [];
+        for (let i = 0; i < 6; i++) {
+          const sx = tubX - 30 + i * 12;
+          const sy = tubY - 38 + (i % 2) * 5;
+          const puff = this.add.circle(sx, sy, 9 + (i % 3) * 2, 0xffffff, 0.92).setDepth(tubY + 10);
+          puff.setScale(0.2);
+          suds.push(puff);
+          this.tweens.add({
+            targets: puff,
+            scale: 1.15,
+            duration: 420,
+            delay: i * 90,
+            ease: 'Back.easeOut',
+          });
+        }
+
+        // Continuous rising iridescent bubbles + scrub sounds
+        const bubbleEvent = this.time.addEvent({
+          delay: 300,
+          repeat: 8,
+          callback: () => {
+            pet.emitBurst('bubble', 2);
+            soundEngine.playBubble();
+            if (Math.random() > 0.5) soundEngine.playScrub();
+          },
+        });
+
+        // Finish bath: rinse sparkles + joyful hop back onto deck!
+        this.time.delayedCall(2900, () => {
+          bubbleEvent.remove();
+          duck.destroy();
+          sponge.destroy();
+          for (const p of suds) {
+            this.tweens.add({ targets: p, alpha: 0, scale: 1.5, duration: 300, onComplete: () => p.destroy() });
+          }
+
+          soundEngine.playHeart();
+          this.spawnSparkleAt(tubX, tubY - 48);
+          this.tweens.add({
+            targets: pet,
+            x: origX,
+            y: origY + 6,
+            duration: 320,
+            ease: 'Back.easeOut',
+            onComplete: () => {
+              pet.playAnim('happy', true);
+              pet.emitBurst('sparkle', 6);
+              pet.emitBurst('heart', 4);
+              this.isBathingActive = false;
+              this.emitPetAction(pet, 'bathe');
+              engineEvents.emit('toast', {
+                kind: 'success',
+                text: `🫧 ${pet.petName} đã tắm sạch bong kin kít và thơm tho!`,
+              });
+            },
+          });
+        });
+      },
+    });
+  }
+
+  // ============================================================
+  // FISHING MINI-GAME & ANIMATION (Dock + Rod + Bobber + Fish Leap!)
+  // ============================================================
+  private startFishingCommand(): void {
+    const pet = this.getActivePet();
+    if (!pet) return;
+    if (this.isBathingActive) {
+      engineEvents.emit('toast', { kind: 'info', text: 'Chờ bé tắm xong đã nhé!' });
+      return;
+    }
+    this.cleanupFishingVisuals();
+    this.fishing.phase = 'walking';
+    this.fishing.petId = pet.petId;
+    engineEvents.emit('fishing:state', { phase: 'walking' });
+
+    const dist = Math.hypot(pet.x - FISHING_DOCK.petStandX, pet.y - FISHING_DOCK.petStandY);
+    if (dist < 42) {
+      this.beginFishingCast(pet);
+      return;
+    }
+    this.cameras.main.pan(FISHING_DOCK.x - 90, FISHING_DOCK.y - 10, 380, 'Sine.easeOut', true);
+    pet.walkTo(FISHING_DOCK.petStandX, FISHING_DOCK.petStandY, {
+      playerControlled: true,
+      onArrive: { objectId: 'fishing_dock', actionId: 'start_fishing' },
+    });
+  }
+
+  private beginFishingCast(pet: PetEntity): void {
+    this.cleanupFishingVisuals();
+    pet.setPosition(FISHING_DOCK.petStandX, FISHING_DOCK.petStandY);
+    pet.setFacing('left');
+    pet.playAnim('fish', true);
+
+    this.fishing.phase = 'casting';
+    this.fishing.petId = pet.petId;
+    engineEvents.emit('fishing:state', { phase: 'casting' });
+    this.cameras.main.pan(FISHING_DOCK.x - 110, FISHING_DOCK.y - 10, 360, 'Sine.easeOut', true);
+
+    this.fishing.rodGraphics = this.add.graphics().setDepth(FISHING_DOCK.petStandY + 25);
+    const startX = FISHING_DOCK.petStandX - 24;
+    const startY = FISHING_DOCK.petStandY - 52;
+    this.fishing.bobber = this.add.image(startX, startY, 'prop_bobber').setScale(0.95).setDepth(FISHING_DOCK.bobberY + 10);
+
+    soundEngine.playFishCast();
+    // Parabolic cast into the lotus pond
+    this.tweens.add({
+      targets: this.fishing.bobber,
+      x: FISHING_DOCK.bobberX,
+      y: FISHING_DOCK.bobberY,
+      duration: 520,
+      ease: 'Quad.easeOut',
+      onComplete: () => {
+        this.spawnWaterAt(FISHING_DOCK.bobberX, FISHING_DOCK.bobberY);
+        this.fishing.phase = 'waiting';
+        this.fishing.waitTimerMs = 1900 + Math.random() * 2100;
+        engineEvents.emit('fishing:state', { phase: 'waiting' });
+        if (this.fishing.bobber) {
+          this.tweens.add({
+            targets: this.fishing.bobber,
+            y: FISHING_DOCK.bobberY + 6,
+            duration: 540,
+            yoyo: true,
+            repeat: -1,
+            ease: 'Sine.easeInOut',
+          });
+        }
+      },
+    });
+  }
+
+  private triggerFishBite(): void {
+    if (this.fishing.phase !== 'waiting') return;
+    this.fishing.phase = 'bite';
+    this.fishing.biteTimerMs = 4600;
+    soundEngine.playFishBite();
+    engineEvents.emit('fishing:state', { phase: 'bite' });
+
+    if (this.fishing.bobber) {
+      this.tweens.killTweensOf(this.fishing.bobber);
+      this.tweens.add({
+        targets: this.fishing.bobber,
+        y: FISHING_DOCK.bobberY + 12,
+        duration: 130,
+        yoyo: true,
+        repeat: 4,
+      });
+    }
+    this.spawnWaterAt(FISHING_DOCK.bobberX, FISHING_DOCK.bobberY);
+
+    const pet = this.fishing.petId ? this.pets.get(this.fishing.petId) : this.getActivePet();
+    if (pet) {
+      this.fishing.alertIcon = this.add
+        .image(pet.x, pet.y - 118, 'fx_fish_alert')
+        .setScale(1.1)
+        .setDepth(pet.y + 40);
+      this.tweens.add({
+        targets: this.fishing.alertIcon,
+        y: pet.y - 134,
+        scale: 1.25,
+        duration: 240,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+    }
+  }
+
+  private attemptReelFishing(): void {
+    const pet = this.fishing.petId ? this.pets.get(this.fishing.petId) : this.getActivePet();
+    if (this.fishing.phase === 'waiting') {
+      engineEvents.emit('toast', { kind: 'info', text: 'Chưa thấy cá cắn câu — chờ dấu "!" nhé!' });
+      return;
+    }
+    if (this.fishing.phase !== 'bite') return;
+
+    this.fishing.phase = 'reeling';
+    this.fishing.alertIcon?.destroy();
+    this.fishing.alertIcon = null;
+
+    const rolled = rollRandomFish();
+    soundEngine.playFishCatch();
+    this.spawnWaterAt(FISHING_DOCK.bobberX, FISHING_DOCK.bobberY);
+    this.spawnSparkleAt(FISHING_DOCK.bobberX, FISHING_DOCK.bobberY - 24);
+
+    // Leap caught fish sprite straight into the pet's paws!
+    const leapingFish = this.add
+      .image(FISHING_DOCK.bobberX, FISHING_DOCK.bobberY, rolled.fish.spriteKey)
+      .setScale(1.1)
+      .setDepth(FISHING_DOCK.petStandY + 35);
+
+    this.tweens.add({
+      targets: leapingFish,
+      x: FISHING_DOCK.petStandX,
+      y: FISHING_DOCK.petStandY - 82,
+      angle: 360,
+      duration: 620,
+      ease: 'Quad.easeOut',
+      onComplete: () => {
+        this.spawnSparkleAt(FISHING_DOCK.petStandX, FISHING_DOCK.petStandY - 64);
+        this.tweens.add({
+          targets: leapingFish,
+          scale: 1.35,
+          alpha: 0,
+          duration: 380,
+          delay: 140,
+          onComplete: () => leapingFish.destroy(),
+        });
+        if (pet) {
+          pet.playAnim('happy', true);
+          pet.emitBurst('heart', 4);
+        }
+        this.cleanupFishingVisuals();
+        this.fishing.phase = 'idle';
+        engineEvents.emit('fishing:state', {
+          phase: 'caught',
+          fishName: rolled.fish.nameVi,
+          fishEmoji: rolled.fish.emoji,
+        });
+        engineEvents.emit('fishing:catch', rolled);
+      },
+    });
+  }
+
+  private cancelFishing(): void {
+    const pet = this.fishing.petId ? this.pets.get(this.fishing.petId) : this.getActivePet();
+    if (pet && pet.getAnimState() === 'fish') pet.playAnim('idle', true);
+    this.cleanupFishingVisuals();
+    this.fishing.phase = 'idle';
+    engineEvents.emit('fishing:state', { phase: 'idle' });
+  }
+
+  private cleanupFishingVisuals(): void {
+    this.fishing.rodGraphics?.destroy();
+    this.fishing.rodGraphics = null;
+    this.fishing.bobber?.destroy();
+    this.fishing.bobber = null;
+    this.fishing.alertIcon?.destroy();
+    this.fishing.alertIcon = null;
   }
 
   private getActivePet(): PetEntity | undefined {
@@ -697,7 +1257,6 @@ export class YardScene extends Phaser.Scene {
     const pet = this.getActivePet();
     if (!pet) return;
 
-    // Show soft cozy destination ripple
     const ripple = this.add.circle(worldX, worldY, 8, 0xffffff, 0.4).setStrokeStyle(2.5, 0xf27c9c);
     ripple.setDepth(-40);
     this.tweens.add({
@@ -725,16 +1284,16 @@ export class YardScene extends Phaser.Scene {
       kind: 'pet',
       targetId: pet.petId,
       title: pet.petName,
-      subtitle: `No ${pet.hunger}% • Vui ${pet.happiness}% • NL ${pet.energy}%`,
-      screenX: Phaser.Math.Clamp(screenX, 128, Math.max(128, this.scale.width - 128)),
+      subtitle: `No ${pet.hunger}% • Vui ${pet.happiness}% • Sạch ${pet.hygiene}% • NL ${pet.energy}%`,
+      screenX: Phaser.Math.Clamp(screenX, 132, Math.max(132, this.scale.width - 132)),
       screenY: Phaser.Math.Clamp(screenY, 210, Math.max(210, this.scale.height - 170)),
       actions: [
         { id: 'pet', label: 'Vuốt ve' },
         { id: 'feed', label: 'Cho ăn' },
+        { id: 'bathe', label: 'Tắm bồn' },
         { id: 'play', label: 'Chơi bóng' },
-        { id: 'bathe', label: 'Tắm' },
+        { id: 'fish', label: 'Câu cá' },
         { id: 'sleep', label: pet.isSleeping ? 'Gọi dậy' : 'Đi ngủ' },
-        { id: 'style', label: 'Phụ kiện' },
       ],
     });
   }
@@ -742,7 +1301,15 @@ export class YardScene extends Phaser.Scene {
   private onObjectTapped(def: WorldObjectDef): void {
     engineEvents.emit('wheel:close', undefined);
 
-    // Direct single-action cozy shortcuts
+    if (def.id === 'fishing_dock') {
+      if (this.fishing.phase === 'bite' || this.fishing.phase === 'waiting') {
+        this.attemptReelFishing();
+      } else {
+        this.startFishingCommand();
+      }
+      return;
+    }
+
     if (def.actions.length === 1) {
       const act = def.actions[0]!;
       if (!act.requiresPetMove) {
@@ -758,7 +1325,6 @@ export class YardScene extends Phaser.Scene {
       return;
     }
 
-    // Multi-action wheel
     const cam = this.cameras.main;
     const screenX = (def.x - cam.worldView.x) * cam.zoom;
     const screenY = (def.y - 46 - cam.worldView.y) * cam.zoom;
@@ -766,7 +1332,7 @@ export class YardScene extends Phaser.Scene {
       kind: 'object',
       targetId: def.id,
       title: def.label,
-      screenX: Phaser.Math.Clamp(screenX, 128, Math.max(128, this.scale.width - 128)),
+      screenX: Phaser.Math.Clamp(screenX, 132, Math.max(132, this.scale.width - 132)),
       screenY: Phaser.Math.Clamp(screenY, 210, Math.max(210, this.scale.height - 170)),
       actions: def.actions.map((a) => ({ id: a.id, label: a.label })),
     });
@@ -778,10 +1344,9 @@ export class YardScene extends Phaser.Scene {
     const tx = def.x + (def.interactOffset?.x ?? 0);
     const ty = def.y + (def.interactOffset?.y ?? 28);
 
-    // Store optional itemId on data manager
     pet.setData('pendingItemId', itemId ?? null);
     const dist = Math.hypot(pet.x - tx, pet.y - ty);
-    if (dist < 42) {
+    if (dist < 44) {
       this.handlePetArrivalAction(pet, actionId, objectId);
       return;
     }
@@ -795,6 +1360,7 @@ export class YardScene extends Phaser.Scene {
   private executeImmediateObjectAction(_def: WorldObjectDef, actionId: string): void {
     if (actionId === 'open_mailbox') engineEvents.emit('modal:open', { modal: 'mailbox' });
     else if (actionId === 'open_shop') engineEvents.emit('modal:open', { modal: 'shop' });
+    else if (actionId === 'open_decor_shop') engineEvents.emit('decor:slotTapped', { slotIndex: -1 });
     else if (actionId === 'open_bag') engineEvents.emit('modal:open', { modal: 'bag' });
     else if (actionId === 'open_couple') engineEvents.emit('modal:open', { modal: 'couple' });
     else if (actionId === 'pick_food') engineEvents.emit('modal:open', { modal: 'food_picker', targetId: this.selectedPetId ?? undefined });
@@ -808,6 +1374,10 @@ export class YardScene extends Phaser.Scene {
       case 'enter_house':
         soundEngine.playDoor();
         this.enterHouse();
+        return;
+
+      case 'start_fishing':
+        this.beginFishingCast(pet);
         return;
 
       case 'feed_quick':
@@ -833,8 +1403,8 @@ export class YardScene extends Phaser.Scene {
         if (ball) {
           this.tweens.add({
             targets: ball,
-            x: ball.x + (Math.random() - 0.5) * 90,
-            y: ball.y - 38,
+            x: Phaser.Math.Clamp(ball.x + (Math.random() - 0.5) * 90, 480, 620),
+            y: ball.y - 42,
             duration: 260,
             yoyo: true,
             ease: 'Quad.easeOut',
@@ -852,10 +1422,7 @@ export class YardScene extends Phaser.Scene {
         return;
 
       case 'bathe_pet':
-        pet.playAnim('happy', true);
-        pet.emitBurst('bubble', 8);
-        soundEngine.playWater();
-        this.emitPetAction(pet, 'bathe');
+        this.runBathSequence(pet);
         return;
 
       case 'shake_sakura': {
@@ -906,12 +1473,10 @@ export class YardScene extends Phaser.Scene {
       engineEvents.emit('plot:interactRequest', { plotId: plot.id, action: 'unlock', plotIndex });
       return;
     }
-
     if (!plot.crop_id) {
       engineEvents.emit('modal:open', { modal: 'seed_picker', targetId: plot.id });
       return;
     }
-
     const rem = getRemainingSeconds(plot.ready_at);
     if (rem === 0) {
       soundEngine.playHarvest();
@@ -919,23 +1484,22 @@ export class YardScene extends Phaser.Scene {
       engineEvents.emit('plot:interactRequest', { plotId: plot.id, action: 'harvest', plotIndex });
       return;
     }
-
     if (!plot.watered_at) {
       soundEngine.playWater();
       this.spawnWaterAt(FARM_PLOT_COORDS[plotIndex]!.x, FARM_PLOT_COORDS[plotIndex]!.y - 12);
       engineEvents.emit('plot:interactRequest', { plotId: plot.id, action: 'water', plotIndex });
       return;
     }
-
     engineEvents.emit('plot:interactRequest', { plotId: plot.id, action: 'fertilize', plotIndex });
   }
 
   private enterHouse(): void {
     if (this.isTransitioning) return;
     this.isTransitioning = true;
+    this.cancelFishing();
     engineEvents.emit('wheel:close', undefined);
     const cam = this.cameras.main;
-    cam.fadeOut(340, 255, 248, 242);
+    cam.fadeOut(320, 255, 248, 242);
     cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
       this.scene.start('HouseScene', { snapshot: this.latestSnapshot });
     });
@@ -961,7 +1525,7 @@ export class YardScene extends Phaser.Scene {
 
   private spawnSparkleAt(x: number, y: number): void {
     for (let i = 0; i < 6; i++) {
-      const p = this.add.image(x + (Math.random() - 0.5) * 36, y, 'fx_sparkle').setDepth(y + 100);
+      const p = this.add.image(x + (Math.random() - 0.5) * 38, y, 'fx_sparkle').setDepth(y + 120);
       this.tweens.add({
         targets: p,
         y: y - 34 - Math.random() * 20,
@@ -975,17 +1539,32 @@ export class YardScene extends Phaser.Scene {
   }
 
   private spawnWaterAt(x: number, y: number): void {
-    for (let i = 0; i < 5; i++) {
-      const p = this.add.image(x + (Math.random() - 0.5) * 30, y - 16, 'fx_bubble').setDepth(y + 90).setScale(0.75);
+    for (let i = 0; i < 6; i++) {
+      const p = this.add.image(x + (Math.random() - 0.5) * 32, y - 14, 'fx_bubble').setDepth(y + 100).setScale(0.8);
       this.tweens.add({
         targets: p,
-        y: y + 10,
+        y: y - 36 - Math.random() * 14,
+        x: p.x + (Math.random() - 0.5) * 28,
         alpha: 0,
-        duration: 500,
-        delay: i * 65,
+        duration: 520,
+        delay: i * 55,
         onComplete: () => p.destroy(),
       });
     }
+  }
+
+  private spawnChimneySmoke(x: number, y: number): void {
+    const puff = this.add.circle(x, y, 7 + Math.random() * 4, 0xfffaf5, 0.72).setDepth(y + 20);
+    this.tweens.add({
+      targets: puff,
+      x: x + 18 + Math.random() * 14,
+      y: y - 48,
+      scale: 2.2,
+      alpha: 0,
+      duration: 1450,
+      ease: 'Sine.easeOut',
+      onComplete: () => puff.destroy(),
+    });
   }
 
   private pulseSprite(obj: Phaser.GameObjects.Image): void {
@@ -1004,13 +1583,13 @@ export class YardScene extends Phaser.Scene {
   private updateResponsiveZoomBounds(): void {
     const w = this.scale.width;
     const h = this.scale.height;
-    this.minZoom = Math.max(w / YARD_WIDTH, h / YARD_HEIGHT, 0.52);
+    this.minZoom = Math.max(w / YARD_WIDTH, h / YARD_HEIGHT, 0.48);
     this.maxZoom = 1.9;
   }
 
   private getIdealZoom(): number {
     const isPortrait = this.scale.height > this.scale.width;
-    return Phaser.Math.Clamp(isPortrait ? 0.84 : 0.96, this.minZoom, this.maxZoom);
+    return Phaser.Math.Clamp(isPortrait ? 0.72 : 0.84, this.minZoom, this.maxZoom);
   }
 
   private onResize(): void {
@@ -1025,26 +1604,86 @@ export class YardScene extends Phaser.Scene {
       pet.update(time, delta);
     }
 
-    // 2. Ambient water ripples on pond
+    // 2. Ambient water ripples + swimming fish shadows in pond
+    const pCx = YARD_POND.x + YARD_POND.w * 0.5;
+    const pCy = YARD_POND.y + YARD_POND.h * 0.5;
+    if (this.fishShadowGraphics) {
+      this.fishShadowGraphics.clear();
+      this.fishShadowGraphics.fillStyle(0x286b88, 0.28);
+      for (let i = 0; i < 3; i++) {
+        const a = time * 0.00045 + i * 2.1;
+        const fx = pCx - 20 + Math.cos(a) * (88 - i * 16);
+        const fy = pCy + Math.sin(a * 1.3) * (54 - i * 8);
+        this.fishShadowGraphics.fillEllipse(fx, fy, 20, 8);
+      }
+    }
     if (this.rippleGraphics) {
       this.rippleGraphics.clear();
-      const phase = (time * 0.0012) % 1;
-      const pCx = YARD_POND.x + YARD_POND.w * 0.5;
-      const pCy = YARD_POND.y + YARD_POND.h * 0.5;
-      this.rippleGraphics.lineStyle(2, 0xffffff, (1 - phase) * 0.38);
-      this.rippleGraphics.strokeEllipse(pCx - 24, pCy - 8, 36 + phase * 65, 16 + phase * 28);
+      const phase = (time * 0.0011) % 1;
+      this.rippleGraphics.lineStyle(2, 0xffffff, (1 - phase) * 0.36);
+      this.rippleGraphics.strokeEllipse(pCx - 48, pCy - 18, 36 + phase * 68, 16 + phase * 28);
       const phase2 = (phase + 0.5) % 1;
       this.rippleGraphics.lineStyle(2, 0xffffff, (1 - phase2) * 0.32);
-      this.rippleGraphics.strokeEllipse(pCx + 42, pCy + 14, 24 + phase2 * 48, 12 + phase2 * 22);
+      this.rippleGraphics.strokeEllipse(pCx + 28, pCy + 26, 28 + phase2 * 52, 12 + phase2 * 22);
     }
 
-    // 3. Gentle wandering of farm animals inside their fenced pen
+    // 3. Fishing rod curve + fishing timer
+    if (this.fishing.phase === 'waiting') {
+      this.fishing.waitTimerMs -= delta;
+      if (this.fishing.waitTimerMs <= 0) this.triggerFishBite();
+    } else if (this.fishing.phase === 'bite') {
+      this.fishing.biteTimerMs -= delta;
+      if (this.fishing.biteTimerMs <= 0) {
+        engineEvents.emit('toast', { kind: 'info', text: 'Cá tuột mất rồi — hãy thử thả cần lại nhé!' });
+        this.cancelFishing();
+      }
+    }
+    if (this.fishing.rodGraphics && this.fishing.bobber) {
+      const g = this.fishing.rodGraphics;
+      g.clear();
+      const hx = FISHING_DOCK.petStandX - 18;
+      const hy = FISHING_DOCK.petStandY - 28;
+      const tipX = hx - 58;
+      const tipY = this.fishing.phase === 'bite' ? hy - 18 : hy - 48;
+      // Bamboo rod
+      g.lineStyle(4, 0x8b5a34, 1);
+      g.beginPath();
+      g.moveTo(hx, hy);
+      g.lineTo(tipX, tipY);
+      g.strokePath();
+      // Fishing line to bobber
+      g.lineStyle(1.6, 0xfff8f2, 0.9);
+      g.beginPath();
+      g.moveTo(tipX, tipY);
+      g.lineTo(this.fishing.bobber.x, this.fishing.bobber.y - 6);
+      g.strokePath();
+    }
+
+    // 4. Spin windmill sails & puff chimney smoke on active factories!
+    for (const f of FACTORY_CATALOG) {
+      const vis = this.factoryVisuals.get(f.id);
+      if (!vis) continue;
+      const st = this.latestSnapshot?.factories?.find((x) => x.id === f.id);
+      const isWorking = Boolean(st?.isBuilt && st.activeRecipeId && st.readyAt && getRemainingSeconds(st.readyAt) > 0);
+      if (vis.sails && st?.isBuilt) {
+        vis.sails.angle += (isWorking ? 0.095 : 0.024) * delta;
+      }
+      if (isWorking && !this.lowPerfMode && !f.hasWindmillSails) {
+        vis.smokeTimer += delta;
+        if (vis.smokeTimer > 780) {
+          vis.smokeTimer = 0;
+          this.spawnChimneySmoke(f.x + 28, f.y - 142);
+        }
+      }
+    }
+
+    // 5. Gentle wandering of farm animals strictly inside the pasture below barns
     for (const av of this.animalVisuals.values()) {
       const dx = av.targetX - av.sprite.x;
       const dy = av.targetY - av.sprite.y;
       const dist = Math.hypot(dx, dy);
       if (dist > 4) {
-        const step = (30 * delta) / 1000;
+        const step = (28 * delta) / 1000;
         const nx = av.sprite.x + (dx / dist) * step;
         const ny = av.sprite.y + (dy / dist) * step;
         av.sprite.setPosition(nx, ny).setDepth(ny).setFlipX(dx < 0);
@@ -1054,31 +1693,34 @@ export class YardScene extends Phaser.Scene {
         av.waitMs -= delta;
         if (av.waitMs <= 0) {
           av.waitMs = 2600 + Math.random() * 3400;
-          av.targetX = ANIMAL_PEN_RECT.x + 56 + Math.random() * (ANIMAL_PEN_RECT.w - 112);
-          av.targetY = ANIMAL_PEN_RECT.y + 72 + Math.random() * (ANIMAL_PEN_RECT.h - 115);
+          av.targetX = ANIMAL_PEN_RECT.x + 60 + Math.random() * (ANIMAL_PEN_RECT.w - 120);
+          av.targetY = ANIMAL_PEN_RECT.y + 62 + Math.random() * (ANIMAL_PEN_RECT.h - 95);
         }
       }
     }
 
-    // 4. Falling sakura petals (skipped in lowPerfMode)
+    // 6. Falling sakura petals
     if (!this.lowPerfMode) {
       this.petalTimer += delta;
       if (this.petalTimer > 1900) {
         this.petalTimer = 0;
-        this.spawnSakuraBurst(790, 120, 1);
+        this.spawnSakuraBurst(960, 120, 1);
       }
     }
 
-    // 5. Refresh crop countdown badges once per second
+    // 7. Refresh crop & factory countdown badges once per second
     this.cropRefreshTimer += delta;
     if (this.cropRefreshTimer >= 1000 && this.latestSnapshot) {
       this.cropRefreshTimer = 0;
       for (const plot of this.latestSnapshot.farmPlots) {
         if (plot.crop_id) this.renderPlotState(plot);
       }
+      if (this.latestSnapshot.factories) {
+        this.syncFactories(this.latestSnapshot.factories);
+      }
     }
 
-    // 6. Save position checkpoint periodically (never every frame!)
+    // 8. Periodic pet position checkpoint
     this.checkpointTimer += delta;
     if (this.checkpointTimer >= 8000) {
       this.checkpointTimer = 0;
@@ -1095,7 +1737,7 @@ export class YardScene extends Phaser.Scene {
       }
     }
 
-    // 7. FPS readout throttled every 1.5s
+    // 9. FPS readout throttled every 1.5s
     this.fpsReportTimer += delta;
     if (this.fpsReportTimer >= 1500) {
       this.fpsReportTimer = 0;
@@ -1112,9 +1754,12 @@ export class YardScene extends Phaser.Scene {
     this.scale?.off(Phaser.Scale.Events.RESIZE, this.onResize, this);
     for (const unsub of this.unsubs) unsub();
     this.unsubs = [];
+    this.cleanupFishingVisuals();
     this.pets.clear();
     this.objectSprites.clear();
     this.plotVisuals.clear();
     this.animalVisuals.clear();
+    this.factoryVisuals.clear();
+    this.decorSlotVisuals.clear();
   }
 }

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { engineEvents, uiEvents } from '../core/eventBus';
+import { engineEvents, getLatestWorldSnapshot, uiEvents } from '../core/eventBus';
 import type {
   RemotePetEvent,
   RemotePresenceState,
@@ -50,7 +50,7 @@ export class HouseScene extends Phaser.Scene {
   create(data?: { snapshot?: WorldSnapshotForEngine | null }): void {
     this.isTransitioning = false;
     this.editMode = false;
-    if (data?.snapshot) this.latestSnapshot = data.snapshot;
+    this.latestSnapshot = data?.snapshot ?? getLatestWorldSnapshot() ?? this.latestSnapshot;
 
     this.navGrid = new NavigationGrid(HOUSE_WIDTH, HOUSE_HEIGHT, 28);
 
@@ -292,6 +292,13 @@ export class HouseScene extends Phaser.Scene {
           this.sendPetToFurn(pet, 'indoor_ball', 'play_ball');
         } else if (command === 'sleep') {
           this.sendPetToFurn(pet, 'pet_bed_house', 'sleep_pet');
+        } else if (command === 'bathe') {
+          pet.playAnim('bathe', true);
+          pet.emitBurst('bubble', 8);
+          soundEngine.playWater();
+          this.emitPetAction(pet, 'bathe');
+        } else if (command === 'fish') {
+          this.exitToYard();
         }
       }),
       uiEvents.on('remote:petEvent', (evt: RemotePetEvent) => {

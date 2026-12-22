@@ -1,4 +1,4 @@
-import type { EngineToUIEvents, UIToEngineEvents } from './types';
+import type { EngineToUIEvents, UIToEngineEvents, WorldSnapshotForEngine } from './types';
 
 type Listener<T> = (payload: T) => void;
 
@@ -22,7 +22,7 @@ class TypedEmitter<Events extends object> {
   emit<K extends keyof Events>(event: K, payload: Events[K]): void {
     const set = this.listeners.get(event);
     if (!set) return;
-    for (const fn of set) {
+    for (const fn of [...set]) {
       (fn as Listener<Events[K]>)(payload);
     }
   }
@@ -30,6 +30,20 @@ class TypedEmitter<Events extends object> {
   clear(): void {
     this.listeners.clear();
   }
+}
+
+/**
+ * Latest world snapshot cache so scenes that mount AFTER React emits `world:snapshot`
+ * (or after PreloadScene transitions to YardScene) never miss initial state.
+ */
+let cachedSnapshot: WorldSnapshotForEngine | null = null;
+
+export function setLatestWorldSnapshot(snap: WorldSnapshotForEngine): void {
+  cachedSnapshot = snap;
+}
+
+export function getLatestWorldSnapshot(): WorldSnapshotForEngine | null {
+  return cachedSnapshot;
 }
 
 /**

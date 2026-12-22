@@ -23,7 +23,9 @@ export type PetAnimState =
   | 'happy'
   | 'sad'
   | 'petting'
-  | 'jump';
+  | 'jump'
+  | 'bathe'
+  | 'fish';
 
 export type FacingDir = 'left' | 'right' | 'up' | 'down';
 
@@ -33,7 +35,10 @@ export type InteractableCategory =
   | 'farm_object'
   | 'animal'
   | 'door'
-  | 'mailbox';
+  | 'mailbox'
+  | 'fishing_dock'
+  | 'factory'
+  | 'decor_slot';
 
 export interface InteractionActionDef {
   id: string;
@@ -116,6 +121,8 @@ export interface WorldSnapshotForEngine {
   unreadMessages: number;
   lowPerfMode: boolean;
   soundEnabled: boolean;
+  factories?: import('./catalogV3').FactoryRuntimeState[];
+  yardDecor?: import('./catalogV3').YardPlacedDecor[];
 }
 
 export interface PetHUDState {
@@ -149,13 +156,22 @@ export interface EngineToUIEvents {
   'broadcast:petMove': RemotePetEvent;
   'broadcast:playerCursor': { x: number; y: number; scene: 'yard' | 'house' };
   'fps:update': { fps: number; renderer: string };
+  'fishing:state': { phase: 'idle' | 'walking' | 'casting' | 'waiting' | 'bite' | 'caught' | 'missed'; fishName?: string; fishEmoji?: string };
+  'fishing:catch': import('./catalogV3').RolledCatch;
+  'factory:open': { factoryId: import('./catalogV3').FactoryId };
+  'factory:collect': { factoryId: import('./catalogV3').FactoryId };
+  'decor:slotTapped': { slotIndex: number };
+  'bath:started': { petId: string };
 }
 
 export interface UIToEngineEvents {
   'world:snapshot': WorldSnapshotForEngine;
   'world:switchScene': { scene: 'yard' | 'house' };
   'pet:select': { petId: string };
-  'pet:command': { petId: string; command: 'feed' | 'water' | 'play' | 'sleep' | 'pet' | 'bathe' | 'scratch' | 'wander'; itemId?: string | null };
+  'pet:command': { petId: string; command: 'feed' | 'water' | 'play' | 'sleep' | 'pet' | 'bathe' | 'scratch' | 'wander' | 'fish'; itemId?: string | null };
+  'fishing:start': { petId?: string };
+  'fishing:reel': undefined;
+  'fishing:cancel': undefined;
   'plot:plantSelected': { plotId: string; cropId: string };
   'camera:zoom': { delta: number; absolute?: number };
   'camera:reset': undefined;

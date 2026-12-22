@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Bath, Cookie, Heart, Moon, Pencil, Plus, Sparkles, Sun, Gamepad2, X } from 'lucide-react';
 import { useGameStore } from '@/stores/useGameStore';
 import { computeDisplayPetStats } from '@/lib/serverTime';
+import { soundEngine } from '@/game/audio/SoundEngine';
 import {
   ITEM_EMOJI,
   PET_COLOR_OPTIONS,
@@ -16,6 +17,8 @@ const STAT_BARS = [
   { key: 'hygiene' as const, label: 'Sạch sẽ', color: '#5ca9d6', emoji: '🫧' },
   { key: 'energy' as const, label: 'Năng lượng', color: '#61b57e', emoji: '⚡' },
 ];
+
+type PetStageAction = 'idle' | 'pet' | 'feed' | 'bathe' | 'play' | 'sleep';
 
 export const PetsScreen: React.FC = () => {
   const pets = useGameStore((s) => s.pets);
@@ -33,6 +36,15 @@ export const PetsScreen: React.FC = () => {
   const [showFeedPicker, setShowFeedPicker] = useState(false);
   const [heartBurst, setHeartBurst] = useState<number>(0);
 
+  // Interactive care animation state
+  const [stageAction, setStageAction] = useState<PetStageAction>('idle');
+  const [actionCaption, setActionCaption] = useState<string>('');
+  const [actionFoodEmoji, setActionFoodEmoji] = useState<string>('🍪');
+  const [bathProgress, setBathProgress] = useState<number>(0);
+  const [animKey, setAnimKey] = useState<number>(0);
+  const actionTimerRef = useRef<number | null>(null);
+  const bathIntervalRef = useRef<number | null>(null);
+
   // Adopt form
   const [newSpecies, setNewSpecies] = useState<PetSpecies>('bunny');
   const [newColor, setNewColor] = useState('cream');
@@ -47,7 +59,11 @@ export const PetsScreen: React.FC = () => {
   const [tick, setTick] = useState(0);
   useEffect(() => {
     const id = setInterval(() => setTick((t) => t + 1), 60_000);
-    return () => clearInterval(id);
+    return () => {
+      clearInterval(id);
+      if (actionTimerRef.current) window.clearTimeout(actionTimerRef.current);
+      if (bathIntervalRef.current) window.clearInterval(bathIntervalRef.current);
+    };
   }, []);
 
   const activePet = pets.find((p) => p.id === selectedPetId) ?? pets[0] ?? null;
@@ -56,6 +72,31 @@ export const PetsScreen: React.FC = () => {
 
   const foodItems = items.filter((i) => i.category === 'pet_food');
   const accessoryItems = items.filter((i) => i.category === 'accessory');
+
+  const clearActionTimers = () => {
+    if (actionTimerRef.current) {
+      window.clearTimeout(actionTimerRef.current);
+      actionTimerRef.current = null;
+    }
+    if (bathIntervalRef.current) {
+      window.clearInterval(bathIntervalRef.current);
+      bathIntervalRef.current = null;
+    }
+  };
+
+  const triggerStageAnim = (action: PetStageAction, caption: string, durationMs = 2400) => {
+    clearActionTimers();
+    setStageAction(action);
+    setActionCaption(caption);
+    setAnimKey((n) => n + 1);
+    if (action !== 'sleep') {
+      actionTimerRef.current = window.setTimeout(() => {
+        setStageAction('idle');
+        setActionCaption('');
+        setBathProgress(0);
+      }, durationMs);
+    }
+  };
 
   const handleAdopt = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -88,8 +129,81 @@ export const PetsScreen: React.FC = () => {
 
   const handleTapPet = () => {
     if (!activePet) return;
+    soundEngine.unlock();
+    soundEngine.playHeart();
     setHeartBurst((n) => n + 1);
+    if (stageAction === 'bathe') {
+      // Extra interactive scrubbing speed-up during bath!
+      soundEngine.playBubble();
+      setBathProgress((p) => Math.min(100, p + 25));
+      return;
+    }
+    triggerStageAnim('pet', `${activePet.name} thích được vuốt ve lắm! 💕`, 1800);
     void petAction(activePet.id, 'pet');
+  };
+
+  const handleFeed = async (foodId: string | null, emoji = '🍪', label = 'món ngon') => {
+    if (!activePet) return;
+    soundEngine.unlock();
+    soundEngine.playEat();
+    setActionFoodEmoji(emoji);
+    setShowFeedPicker(false);
+    triggerStageAnim('feed', `Măm măm! ${activePet.name} đang ăn ${label} 😋`, 2500);
+    await petAction(activePet.id, 'feed', foodId);
+  };
+
+  const handleBathe = async () => {
+    if (!activePet) return;
+    soundEngine.unlock();
+    soundEngine.playWater();
+    clearActionTimers();
+    setStageAction('bathe');
+    setBathProgress(10);
+    setActionCaption(`Đang kỳ cọ bong bóng cho ${activePet.name}... (chạm bé để chà nhanh!) 🫧`);
+    setAnimKey((n) => n + 1);
+
+    bathIntervalRef.current = window.setInterval(() => {
+      soundEngine.playBubble();
+      setBathProgress((prev) => {
+        const next = Math.min(100, prev + 22);
+        if (next >= 100 && bathIntervalRef.current) {
+          window.clearInterval(bathIntervalRef.current);
+          bathIntervalRef.current = null;
+          soundEngine.playHeart();
+          setActionCaption(`Sạch bong kin kít! ${activePet.name} thơm tho lắm ✨`);
+          actionTimerRef.current = window.setTimeout(() => {
+            setStageAction('idle');
+            setActionCaption('');
+            setBathProgress(0);
+          }, 1300);
+        }
+        return next;
+      });
+    }, 520);
+
+    await petAction(activePet.id, 'bathe');
+  };
+
+  const handlePlay = async () => {
+    if (!activePet) return;
+    soundEngine.unlock();
+    soundEngine.playBounce();
+    triggerStageAnim('play', `${activePet.name} đang đuổi bắt bóng thật vui! 🎾`, 2600);
+    await petAction(activePet.id, 'play');
+  };
+
+  const handleSleepToggle = async () => {
+    if (!activePet || !stats) return;
+    soundEngine.unlock();
+    const goingToSleep = !stats.isSleeping;
+    if (goingToSleep) {
+      soundEngine.playSleep();
+      triggerStageAnim('sleep', `Chúc ${activePet.name} ngủ thật ngon nhé! 🌙`, 2800);
+    } else {
+      soundEngine.playHeart();
+      triggerStageAnim('pet', `${activePet.name} thức dậy tràn đầy năng lượng! ☀️`, 2000);
+    }
+    await petAction(activePet.id, 'sleep');
   };
 
   if (pets.length === 0 || showAdopt) {
@@ -102,11 +216,16 @@ export const PetsScreen: React.FC = () => {
                 {pets.length === 0 ? 'Đón bé thú cưng đầu tiên' : 'Nhận nuôi thêm bé mới'}
               </h1>
               <p className="text-xs text-[var(--text-secondary)]">
-                {pets.length === 0 ? 'Miễn phí 100% cho cặp đôi mới!' : 'Chi phí nhận nuôi thêm: 300 xu chung.'}
+                {pets.length === 0
+                  ? 'Miễn phí 100% cho cặp đôi mới!'
+                  : 'Chi phí nhận nuôi thêm: 300 xu chung. Bé sẽ xuất hiện ngay trong Vườn 2D!'}
               </p>
             </div>
             {pets.length > 0 && (
-              <button onClick={() => setShowAdopt(false)} className="w-8 h-8 rounded-full bg-[var(--bg-surface-soft)] grid place-items-center">
+              <button
+                onClick={() => setShowAdopt(false)}
+                className="w-8 h-8 rounded-full bg-[var(--bg-surface-soft)] grid place-items-center"
+              >
                 <X className="w-4 h-4" />
               </button>
             )}
@@ -178,6 +297,16 @@ export const PetsScreen: React.FC = () => {
     );
   }
 
+  const isSleepMode = Boolean(stats?.isSleeping || stageAction === 'sleep');
+  const stageBgClass =
+    stageAction === 'bathe'
+      ? 'from-[#dcf3ff] via-[#eefaff] to-[#dff5fa] dark:from-[#1d3442] dark:via-[#1e2c36] dark:to-[#183038]'
+      : isSleepMode
+        ? 'from-[#2f2854] via-[#3c3468] to-[#262042] text-white'
+        : stageAction === 'play'
+          ? 'from-[#fff0f4] via-[#fff8e6] to-[#e4f7ea] dark:from-[#3d2534] dark:via-[#342e22] dark:to-[#1e3428]'
+          : 'from-[#fff2f6] via-[#fffaf5] to-[#ebf7ee] dark:from-[#392434] dark:via-[#2a202a] dark:to-[#1e3127]';
+
   return (
     <div className="max-w-lg mx-auto px-3.5 pt-3 pb-24 space-y-4">
       {/* Multi-pet switcher */}
@@ -185,7 +314,12 @@ export const PetsScreen: React.FC = () => {
         {pets.map((p) => (
           <button
             key={p.id}
-            onClick={() => setSelectedPetId(p.id)}
+            onClick={() => {
+              setSelectedPetId(p.id);
+              clearActionTimers();
+              setStageAction('idle');
+              setActionCaption('');
+            }}
             className={`shrink-0 px-3.5 py-2 rounded-2xl text-xs font-extrabold border inline-flex items-center gap-1.5 ${
               p.id === activePet?.id
                 ? 'bg-[var(--accent-pink-soft)] border-[var(--accent-pink)] text-[var(--accent-pink)]'
@@ -210,69 +344,166 @@ export const PetsScreen: React.FC = () => {
 
       {activePet && stats && (
         <>
-          {/* Pet Stage Card */}
-          <section className="card-cozy p-5 bg-gradient-to-b from-[#fff2f6] via-[#fffaf5] to-[#ebf7ee] dark:from-[#392434] dark:via-[#2a202a] dark:to-[#1e3127] relative overflow-hidden">
-            <div className="flex items-start justify-between">
+          {/* Animated Interactive Pet Stage Card */}
+          <section className={`card-cozy p-5 bg-gradient-to-b ${stageBgClass} relative overflow-hidden transition-colors duration-500`}>
+            <div className="flex items-start justify-between relative z-10">
               <div>
                 <div className="flex items-center gap-2">
                   <h1 className="text-xl font-black">{activePet.name}</h1>
-                  <span className="px-2 py-0.5 rounded-full bg-[var(--bg-surface)] text-[11px] font-extrabold text-[var(--accent-pink)]">
+                  <span className="px-2 py-0.5 rounded-full bg-white/85 dark:bg-black/30 text-[11px] font-extrabold text-[var(--accent-pink)]">
                     Lv.{activePet.level}
                   </span>
                 </div>
-                <p className="text-xs text-[var(--text-secondary)]">
+                <p className={`text-xs ${isSleepMode ? 'text-purple-100/90' : 'text-[var(--text-secondary)]'}`}>
                   {PET_SPECIES_META[activePet.species].label} • XP {activePet.xp}/{activePet.level * 80}
                 </p>
               </div>
               <button
                 onClick={openStyle}
-                className="btn-soft px-3 py-1.5 text-xs inline-flex items-center gap-1"
+                className="btn-soft px-3 py-1.5 text-xs inline-flex items-center gap-1 text-[var(--text-primary)]"
               >
                 <Pencil className="w-3.5 h-3.5" />
                 Tùy chỉnh
               </button>
             </div>
 
-            {/* Interactive Pet Illustration */}
-            <div className="relative flex flex-col items-center justify-center py-3">
-              {heartBurst > 0 && (
-                <div key={heartBurst} className="absolute top-6 pointer-events-none text-2xl anim-heart">
+            {/* Interactive Animated Pet Illustration Stage */}
+            <div className="relative flex flex-col items-center justify-center py-4 min-h-[218px]">
+              {/* Night stars & moon when sleeping */}
+              {isSleepMode && (
+                <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                  <span className="absolute top-3 left-8 text-2xl anim-twinkle">🌙</span>
+                  <span className="absolute top-6 right-12 text-sm anim-twinkle" style={{ animationDelay: '0.4s' }}>⭐</span>
+                  <span className="absolute top-16 left-20 text-xs anim-twinkle" style={{ animationDelay: '0.9s' }}>✨</span>
+                  <span className="absolute top-14 right-6 text-sm anim-twinkle" style={{ animationDelay: '1.2s' }}>💫</span>
+                </div>
+              )}
+
+              {/* Heart fountain */}
+              {(heartBurst > 0 || stageAction === 'pet') && (
+                <div key={`heart-${heartBurst}-${animKey}`} className="absolute top-4 pointer-events-none text-2xl anim-heart z-20">
                   💕
                 </div>
               )}
+
+              {/* Feed flying treat + cozy bowl */}
+              {stageAction === 'feed' && (
+                <>
+                  <span
+                    key={`toss-${animKey}`}
+                    className="pointer-events-none absolute top-14 left-1/2 -ml-4 text-3xl anim-food-toss z-20"
+                  >
+                    {actionFoodEmoji}
+                  </span>
+                  <div className="pointer-events-none absolute bottom-10 left-1/2 -translate-x-1/2 text-3xl z-20">
+                    🥣
+                  </div>
+                </>
+              )}
+
+              {/* Play bouncing toy ball + music notes */}
+              {stageAction === 'play' && (
+                <div className="pointer-events-none absolute inset-x-0 bottom-12 flex justify-center z-20">
+                  <span className="text-3xl anim-ball-bounce">🎾</span>
+                  <span className="absolute -top-12 right-14 text-xl anim-heart">♪</span>
+                  <span className="absolute -top-8 left-14 text-lg anim-heart" style={{ animationDelay: '0.25s' }}>★</span>
+                </div>
+              )}
+
+              {/* Bath rising bubbles + animated sponge */}
+              {stageAction === 'bathe' && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-20">
+                  <span className="absolute top-8 left-1/3 text-2xl anim-bubble-rise" style={{ animationDelay: '0s' }}>🫧</span>
+                  <span className="absolute top-12 right-1/3 text-xl anim-bubble-rise" style={{ animationDelay: '0.35s' }}>🫧</span>
+                  <span className="absolute top-16 left-1/2 text-2xl anim-bubble-rise" style={{ animationDelay: '0.7s' }}>🫧</span>
+                  <span className="absolute top-10 right-1/4 text-lg anim-bubble-rise" style={{ animationDelay: '1.0s' }}>✨</span>
+                  <img
+                    src="./game-assets/sprites/prop_sponge.png"
+                    alt=""
+                    className="w-12 h-10 object-contain anim-sponge drop-shadow-md -mt-8"
+                  />
+                  <img
+                    src="./game-assets/sprites/prop_rubber_duck.png"
+                    alt=""
+                    className="w-9 h-9 object-contain absolute bottom-14 right-1/4 animate-bounce drop-shadow"
+                  />
+                </div>
+              )}
+
               <button
                 onClick={handleTapPet}
                 disabled={Boolean(pendingKeys[`pet:${activePet.id}:pet`])}
-                className="focus:outline-none active:scale-95 transition-transform"
+                className="relative z-10 focus:outline-none active:scale-95 transition-transform"
                 aria-label="Vuốt ve thú cưng"
               >
                 <PetAvatar
                   species={activePet.species}
                   colorVariant={activePet.color_variant}
                   accessory={activePet.active_accessory}
-                  sleeping={stats.isSleeping}
+                  sleeping={isSleepMode}
                   happy={stats.happiness >= 40}
+                  action={stageAction}
                   size={172}
                 />
               </button>
-              <span className="mt-1 px-3 py-1 rounded-full bg-[var(--bg-surface)]/80 text-[11px] font-bold text-[var(--text-secondary)]">
-                {stats.isSleeping ? '💤 Bé đang ngủ nạp năng lượng...' : 'Chạm vào bé để vuốt ve 💖'}
+
+              {/* Wooden Bath Tub foreground rim during bath */}
+              {stageAction === 'bathe' && (
+                <div className="pointer-events-none relative -mt-16 z-20 w-52 h-14 rounded-b-[40px] rounded-t-xl border-[3px] border-[#624030] bg-gradient-to-b from-[#d8a675] to-[#a97248] shadow-lg flex items-center justify-center overflow-hidden">
+                  <div className="absolute -top-3 inset-x-0 flex justify-around">
+                    <span className="w-9 h-7 rounded-full bg-white/95 shadow-sm" />
+                    <span className="w-11 h-8 rounded-full bg-white shadow-sm" />
+                    <span className="w-9 h-7 rounded-full bg-white/95 shadow-sm" />
+                    <span className="w-10 h-8 rounded-full bg-white shadow-sm" />
+                  </div>
+                  <div className="absolute bottom-2 inset-x-4 h-2 rounded-full bg-[#6e462d]/45" />
+                </div>
+              )}
+
+              {/* Bath progress bar */}
+              {stageAction === 'bathe' && (
+                <div className="mt-2 w-48 h-2.5 rounded-full bg-white/80 border border-[#9acde6] overflow-hidden z-20">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#64c5f0] to-[#3c9bd1] transition-all duration-300"
+                    style={{ width: `${bathProgress}%` }}
+                  />
+                </div>
+              )}
+
+              <span
+                className={`mt-2 px-3 py-1 rounded-full text-[11px] font-bold relative z-20 ${
+                  isSleepMode
+                    ? 'bg-white/15 text-purple-100'
+                    : 'bg-[var(--bg-surface)]/85 text-[var(--text-secondary)]'
+                }`}
+              >
+                {actionCaption ||
+                  (stats.isSleeping
+                    ? '💤 Bé đang ngủ nạp năng lượng...'
+                    : 'Chạm vào bé để vuốt ve 💖')}
               </span>
             </div>
 
             {/* Server-UTC Stats */}
-            <div className="grid grid-cols-2 gap-2.5 mt-2">
+            <div className="grid grid-cols-2 gap-2.5 mt-2 relative z-10">
               {STAT_BARS.map((st) => {
                 const val = stats[st.key];
                 return (
-                  <div key={st.key} className="p-2.5 rounded-2xl bg-[var(--bg-surface)]/85 border border-[var(--border-soft)]">
+                  <div
+                    key={st.key}
+                    className={`p-2.5 rounded-2xl border ${
+                      isSleepMode
+                        ? 'bg-white/12 border-white/15 text-white'
+                        : 'bg-[var(--bg-surface)]/85 border-[var(--border-soft)]'
+                    }`}
+                  >
                     <div className="flex items-center justify-between text-[11px] font-extrabold mb-1">
                       <span>
                         {st.emoji} {st.label}
                       </span>
                       <span>{val}%</span>
                     </div>
-                    <div className="h-2 rounded-full bg-[var(--bg-surface-soft)] overflow-hidden">
+                    <div className={`h-2 rounded-full overflow-hidden ${isSleepMode ? 'bg-white/20' : 'bg-[var(--bg-surface-soft)]'}`}>
                       <div
                         className="h-full rounded-full transition-all duration-300"
                         style={{ width: `${val}%`, backgroundColor: st.color }}
@@ -284,39 +515,47 @@ export const PetsScreen: React.FC = () => {
             </div>
           </section>
 
-          {/* Care Actions */}
+          {/* Animated Care Actions */}
           <section className="grid grid-cols-4 gap-2">
             <button
               onClick={() => setShowFeedPicker((v) => !v)}
               disabled={Boolean(pendingKeys[`pet:${activePet.id}:feed`])}
-              className="card-cozy p-3 flex flex-col items-center gap-1 active:scale-95 transition-transform"
+              className={`card-cozy p-3 flex flex-col items-center gap-1 active:scale-95 transition-transform ${
+                stageAction === 'feed' ? 'ring-2 ring-[#e68a4b]' : ''
+              }`}
             >
               <Cookie className="w-5 h-5 text-[#e68a4b]" />
               <span className="text-[11px] font-extrabold">Cho ăn</span>
             </button>
 
             <button
-              onClick={() => void petAction(activePet.id, 'bathe')}
+              onClick={() => void handleBathe()}
               disabled={Boolean(pendingKeys[`pet:${activePet.id}:bathe`])}
-              className="card-cozy p-3 flex flex-col items-center gap-1 active:scale-95 transition-transform"
+              className={`card-cozy p-3 flex flex-col items-center gap-1 active:scale-95 transition-transform ${
+                stageAction === 'bathe' ? 'ring-2 ring-[#5ca9d6]' : ''
+              }`}
             >
               <Bath className="w-5 h-5 text-[#5ca9d6]" />
               <span className="text-[11px] font-extrabold">Tắm</span>
             </button>
 
             <button
-              onClick={() => void petAction(activePet.id, 'play')}
+              onClick={() => void handlePlay()}
               disabled={Boolean(pendingKeys[`pet:${activePet.id}:play`])}
-              className="card-cozy p-3 flex flex-col items-center gap-1 active:scale-95 transition-transform"
+              className={`card-cozy p-3 flex flex-col items-center gap-1 active:scale-95 transition-transform ${
+                stageAction === 'play' ? 'ring-2 ring-[var(--accent-pink)]' : ''
+              }`}
             >
               <Gamepad2 className="w-5 h-5 text-[var(--accent-pink)]" />
               <span className="text-[11px] font-extrabold">Chơi đùa</span>
             </button>
 
             <button
-              onClick={() => void petAction(activePet.id, 'sleep')}
+              onClick={() => void handleSleepToggle()}
               disabled={Boolean(pendingKeys[`pet:${activePet.id}:sleep`])}
-              className="card-cozy p-3 flex flex-col items-center gap-1 active:scale-95 transition-transform"
+              className={`card-cozy p-3 flex flex-col items-center gap-1 active:scale-95 transition-transform ${
+                isSleepMode ? 'ring-2 ring-[#8a76c7]' : ''
+              }`}
             >
               {stats.isSleeping ? (
                 <Sun className="w-5 h-5 text-[var(--accent-amber)]" />
@@ -339,13 +578,14 @@ export const PetsScreen: React.FC = () => {
               <div className="space-y-2">
                 {foodItems.map((food) => {
                   const qty = inventories[food.id] ?? 0;
+                  const em = ITEM_EMOJI[food.id] ?? '🍪';
                   return (
                     <div
                       key={food.id}
                       className="flex items-center justify-between p-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)]"
                     >
                       <div className="flex items-center gap-2.5">
-                        <span className="text-2xl">{ITEM_EMOJI[food.id] ?? '🍪'}</span>
+                        <span className="text-2xl">{em}</span>
                         <div>
                           <p className="text-xs font-extrabold">
                             {food.name_vi} <span className="text-[var(--accent-pink)]">x{qty}</span>
@@ -355,10 +595,7 @@ export const PetsScreen: React.FC = () => {
                       </div>
                       {qty > 0 ? (
                         <button
-                          onClick={async () => {
-                            await petAction(activePet.id, 'feed', food.id);
-                            setShowFeedPicker(false);
-                          }}
+                          onClick={() => void handleFeed(food.id, em, food.name_vi)}
                           className="btn-primary px-3 py-1.5 text-xs"
                         >
                           Cho ăn
@@ -375,10 +612,7 @@ export const PetsScreen: React.FC = () => {
                   );
                 })}
                 <button
-                  onClick={async () => {
-                    await petAction(activePet.id, 'feed', null);
-                    setShowFeedPicker(false);
-                  }}
+                  onClick={() => void handleFeed(null, '🍪', 'bánh quy nhẹ')}
                   className="w-full btn-soft py-2 text-xs"
                 >
                   Cho ăn nhẹ miễn phí (+14 độ no)

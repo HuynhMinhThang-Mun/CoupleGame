@@ -7,14 +7,20 @@ import type {
   ItemCatalog,
   Pet,
 } from '@/types/game';
+import {
+  createDefaultFactoriesState,
+  type FactoryRuntimeState,
+  type FishingCollectionEntry,
+  type YardPlacedDecor,
+} from './catalogV3';
 
 /**
  * Local sandbox/demo snapshot ONLY used when the user explicitly enters
- * "Chơi thử thế giới 2D (Demo cục bộ)" on SetupGuideScreen before attaching
- * Supabase credentials. Persists in localStorage under `tg-demo-world-v1`
+ * "Chơi thử thế giới 2D (Demo cục bộ)" on SetupGuideScreen / AuthScreen before attaching
+ * Supabase credentials. Persists in localStorage under `tg-demo-world-v2`
  * and displays an honest "DEMO CỤC BỘ" badge.
  */
-const DEMO_KEY = 'tg-demo-world-v1';
+const DEMO_KEY = 'tg-demo-world-v2';
 
 export interface DemoWorldState {
   couple: Couple;
@@ -25,6 +31,9 @@ export interface DemoWorldState {
   decorations: Decoration[];
   items: ItemCatalog[];
   crops: CropCatalog[];
+  factories: FactoryRuntimeState[];
+  yardDecor: YardPlacedDecor[];
+  fishCollection: FishingCollectionEntry[];
   savedAt: string;
 }
 
@@ -36,9 +45,19 @@ export const DEMO_ITEMS: ItemCatalog[] = [
   { id: 'crop_strawberry', name_vi: 'Dâu Tây', category: 'crop', buy_price: 0, sell_price: 28, unlock_level: 1, description_vi: 'Dâu tây chín đỏ ngọt ngào.', sort_order: 30 },
   { id: 'crop_carrot', name_vi: 'Cà Rốt', category: 'crop', buy_price: 0, sell_price: 22, unlock_level: 1, description_vi: 'Cà rốt tươi ngon vừa nhổ.', sort_order: 31 },
   { id: 'crop_wheat', name_vi: 'Lúa Mì', category: 'crop', buy_price: 0, sell_price: 18, unlock_level: 1, description_vi: 'Bông lúa mì vàng óng.', sort_order: 32 },
+  { id: 'crop_sunflower', name_vi: 'Hướng Dương', category: 'crop', buy_price: 0, sell_price: 45, unlock_level: 2, description_vi: 'Hoa hướng dương rực rỡ.', sort_order: 33 },
   { id: 'prod_egg', name_vi: 'Trứng Gà Tươi', category: 'animal_product', buy_price: 0, sell_price: 32, unlock_level: 1, description_vi: 'Trứng gà vàng ươm.', sort_order: 50 },
   { id: 'prod_milk', name_vi: 'Sữa Bò Tươi', category: 'animal_product', buy_price: 0, sell_price: 65, unlock_level: 2, description_vi: 'Bình sữa ấm thơm dịu.', sort_order: 52 },
   { id: 'prod_wool', name_vi: 'Len Cừu Mềm', category: 'animal_product', buy_price: 0, sell_price: 78, unlock_level: 3, description_vi: 'Cuộn len trắng xốp.', sort_order: 54 },
+  { id: 'feed_poultry', name_vi: 'Cám Gà Vàng', category: 'crafted', buy_price: 0, sell_price: 18, unlock_level: 1, description_vi: 'Xay từ lúa mì tại Máy Xay Cám.', sort_order: 60 },
+  { id: 'feed_cattle', name_vi: 'Cám Bò Sữa', category: 'crafted', buy_price: 0, sell_price: 26, unlock_level: 1, description_vi: 'Xay từ lúa mì & cà rốt.', sort_order: 61 },
+  { id: 'ing_flour', name_vi: 'Bột Mì Mịn', category: 'crafted', buy_price: 0, sell_price: 22, unlock_level: 1, description_vi: 'Nguyên liệu nướng bánh thơm.', sort_order: 62 },
+  { id: 'craft_bread', name_vi: 'Bánh Mì Nóng', category: 'crafted', buy_price: 0, sell_price: 48, unlock_level: 1, description_vi: 'Bánh mì giòn rụm mới ra lò.', sort_order: 63 },
+  { id: 'craft_cake', name_vi: 'Bánh Kem Dâu', category: 'crafted', buy_price: 0, sell_price: 110, unlock_level: 2, description_vi: 'Bánh kem mềm ngọt ngào.', sort_order: 64 },
+  { id: 'craft_cheese', name_vi: 'Phô Mai Vàng', category: 'crafted', buy_price: 0, sell_price: 88, unlock_level: 2, description_vi: 'Phô mai béo ngậy thơm lừng.', sort_order: 65 },
+  { id: 'craft_butter', name_vi: 'Bơ Thơm', category: 'crafted', buy_price: 0, sell_price: 70, unlock_level: 2, description_vi: 'Bơ tươi đánh từ sữa bò.', sort_order: 66 },
+  { id: 'craft_strawberry_jam', name_vi: 'Mứt Dâu Tây', category: 'crafted', buy_price: 0, sell_price: 82, unlock_level: 1, description_vi: 'Mứt dâu ngọt dịu từ xưởng mứt.', sort_order: 67 },
+  { id: 'craft_carrot_juice', name_vi: 'Nước Ép Cà Rốt', category: 'crafted', buy_price: 0, sell_price: 55, unlock_level: 1, description_vi: 'Nước ép tươi mát bổ dưỡng.', sort_order: 68 },
   { id: 'fertilizer_organic', name_vi: 'Phân Bón Hữu Cơ', category: 'fertilizer', buy_price: 20, sell_price: 8, unlock_level: 1, description_vi: 'Giúp cây lớn nhanh hơn.', sort_order: 90 },
   { id: 'food_biscuit', name_vi: 'Bánh Quy Thú Cưng', category: 'pet_food', buy_price: 18, sell_price: 8, unlock_level: 1, description_vi: '+32 No, +10 Vui.', sort_order: 91 },
   { id: 'food_milk', name_vi: 'Sữa Ấm Bé Cưng', category: 'pet_food', buy_price: 24, sell_price: 10, unlock_level: 1, description_vi: '+26 No, +16 Năng lượng.', sort_order: 92 },
@@ -66,10 +85,10 @@ export function createDefaultDemoWorld(): DemoWorldState {
       id: 'demo-couple-local',
       name: 'Khu Vườn Mochi & Bơ',
       love_start_date: '2025-02-14',
-      coins: 420,
-      hearts: 38,
-      level: 2,
-      xp: 85,
+      coins: 680,
+      hearts: 48,
+      level: 3,
+      xp: 120,
       streak_count: 5,
       last_streak_date: now.slice(0, 10),
       house_theme: 'warm_meadow',
@@ -88,7 +107,7 @@ export function createDefaultDemoWorld(): DemoWorldState {
         unlocked_accessories: ['acc_bow_pink'],
         hunger: 68,
         happiness: 84,
-        hygiene: 76,
+        hygiene: 62,
         energy: 82,
         xp: 45,
         level: 2,
@@ -107,10 +126,29 @@ export function createDefaultDemoWorld(): DemoWorldState {
         unlocked_accessories: ['acc_bow_pink'],
         hunger: 74,
         happiness: 90,
-        hygiene: 80,
+        hygiene: 78,
         energy: 78,
         xp: 60,
         level: 2,
+        is_sleeping: false,
+        last_stat_sync_at: now,
+        last_interacted_by: null,
+        last_interacted_at: now,
+      },
+      {
+        id: 'demo-pet-bunny',
+        couple_id: 'demo-couple-local',
+        species: 'bunny',
+        name: 'Bông',
+        color_variant: 'cream',
+        active_accessory: null,
+        unlocked_accessories: ['acc_bow_pink'],
+        hunger: 76,
+        happiness: 88,
+        hygiene: 72,
+        energy: 84,
+        xp: 35,
+        level: 1,
         is_sleeping: false,
         last_stat_sync_at: now,
         last_interacted_by: null,
@@ -123,12 +161,12 @@ export function createDefaultDemoWorld(): DemoWorldState {
       farm_id: 'demo-farm-local',
       plot_index: idx,
       is_unlocked: idx < 12,
-      crop_id: idx === 0 || idx === 1 ? 'strawberry' : idx === 4 ? 'carrot' : null,
-      planted_by: idx < 2 || idx === 4 ? 'demo-user-a' : null,
-      planted_at: idx < 2 || idx === 4 ? now : null,
+      crop_id: idx === 0 || idx === 1 ? 'strawberry' : idx === 4 ? 'carrot' : idx === 5 ? 'wheat' : null,
+      planted_by: idx < 2 || idx === 4 || idx === 5 ? 'demo-user-a' : null,
+      planted_at: idx < 2 || idx === 4 || idx === 5 ? now : null,
       watered_at: idx === 0 ? now : null,
       fertilized_at: null,
-      ready_at: idx === 0 ? pastReady : idx === 1 || idx === 4 ? soon : null,
+      ready_at: idx === 0 ? pastReady : idx === 1 || idx === 4 || idx === 5 ? soon : null,
       updated_at: now,
     })),
     farmAnimals: [
@@ -176,15 +214,26 @@ export function createDefaultDemoWorld(): DemoWorldState {
       seed_strawberry: 6,
       seed_carrot: 5,
       seed_wheat: 8,
+      crop_wheat: 5,
+      crop_carrot: 3,
+      crop_strawberry: 4,
+      prod_egg: 2,
+      prod_milk: 2,
       food_biscuit: 5,
       food_milk: 3,
       fertilizer_organic: 4,
-      crop_strawberry: 3,
       deco_plant_monstera: 2,
     },
     decorations: [],
     items: DEMO_ITEMS,
     crops: DEMO_CROPS,
+    factories: createDefaultFactoriesState(),
+    yardDecor: [
+      { slotIndex: 0, decorId: 'deco_arch_flower' },
+      { slotIndex: 1, decorId: 'deco_flower_bed' },
+      { slotIndex: 4, decorId: 'deco_lantern_garden' },
+    ],
+    fishCollection: [],
     savedAt: now,
   };
 }
@@ -193,9 +242,16 @@ export function loadDemoWorld(): DemoWorldState {
   try {
     const raw = localStorage.getItem(DEMO_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as DemoWorldState;
+      const parsed = JSON.parse(raw) as Partial<DemoWorldState>;
       if (parsed?.couple?.id && Array.isArray(parsed.pets) && parsed.pets.length > 0) {
-        return parsed;
+        const fresh = createDefaultDemoWorld();
+        return {
+          ...fresh,
+          ...parsed,
+          factories: Array.isArray(parsed.factories) && parsed.factories.length > 0 ? parsed.factories : fresh.factories,
+          yardDecor: Array.isArray(parsed.yardDecor) ? parsed.yardDecor : fresh.yardDecor,
+          fishCollection: Array.isArray(parsed.fishCollection) ? parsed.fishCollection : [],
+        };
       }
     }
   } catch {

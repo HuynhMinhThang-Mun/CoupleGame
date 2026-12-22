@@ -37,11 +37,14 @@ export function decideNextPetBehavior(ctx: PetAIContext, rng: () => number = Mat
     return { type: 'none' };
   }
 
+  // Keep pet completely still while actively fishing
+  if (ctx.currentState === 'fish') return { type: 'none' };
   // Respect minimum rest time in non-idle animations before switching
   if (ctx.currentState === 'idle' && ctx.timeInStateMs < 2400) return { type: 'none' };
   if (ctx.currentState === 'sit' && ctx.timeInStateMs < 4800) return { type: 'none' };
   if (ctx.currentState === 'happy' && ctx.timeInStateMs < 2200) return { type: 'none' };
   if (ctx.currentState === 'sad' && ctx.timeInStateMs < 3200) return { type: 'none' };
+  if (ctx.currentState === 'bathe' && ctx.timeInStateMs < 4200) return { type: 'none' };
   if ((ctx.currentState === 'eat' || ctx.currentState === 'play' || ctx.currentState === 'petting' || ctx.currentState === 'jump') && ctx.timeInStateMs < 2600) {
     return { type: 'none' };
   }

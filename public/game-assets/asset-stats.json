@@ -256,5 +256,185 @@
     "size": "20x16",
     "kb": "0.4 KB",
     "out": "game-assets/sprites/fx_petal.png"
+  },
+  {
+    "name": "bunny_sheet",
+    "size": "640x320",
+    "kb": "213.3 KB",
+    "out": "game-assets/pets/bunny_sheet.png"
+  },
+  {
+    "name": "panda_sheet",
+    "size": "640x320",
+    "kb": "242.4 KB",
+    "out": "game-assets/pets/panda_sheet.png"
+  },
+  {
+    "name": "fox_sheet",
+    "size": "640x320",
+    "kb": "235.9 KB",
+    "out": "game-assets/pets/fox_sheet.png"
+  },
+  {
+    "name": "prop_cow_barn",
+    "size": "250x218",
+    "kb": "106.4 KB",
+    "out": "game-assets/sprites/prop_cow_barn.png"
+  },
+  {
+    "name": "prop_coop",
+    "size": "166x180",
+    "kb": "59.5 KB",
+    "out": "game-assets/sprites/prop_coop.png"
+  },
+  {
+    "name": "factory_feed_mill",
+    "size": "128x225",
+    "kb": "64.8 KB",
+    "out": "game-assets/sprites/factory_feed_mill.png"
+  },
+  {
+    "name": "factory_windmill_sails",
+    "size": "160x160",
+    "kb": "3.4 KB",
+    "out": "game-assets/sprites/factory_windmill_sails.png"
+  },
+  {
+    "name": "factory_bakery",
+    "size": "193x195",
+    "kb": "78.3 KB",
+    "out": "game-assets/sprites/factory_bakery.png"
+  },
+  {
+    "name": "factory_dairy",
+    "size": "198x195",
+    "kb": "76.2 KB",
+    "out": "game-assets/sprites/factory_dairy.png"
+  },
+  {
+    "name": "factory_jam",
+    "size": "199x195",
+    "kb": "77.2 KB",
+    "out": "game-assets/sprites/factory_jam.png"
+  },
+  {
+    "name": "prop_market_stall",
+    "size": "158x170",
+    "kb": "57.7 KB",
+    "out": "game-assets/sprites/prop_market_stall.png"
+  },
+  {
+    "name": "prop_hay_bale",
+    "size": "82x62",
+    "kb": "3.4 KB",
+    "out": "game-assets/sprites/prop_hay_bale.png"
+  },
+  {
+    "name": "prop_trough",
+    "size": "108x60",
+    "kb": "1.2 KB",
+    "out": "game-assets/sprites/prop_trough.png"
+  },
+  {
+    "name": "prop_fishing_dock",
+    "size": "210x143",
+    "kb": "46.5 KB",
+    "out": "game-assets/sprites/prop_fishing_dock.png"
+  },
+  {
+    "name": "prop_sponge",
+    "size": "62x48",
+    "kb": "2.6 KB",
+    "out": "game-assets/sprites/prop_sponge.png"
+  },
+  {
+    "name": "prop_rubber_duck",
+    "size": "46x44",
+    "kb": "1.5 KB",
+    "out": "game-assets/sprites/prop_rubber_duck.png"
+  },
+  {
+    "name": "prop_bobber",
+    "size": "28x32",
+    "kb": "0.8 KB",
+    "out": "game-assets/sprites/prop_bobber.png"
+  },
+  {
+    "name": "fish_common",
+    "size": "64x44",
+    "kb": "2.4 KB",
+    "out": "game-assets/sprites/fish_common.png"
+  },
+  {
+    "name": "fish_koi",
+    "size": "64x44",
+    "kb": "2.5 KB",
+    "out": "game-assets/sprites/fish_koi.png"
+  },
+  {
+    "name": "fish_rare",
+    "size": "64x44",
+    "kb": "2.4 KB",
+    "out": "game-assets/sprites/fish_rare.png"
+  },
+  {
+    "name": "fish_legend",
+    "size": "64x44",
+    "kb": "2.5 KB",
+    "out": "game-assets/sprites/fish_legend.png"
+  },
+  {
+    "name": "deco_bench_wood",
+    "size": "132x82",
+    "kb": "1.6 KB",
+    "out": "game-assets/sprites/deco_bench_wood.png"
+  },
+  {
+    "name": "deco_lantern_garden",
+    "size": "60x120",
+    "kb": "5.5 KB",
+    "out": "game-assets/sprites/deco_lantern_garden.png"
+  },
+  {
+    "name": "deco_arch_flower",
+    "size": "142x195",
+    "kb": "55.0 KB",
+    "out": "game-assets/sprites/deco_arch_flower.png"
+  },
+  {
+    "name": "deco_fountain",
+    "size": "160x134",
+    "kb": "46.4 KB",
+    "out": "game-assets/sprites/deco_fountain.png"
+  },
+  {
+    "name": "deco_swing",
+    "size": "148x138",
+    "kb": "3.5 KB",
+    "out": "game-assets/sprites/deco_swing.png"
+  },
+  {
+    "name": "deco_tent",
+    "size": "178x160",
+    "kb": "46.5 KB",
+    "out": "game-assets/sprites/deco_tent.png"
+  },
+  {
+    "name": "deco_flower_bed",
+    "size": "120x74",
+    "kb": "3.4 KB",
+    "out": "game-assets/sprites/deco_flower_bed.png"
+  },
+  {
+    "name": "deco_fruit_tree",
+    "size": "156x178",
+    "kb": "8.5 KB",
+    "out": "game-assets/sprites/deco_fruit_tree.png"
+  },
+  {
+    "name": "fx_fish_alert",
+    "size": "42x46",
+    "kb": "1.1 KB",
+    "out": "game-assets/sprites/fx_fish_alert.png"
   }
 ]
