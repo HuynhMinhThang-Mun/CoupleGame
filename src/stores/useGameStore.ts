@@ -252,6 +252,13 @@ function applySnapshotToState(payload: BootstrapPayload) {
 }
 
 let authUnsubscribe: (() => void) | null = null;
+let themeMqCleanup: (() => void) | null = null;
+let ordersRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+let lastKnownPresence: { scene: 'yard' | 'house'; x: number; y: number } = {
+  scene: 'yard',
+  x: 665,
+  y: 575,
+};
 let flushingQueue = false;
 
 export const useGameStore = create<GameStoreState>((set, get) => ({
@@ -316,6 +323,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   },
 
   broadcastPresence: (scene, x, y) => {
+    lastKnownPresence = { scene, x: Math.round(x), y: Math.round(y) };
     const ch = get()._channel;
     const u = get().user;
     if (!ch || !u || get().demoMode) return;
@@ -323,9 +331,9 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       userId: u.id,
       displayName: get().profile?.display_name ?? 'Người yêu',
       avatarKey: get().profile?.avatar_key ?? 'bunny_peach',
-      scene,
-      x: Math.round(x),
-      y: Math.round(y),
+      scene: lastKnownPresence.scene,
+      x: lastKnownPresence.x,
+      y: lastKnownPresence.y,
       updatedAt: Date.now(),
     } satisfies RemotePresenceState);
   },
@@ -348,16 +356,30 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const cid = get().couple?.id;
     const sb = getSupabase();
     if (!sb || !cid || !isOnline() || get().demoMode) return;
-    await sb.rpc('save_decoration_layout', {
-      p_couple_id: cid,
-      p_room: room,
-      p_item_id: itemId,
-      p_slot_index: slotIndex,
-      p_pos_x: x,
-      p_pos_y: y,
-      p_flipped: flipped,
-      p_idempotency_key: createIdempotencyKey('deco_layout'),
-    }).then(() => {}, () => {});
+    try {
+      const { data, error } = await sb.rpc('save_decoration_layout', {
+        p_couple_id: cid,
+        p_room: room,
+        p_item_id: itemId,
+        p_slot_index: slotIndex,
+        p_pos_x: x,
+        p_pos_y: y,
+        p_flipped: flipped,
+        p_idempotency_key: createIdempotencyKey('deco_layout'),
+      });
+      if (!error && data && (data as { decoration?: Decoration }).decoration) {
+        const d = (data as { decoration: Decoration }).decoration;
+        set((s) => {
+          const idx = s.decorations.findIndex((row) => row.room === d.room && row.slot_index === d.slot_index);
+          const list = [...s.decorations];
+          if (idx >= 0) list[idx] = d;
+          else list.push(d);
+          return { decorations: list };
+        });
+      }
+    } catch {
+      // Best-effort RPC (gracefully ignored if offline or migration 0005 not yet applied)
+    }
   },
 
   setThemeMode: (mode) => {
@@ -377,7 +399,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 
   setOnline: (val) => {
-    set({ online: val, syncStatus: val ? 'syncing' : 'offline' });
+    set((s) => ({
+      online: val,
+      syncStatus: val ? 'syncing' : 'offline',
+      partnerOnline: val ? s.partnerOnline : false,
+    }));
     if (val) {
       const sb = getSupabase();
       if (sb) {
@@ -397,10 +423,13 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   initialize: async () => {
     applyThemeClass(get().themeMode);
     if (typeof window !== 'undefined' && window.matchMedia) {
+      themeMqCleanup?.();
       const mq = window.matchMedia('(prefers-color-scheme: dark)');
-      mq.addEventListener?.('change', () => {
+      const onThemeChange = () => {
         if (get().themeMode === 'system') applyThemeClass('system');
-      });
+      };
+      mq.addEventListener?.('change', onThemeChange);
+      themeMqCleanup = () => mq.removeEventListener?.('change', onThemeChange);
     }
 
     // Load offline queue immediately
@@ -454,7 +483,9 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         set({ session, user: session.user });
         if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
           const cid = get().couple?.id;
-          if (cid && get().online) {
+          const ch = get()._channel;
+          const needsSubscribe = !ch || ch.state !== 'joined';
+          if (cid && get().online && needsSubscribe) {
             get().subscribeRealtime(cid);
           }
         }
@@ -775,8 +806,9 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         },
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'couples', filter: `id=eq.${coupleId}` }, (p) => {
-        if (p.new && typeof p.new === 'object') {
-          set({ couple: p.new as Couple });
+        const nextCouple = p.new as Couple | null;
+        if (nextCouple?.id) {
+          set({ couple: nextCouple });
         }
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'couple_members', filter }, () => {
@@ -872,7 +904,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         });
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter }, () => {
-        void get().refreshBootstrap(coupleId, true);
+        if (ordersRefreshTimer) clearTimeout(ordersRefreshTimer);
+        ordersRefreshTimer = setTimeout(() => {
+          ordersRefreshTimer = null;
+          void get().refreshBootstrap(coupleId, true);
+        }, 400);
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'daily_missions', filter }, (p) => {
         const row = p.new as DailyMission;
@@ -974,8 +1010,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           set({ syncStatus: 'live' });
-          // Immediately announce presence so partner sees "Người yêu online" without waiting!
-          get().broadcastPresence('yard', 665, 575);
+          // Immediately announce presence using last known coordinates without resetting cursor!
+          get().broadcastPresence(lastKnownPresence.scene, lastKnownPresence.x, lastKnownPresence.y);
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
           set({ syncStatus: isOnline() ? 'error' : 'offline' });
         }
@@ -985,10 +1021,14 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   },
 
   unsubscribeRealtime: () => {
+    if (ordersRefreshTimer) {
+      clearTimeout(ordersRefreshTimer);
+      ordersRefreshTimer = null;
+    }
     const sb = getSupabase();
     const ch = get()._channel;
     if (sb && ch) sb.removeChannel(ch);
-    set({ _channel: null });
+    set({ _channel: null, partnerOnline: false });
   },
 
   runRpc: async (rpcName, args, options) => {
@@ -1019,7 +1059,31 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
     set((s) => ({ pendingKeys: { ...s.pendingKeys, [pendingKey]: options.labelVi } }));
     try {
-      const { data, error } = await sb.rpc(rpcName, rpcArgs);
+      let data: unknown = null;
+      let error: { message?: string; code?: string } | null = null;
+      try {
+        const res = await sb.rpc(rpcName, rpcArgs);
+        data = res.data;
+        error = res.error;
+      } catch (thrown) {
+        if (isNetworkError(thrown) && options.queueIfOffline) {
+          const mut: OfflineMutation = {
+            id: idKey,
+            rpcName,
+            args: rpcArgs,
+            labelVi: options.labelVi,
+            createdAt: Date.now(),
+            retries: 0,
+          };
+          await enqueueOfflineMutation(mut);
+          set((s) => ({ offlineQueue: [...s.offlineQueue, mut], syncStatus: 'offline' }));
+          get().pushToast('info', `Mạng chập chờn — đã xếp hàng "${options.labelVi}" tự gửi lại.`);
+          return { ok: false, queued: true };
+        }
+        const msg = formatErrorVi(thrown);
+        get().pushToast('error', msg);
+        return { ok: false, error: msg };
+      }
       if (error) {
         if (isNetworkError(error) && options.queueIfOffline) {
           const mut: OfflineMutation = {

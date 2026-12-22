@@ -1,7 +1,13 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Award, CalendarHeart, Check, Copy, Flame, Gift, Heart, Mail, PawPrint, Sprout } from 'lucide-react';
 import { useGameStore } from '@/stores/useGameStore';
-import { computeDisplayPetStats, daysSinceDate, getRemainingSeconds, xpNeededForLevel } from '@/lib/serverTime';
+import {
+  computeDisplayPetStats,
+  daysSinceDate,
+  getRemainingSeconds,
+  getServerUtcDateString,
+  xpNeededForLevel,
+} from '@/lib/serverTime';
 import { getAvatarEmoji, MOOD_META } from '@/components/illustrations/GameArt';
 
 export const HomeDashboard: React.FC = () => {
@@ -26,15 +32,22 @@ export const HomeDashboard: React.FC = () => {
   const [inviteLoading, setInviteLoading] = useState(false);
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [tick, setTick] = useState(0);
 
-  const loveDays = useMemo(() => daysSinceDate(couple?.love_start_date), [couple?.love_start_date]);
+  // Refresh server-UTC day rollover, ready crops/products, and pet decay every 30s
+  useEffect(() => {
+    const id = window.setInterval(() => setTick((t) => t + 1), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const loveDays = useMemo(() => daysSinceDate(couple?.love_start_date), [couple?.love_start_date, tick]);
   const readyCrops = useMemo(
     () => farmPlots.filter((p) => p.crop_id && getRemainingSeconds(p.ready_at) === 0).length,
-    [farmPlots]
+    [farmPlots, tick]
   );
   const readyProducts = useMemo(
     () => farmAnimals.filter((a) => a.product_ready_at && getRemainingSeconds(a.product_ready_at) === 0).length,
-    [farmAnimals]
+    [farmAnimals, tick]
   );
   const unreadLetters = useMemo(
     () => messages.filter((m) => !m.is_read && m.sender_id !== user?.id).length,
@@ -47,7 +60,8 @@ export const HomeDashboard: React.FC = () => {
   const mainPet = pets[0];
   const petStats = mainPet ? computeDisplayPetStats(mainPet) : null;
 
-  const todayUtc = new Date().toISOString().slice(0, 10);
+  const todayUtc = getServerUtcDateString();
+  void tick;
   const checkedInToday = couple?.last_streak_date === todayUtc;
   const xpNeed = xpNeededForLevel(couple?.level ?? 1);
   const xpPct = Math.min(100, Math.round(((couple?.xp ?? 0) / xpNeed) * 100));

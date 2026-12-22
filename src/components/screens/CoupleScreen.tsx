@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { BookHeart, Gamepad2, HelpCircle, Mail, Send, Trash2 } from 'lucide-react';
 import { useGameStore } from '@/stores/useGameStore';
 import { getAvatarEmoji, MOOD_META } from '@/components/illustrations/GameArt';
+import { getLocalDateString } from '@/lib/serverTime';
 import type { MoodKey } from '@/types/game';
 
 type CoupleSubTab = 'mailbox' | 'diary' | 'questions' | 'minigame';
@@ -34,16 +35,18 @@ export const CoupleScreen: React.FC = () => {
   // Diary form
   const [dTitle, setDTitle] = useState('');
   const [dContent, setDContent] = useState('');
-  const [dDate, setDDate] = useState(new Date().toISOString().slice(0, 10));
+  const [dDate, setDDate] = useState(() => getLocalDateString());
 
   // Question draft map
   const [draftAnswers, setDraftAnswers] = useState<Record<string, string>>({});
+  const [answeringId, setAnsweringId] = useState<string | null>(null);
 
   // Memory Match mini-game state
   const [cards, setCards] = useState<{ id: number; icon: string; flipped: boolean; matched: boolean }[]>([]);
   const [flippedIds, setFlippedIds] = useState<number[]>([]);
   const [moves, setMoves] = useState(0);
   const [gameDone, setGameDone] = useState(false);
+  const [rewardConfirmed, setRewardConfirmed] = useState<boolean | null>(null);
 
   useEffect(() => {
     if (subTab === 'mailbox') {
@@ -59,6 +62,7 @@ export const CoupleScreen: React.FC = () => {
     setFlippedIds([]);
     setMoves(0);
     setGameDone(false);
+    setRewardConfirmed(null);
   };
 
   useEffect(() => {
@@ -87,7 +91,7 @@ export const CoupleScreen: React.FC = () => {
         if (matchedCards.every((c) => c.matched)) {
           setGameDone(true);
           const score = Math.max(40, 220 - (moves + 1) * 10);
-          void submitMinigame('memory_match', score);
+          void submitMinigame('memory_match', score).then((ok) => setRewardConfirmed(ok));
         }
       } else {
         setTimeout(() => {
@@ -381,14 +385,27 @@ export const CoupleScreen: React.FC = () => {
                       className="flex-1 px-3 py-2 rounded-xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-xs"
                     />
                     <button
+                      disabled={answeringId === q.id}
                       onClick={async () => {
                         const txt = draftAnswers[q.id]?.trim();
-                        if (!txt) return;
-                        await answerQuestion(q.id, txt);
+                        if (!txt || answeringId === q.id) return;
+                        setAnsweringId(q.id);
+                        try {
+                          const ok = await answerQuestion(q.id, txt);
+                          if (ok) {
+                            setDraftAnswers((d) => {
+                              const next = { ...d };
+                              delete next[q.id];
+                              return next;
+                            });
+                          }
+                        } finally {
+                          setAnsweringId(null);
+                        }
                       }}
-                      className="btn-primary px-3 py-2 text-xs"
+                      className="btn-primary px-3 py-2 text-xs disabled:opacity-50"
                     >
-                      Gửi
+                      {answeringId === q.id ? '...' : 'Gửi'}
                     </button>
                   </div>
                 )}
@@ -431,7 +448,11 @@ export const CoupleScreen: React.FC = () => {
 
           {gameDone && (
             <div className="p-3 rounded-2xl bg-[var(--accent-mint-soft)] text-[var(--accent-mint)] text-xs font-extrabold text-center">
-              🎉 Hoàn thành sau {moves} lượt! Xu thưởng đã được cộng vào ví chung.
+              {rewardConfirmed === false
+                ? `Hoàn thành sau ${moves} lượt! (Chưa ghi nhận phần thưởng — vui lòng kiểm tra kết nối mạng.)`
+                : rewardConfirmed === true
+                  ? `🎉 Hoàn thành sau ${moves} lượt! Kết quả đã được máy chủ ghi nhận.`
+                  : `Hoàn thành sau ${moves} lượt! Đang ghi nhận kết quả...`}
             </div>
           )}
         </section>

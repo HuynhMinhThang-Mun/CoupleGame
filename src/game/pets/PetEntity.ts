@@ -149,6 +149,9 @@ export class PetEntity extends Phaser.GameObjects.Container {
       this.input.cursor = 'pointer';
     }
     this.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
+      const target = (pointer.event as Event | undefined)?.target as Node | null | undefined;
+      const canvas = scene.game?.canvas;
+      if (target && canvas && target !== canvas && !canvas.contains(target)) return;
       if (pointer.getDistance() > 14) return;
       event.stopPropagation();
       soundEngine.unlock();

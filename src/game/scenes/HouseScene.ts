@@ -23,6 +23,12 @@ interface FurnitureVisual {
   shadow?: Phaser.GameObjects.Ellipse;
 }
 
+const HOUSE_DB_ITEM_MAP: Record<string, string> = {
+  furn_sofa: 'deco_sofa_cloud',
+  furn_lamp: 'deco_lamp_moon',
+  pet_bed_house: 'deco_pet_bed',
+};
+
 export class HouseScene extends Phaser.Scene {
   private navGrid!: NavigationGrid;
   private pets = new Map<string, PetEntity>();
@@ -63,9 +69,9 @@ export class HouseScene extends Phaser.Scene {
       .rectangle(HOUSE_WIDTH / 2, HOUSE_HEIGHT / 2, HOUSE_WIDTH, HOUSE_HEIGHT, 0x1c1428, 0)
       .setDepth(1500);
 
-    // 2. Spawn interactive furniture
-    for (const def of HOUSE_DEFAULT_FURNITURE) {
-      this.spawnFurniture(def);
+    // 2. Spawn interactive furniture (clone defs so we never mutate shared module constants!)
+    for (const rawDef of HOUSE_DEFAULT_FURNITURE) {
+      this.spawnFurniture({ ...rawDef });
     }
 
     // 3. Exit hint label on mat
@@ -134,7 +140,7 @@ export class HouseScene extends Phaser.Scene {
     sprite.on(
       Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
       (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
-        if (this.editMode) return;
+        if (this.isPointerOverHud(pointer) || this.editMode) return;
         if (pointer.getDistance() > 14) return;
         event.stopPropagation();
         soundEngine.unlock();
@@ -157,17 +163,21 @@ export class HouseScene extends Phaser.Scene {
       def.y = Math.round(sprite.y);
       this.rebuildNavColliders();
       soundEngine.playPlace();
-      if (def.decorationSlot !== undefined && def.room) {
+      const dbItemId = HOUSE_DB_ITEM_MAP[def.id];
+      if (dbItemId && def.decorationSlot !== undefined && def.room) {
         engineEvents.emit('decoration:moved', {
           room: def.room,
-          itemId: def.id,
+          itemId: dbItemId,
           slotIndex: def.decorationSlot,
           x: def.x,
           y: def.y,
           flipped: sprite.flipX,
         });
       }
-      engineEvents.emit('toast', { kind: 'success', text: `Đã lưu vị trí "${def.label}"!` });
+      engineEvents.emit('toast', {
+        kind: dbItemId ? 'success' : 'info',
+        text: dbItemId ? `Đã lưu vị trí "${def.label}"!` : `Đã di chuyển "${def.label}" trong phiên này.`,
+      });
     });
 
     this.furnVisuals.set(def.id, { def, sprite, shadow });
@@ -351,6 +361,20 @@ export class HouseScene extends Phaser.Scene {
           this.emitPetAction(tappedPet, 'pet');
         },
         onArrivalAction: (pet, actionId, objectId) => this.handleArrival(pet, actionId, objectId),
+        onPositionBroadcast: (movedPet, target) => {
+          engineEvents.emit('broadcast:petMove', {
+            petId: movedPet.petId,
+            actorId: snap.userId,
+            scene: 'house',
+            x: Math.round(movedPet.x),
+            y: Math.round(movedPet.y),
+            targetX: target ? Math.round(target.x) : undefined,
+            targetY: target ? Math.round(target.y) : undefined,
+            anim: movedPet.getAnimState(),
+            facing: movedPet.getFacing(),
+            ts: Date.now(),
+          });
+        },
       });
       entity.setWorldObjects(HOUSE_DEFAULT_FURNITURE);
       this.pets.set(p.id, entity);

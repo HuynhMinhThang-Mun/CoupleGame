@@ -159,7 +159,7 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
         </div>
 
         <p className="text-[10px] text-center text-[var(--text-muted)]">
-          Together Garden v{import.meta.env.VITE_APP_VERSION ?? '0.2.0'} • Capacitor-ready PWA
+          Together Garden v{import.meta.env.VITE_APP_VERSION ?? '0.5.0'} • Capacitor-ready PWA
         </p>
       </div>
     </div>

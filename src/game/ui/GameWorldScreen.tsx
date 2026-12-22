@@ -272,6 +272,13 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   activeWorldRef.current = activeWorld;
   const activeFactoriesRef = useRef(activeFactories);
   activeFactoriesRef.current = activeFactories;
+  const activePetIdRef = useRef(selectedPetId);
+  activePetIdRef.current = selectedPetId;
+  const lastPresenceRef = useRef<{ scene: 'yard' | 'house'; x: number; y: number }>({
+    scene: 'yard',
+    x: 665,
+    y: 575,
+  });
 
   // Always cache freshest snapshot in eventBus so newly started scenes never miss it
   useEffect(() => {
@@ -284,7 +291,9 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   // Always broadcast live Presence when active, switching scenes, returning from background, or on heartbeat!
   useEffect(() => {
     if (demoOnly || !couple?.id || !user?.id) return;
-    const ping = () => broadcastPresence(activeScene, 665, 575);
+    lastPresenceRef.current = { ...lastPresenceRef.current, scene: activeScene };
+    const ping = () =>
+      broadcastPresence(activeScene, lastPresenceRef.current.x, lastPresenceRef.current.y);
     ping();
     const onVis = () => {
       if (document.visibilityState === 'visible') ping();
@@ -346,8 +355,8 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       engineEvents.on('toast', ({ kind, text }) => notify(kind, text)),
       engineEvents.on('fishing:state', ({ phase }) => setFishingPhase(phase)),
       engineEvents.on('fishing:catch', (rolled) => {
-        setCaughtResult(rolled);
         if (demoOnly) {
+          setCaughtResult(rolled);
           mutateDemo((s) => {
             const existing = s.fishCollection.find((f) => f.fishId === rolled.fish.id);
             const fishCollection = existing
@@ -368,7 +377,9 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
             };
           });
         } else {
-          void recordFishCatch(rolled.fish.id, rolled.sizeCm);
+          void recordFishCatch(rolled.fish.id, rolled.sizeCm).then((ok) => {
+            if (ok) setCaughtResult(rolled);
+          });
         }
       }),
       engineEvents.on('factory:open', ({ factoryId }) => setOpenFactoryId(factoryId)),
@@ -376,6 +387,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       engineEvents.on('orders:open', () => setShowOrdersModal(true)),
       engineEvents.on('coop:open', () => setShowCoopModal(true)),
       engineEvents.on('presence:update', ({ scene, x, y }) => {
+        lastPresenceRef.current = { scene, x, y };
         if (!demoOnly) broadcastPresence(scene, x, y);
       }),
       engineEvents.on('farmShop:open', ({ tab }) => {
@@ -402,7 +414,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       }),
       engineEvents.on('modal:open', ({ modal, targetId }) => {
         if (modal === 'seed_picker' && targetId) setSeedModalPlotId(targetId);
-        else if (modal === 'food_picker') setFoodModalPetId(targetId ?? selectedPetId);
+        else if (modal === 'food_picker') setFoodModalPetId(targetId ?? (activePetIdRef.current || activeWorldRef.current.pets[0]?.id || ''));
         else if (!demoOnly) {
           if (modal === 'mailbox' || modal === 'couple') setActiveTab('couple');
           else if (modal === 'shop') setActiveTab('farm');
@@ -495,9 +507,14 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
               if (req.action === 'collect') {
                 inv[a.product_item_id] = (inv[a.product_item_id] ?? 0) + 1;
                 coins += 35;
-                return { ...a, total_collected: a.total_collected + 1, product_ready_at: new Date(Date.now() + 25000).toISOString() };
+                return { ...a, total_collected: a.total_collected + 1, product_ready_at: null, fed_at: null };
               }
-              return { ...a, fed_at: now, happiness: Math.min(100, a.happiness + 10) };
+              return {
+                ...a,
+                fed_at: now,
+                product_ready_at: a.product_ready_at ?? new Date(Date.now() + a.production_seconds * 1000).toISOString(),
+                happiness: Math.min(100, a.happiness + 10),
+              };
             });
             return { ...s, couple: { ...s.couple, coins }, inventories: inv, farmAnimals: animals };
           });
@@ -867,6 +884,10 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
     const crop = activeWorld.crops.find((c) => c.id === cropId);
     if (!crop) return;
     if (demoOnly) {
+      if ((activeInventories[crop.seed_item_id] ?? 0) < 1) {
+        notify('error', `Đã hết hạt ${crop.name_vi}! Hãy mua thêm nhé.`);
+        return;
+      }
       mutateDemo((s) => {
         const inv = { ...s.inventories };
         if ((inv[crop.seed_item_id] ?? 0) < 1) return s;
@@ -1251,7 +1272,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 
       {/* Fishing Catch Result Celebration Modal */}
       {caughtResult && (
-        <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
+        <div {...stopCanvasEvent} className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
           <div className="w-full max-w-xs card-cozy p-5 text-center space-y-3 anim-pop">
             <div className={`inline-flex px-3 py-1 rounded-full text-[11px] font-black ${RARITY_BADGE[caughtResult.fish.rarity] ?? ''}`}>
               {caughtResult.fish.rarityLabelVi}
@@ -1294,7 +1315,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 
       {/* Order Board & Delivery Truck Modal */}
       {showCoopModal && (
-        <div className="fixed inset-0 z-50 bg-black/45 flex items-end sm:items-center justify-center p-3">
+        <div {...stopCanvasEvent} className="fixed inset-0 z-50 bg-black/45 flex items-end sm:items-center justify-center p-3">
           <div className="w-full max-w-md card-cozy p-4 space-y-3 anim-pop max-h-[85dvh] flex flex-col">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-black flex items-center gap-1.5">
@@ -1449,7 +1470,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       )}
 
       {showOrdersModal && (
-        <div className="fixed inset-0 z-50 bg-black/45 flex items-end sm:items-center justify-center p-3">
+        <div {...stopCanvasEvent} className="fixed inset-0 z-50 bg-black/45 flex items-end sm:items-center justify-center p-3">
           <div className="w-full max-w-md card-cozy p-4 space-y-3 anim-pop max-h-[85dvh] flex flex-col">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-black flex items-center gap-1.5">
@@ -1512,7 +1533,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 
       {/* Hay Day Multi-Slot Factory Production Modal */}
       {openFactoryDef && openFactoryState && (
-        <div className="fixed inset-0 z-50 bg-black/45 flex items-end sm:items-center justify-center p-3">
+        <div {...stopCanvasEvent} className="fixed inset-0 z-50 bg-black/45 flex items-end sm:items-center justify-center p-3">
           <div className="w-full max-w-sm card-cozy p-4 space-y-3 anim-pop max-h-[86dvh] flex flex-col">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 min-w-0">
@@ -1635,7 +1656,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 
       {/* Unified Farm Shop, Factories, Garden Decor & Fish Log Modal */}
       {showShopModal && (
-        <div className="fixed inset-0 z-50 bg-black/45 flex items-end sm:items-center justify-center p-3">
+        <div {...stopCanvasEvent} className="fixed inset-0 z-50 bg-black/45 flex items-end sm:items-center justify-center p-3">
           <div className="w-full max-w-md card-cozy p-4 space-y-3 anim-pop max-h-[85dvh] flex flex-col">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-black flex items-center gap-1.5">
@@ -1784,21 +1805,28 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                     })}
                   </div>
                   <div className="grid grid-cols-2 gap-2">
-                    {YARD_DECOR_CATALOG.map((d) => (
-                      <button
-                        key={d.id}
-                        onClick={() => void handlePlaceYardDecor(d.id)}
-                        className="p-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] flex flex-col items-center gap-1 text-center active:scale-95 transition-transform"
-                      >
-                        <img
-                          src={`./game-assets/sprites/${d.texture}.png`}
-                          alt={d.nameVi}
-                          className="w-16 h-14 object-contain"
-                        />
-                        <p className="text-xs font-extrabold">{d.nameVi}</p>
-                        <p className="text-[10px] font-bold text-[var(--accent-amber)]">{d.cost} xu</p>
-                      </button>
-                    ))}
+                    {YARD_DECOR_CATALOG.map((d) => {
+                      const dbItem = activeWorld.items.find((it) => it.id === d.id);
+                      const owned = activeInventories[d.id] ?? 0;
+                      const displayCost = !demoOnly && dbItem && dbItem.buy_price > 0 ? dbItem.buy_price : d.cost;
+                      return (
+                        <button
+                          key={d.id}
+                          onClick={() => void handlePlaceYardDecor(d.id)}
+                          className="p-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] flex flex-col items-center gap-1 text-center active:scale-95 transition-transform"
+                        >
+                          <img
+                            src={`./game-assets/sprites/${d.texture}.png`}
+                            alt={d.nameVi}
+                            className="w-16 h-14 object-contain"
+                          />
+                          <p className="text-xs font-extrabold">{d.nameVi}</p>
+                          <p className={`text-[10px] font-bold ${owned > 0 && !demoOnly ? 'text-[var(--accent-mint)]' : 'text-[var(--accent-amber)]'}`}>
+                            {owned > 0 && !demoOnly ? `Có sẵn x${owned} (Đặt miễn phí)` : `${displayCost} xu`}
+                          </p>
+                        </button>
+                      );
+                    })}
                   </div>
                 </>
               )}
@@ -1881,7 +1909,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 
       {/* Enhanced Seed Picker Modal (shows icons, stock, growth time + instant Buy!) */}
       {seedModalPlotId && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-3">
+        <div {...stopCanvasEvent} className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-3">
           <div className="w-full max-w-sm card-cozy p-4 space-y-3 anim-pop max-h-[82dvh] flex flex-col">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-black">Chọn hạt giống để gieo</h2>
@@ -1934,7 +1962,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 
       {/* Food Picker Modal */}
       {foodModalPetId && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-3">
+        <div {...stopCanvasEvent} className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-3">
           <div className="w-full max-w-sm card-cozy p-4 space-y-3 anim-pop">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-black">Chọn món cho thú cưng</h2>

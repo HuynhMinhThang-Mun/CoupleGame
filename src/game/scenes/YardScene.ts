@@ -94,6 +94,7 @@ export class YardScene extends Phaser.Scene {
   private partnerLabel: Phaser.GameObjects.Text | null = null;
   private partnerTarget: { x: number; y: number } | null = null;
   private lastPresenceEmitAt = 0;
+  private lastCheckpointSig = '';
   private ambientMoteTimer = 0;
   private rippleGraphics: Phaser.GameObjects.Graphics | null = null;
   private fishShadowGraphics: Phaser.GameObjects.Graphics | null = null;
@@ -630,7 +631,7 @@ export class YardScene extends Phaser.Scene {
       soil.on(
         Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
         (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
-          if (pointer.getDistance() > 14) return;
+          if (this.isPointerOverHud(pointer) || pointer.getDistance() > 14) return;
           event.stopPropagation();
           soundEngine.unlock();
           soundEngine.playTap();
@@ -894,7 +895,7 @@ export class YardScene extends Phaser.Scene {
         }
       }),
       uiEvents.on('remote:presence', ({ partners }: { partners: RemotePresenceState[] }) => {
-        const p = partners.find((x) => x.scene === 'yard') ?? partners[0];
+        const p = partners.find((x) => x.scene === 'yard');
         if (!this.partnerMarker) return;
         if (p) {
           if (!this.partnerMarker.visible) {
@@ -1058,6 +1059,15 @@ export class YardScene extends Phaser.Scene {
   }
 
   private syncFarmAnimals(animals: FarmAnimal[]): void {
+    const aliveIds = new Set(animals.map((a) => a.id));
+    for (const [id, vis] of this.animalVisuals) {
+      if (!aliveIds.has(id)) {
+        vis.sprite.destroy();
+        vis.shadow.destroy();
+        vis.badge.destroy();
+        this.animalVisuals.delete(id);
+      }
+    }
     const pad = 64;
     for (let i = 0; i < animals.length; i++) {
       const a = animals[i]!;
@@ -1120,17 +1130,19 @@ export class YardScene extends Phaser.Scene {
       sprite.on(
         Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
         (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
-          if (pointer.getDistance() > 14) return;
+          if (this.isPointerOverHud(pointer) || pointer.getDistance() > 14) return;
           event.stopPropagation();
           soundEngine.unlock();
-          soundEngine.playHarvest();
           this.pulseSprite(sprite);
           // Read FRESH animal state from latestSnapshot (fixes stale closure bug!)
           const fresh = this.latestSnapshot?.farmAnimals.find((x) => x.id === a.id) ?? a;
           const nowRem = fresh.product_ready_at ? getRemainingSeconds(fresh.product_ready_at) : 999;
+          const action = nowRem === 0 ? 'collect' : 'feed';
+          if (action === 'collect') soundEngine.playHarvest();
+          else soundEngine.playEat();
           engineEvents.emit('animal:interactRequest', {
             animalId: fresh.id,
-            action: nowRem === 0 ? 'collect' : 'feed',
+            action,
           });
         }
       );
@@ -1233,6 +1245,10 @@ export class YardScene extends Phaser.Scene {
         // Finish bath: rinse sparkles + joyful hop back onto deck!
         this.time.delayedCall(2900, () => {
           bubbleEvent.remove();
+          if (!this.sys?.isActive()) {
+            this.isBathingActive = false;
+            return;
+          }
           duck.destroy();
           sponge.destroy();
           for (const p of suds) {
@@ -1248,6 +1264,10 @@ export class YardScene extends Phaser.Scene {
             duration: 320,
             ease: 'Back.easeOut',
             onComplete: () => {
+              if (!this.sys?.isActive()) {
+                this.isBathingActive = false;
+                return;
+              }
               pet.playAnim('happy', true);
               pet.emitBurst('sparkle', 6);
               pet.emitBurst('heart', 4);
@@ -1460,6 +1480,10 @@ export class YardScene extends Phaser.Scene {
   }
 
   private commandPetMoveTo(worldX: number, worldY: number): void {
+    if (this.isBathingActive) {
+      engineEvents.emit('toast', { kind: 'info', text: 'Chờ bé tắm xong đã nhé!' });
+      return;
+    }
     const pet = this.getActivePet();
     if (!pet) return;
 
@@ -1657,6 +1681,17 @@ export class YardScene extends Phaser.Scene {
         engineEvents.emit('toast', { kind: 'info', text: 'Đã múc một gầu nước giếng mát lành!' });
         return;
 
+      case 'feed_animals':
+        pet.playAnim('happy', true);
+        pet.emitBurst('heart', 3);
+        engineEvents.emit('toast', { kind: 'info', text: 'Chạm trực tiếp vào gà, bò, vịt, heo, cừu, dê trong bãi cỏ để cho ăn hoặc thu hoạch!' });
+        return;
+
+      case 'sit_tea':
+        pet.playAnim('sit', true);
+        pet.emitBurst('sparkle', 3);
+        return;
+
       default:
         pet.playAnim('happy', true);
         return;
@@ -1698,6 +1733,14 @@ export class YardScene extends Phaser.Scene {
       soundEngine.playWater();
       this.spawnWaterAt(FARM_PLOT_COORDS[plotIndex]!.x, FARM_PLOT_COORDS[plotIndex]!.y - 12);
       engineEvents.emit('plot:interactRequest', { plotId: plot.id, action: 'water', plotIndex });
+      return;
+    }
+    if (plot.fertilized_at) {
+      engineEvents.emit('toast', { kind: 'info', text: `Cây đang lớn — còn ${rem}s nữa sẽ chín!` });
+      return;
+    }
+    if ((this.latestSnapshot?.inventories.fertilizer_organic ?? 0) < 1) {
+      engineEvents.emit('toast', { kind: 'info', text: `Cây đang lớn (${rem}s). Mua thêm Phân Bón Hữu Cơ để thúc chín nhanh!` });
       return;
     }
     engineEvents.emit('plot:interactRequest', { plotId: plot.id, action: 'fertilize', plotIndex });
@@ -1808,7 +1851,8 @@ export class YardScene extends Phaser.Scene {
     if (cam.zoom < this.minZoom) cam.setZoom(this.minZoom);
   }
 
-  override update(time: number, delta: number): void {
+  override update(time: number, rawDelta: number): void {
+    const delta = Math.min(Math.max(0, rawDelta), 100);
     // 0. Smooth Desktop WASD / Arrow camera panning (ignores inputs when typing in modal!)
     if (this.wasdKeys) {
       const ae = typeof document !== 'undefined' ? document.activeElement : null;
@@ -1973,20 +2017,28 @@ export class YardScene extends Phaser.Scene {
       this.syncFarmAnimals(this.latestSnapshot.farmAnimals);
     }
 
-    // 8. Periodic pet position checkpoint
+    // 8. Periodic pet position checkpoint (only sends RPC when state actually changed!)
     this.checkpointTimer += delta;
     if (this.checkpointTimer >= 8000) {
       this.checkpointTimer = 0;
       const pet = this.getActivePet();
       if (pet) {
-        engineEvents.emit('pet:positionCheckpoint', {
-          petId: pet.petId,
-          scene: 'yard',
-          x: Math.round(pet.x),
-          y: Math.round(pet.y),
-          facing: pet.getFacing(),
-          action: pet.getAnimState() as PetAnimState,
-        });
+        const px = Math.round(pet.x);
+        const py = Math.round(pet.y);
+        const facing = pet.getFacing();
+        const action = pet.getAnimState() as PetAnimState;
+        const sig = `${pet.petId}|yard|${Math.round(px / 16)}|${Math.round(py / 16)}|${facing}|${action}`;
+        if (sig !== this.lastCheckpointSig) {
+          this.lastCheckpointSig = sig;
+          engineEvents.emit('pet:positionCheckpoint', {
+            petId: pet.petId,
+            scene: 'yard',
+            x: px,
+            y: py,
+            facing,
+            action,
+          });
+        }
       }
     }
 
@@ -2002,6 +2054,7 @@ export class YardScene extends Phaser.Scene {
   }
 
   private onShutdown(): void {
+    this.isBathingActive = false;
     this.events.off(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
     this.events.off(Phaser.Scenes.Events.DESTROY, this.onShutdown, this);
     this.scale?.off(Phaser.Scale.Events.RESIZE, this.onResize, this);

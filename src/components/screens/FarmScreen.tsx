@@ -13,7 +13,7 @@ import {
 import { useGameStore } from '@/stores/useGameStore';
 import { formatCountdown, getRemainingSeconds } from '@/lib/serverTime';
 import { ANIMAL_META, CROP_EMOJI, ITEM_EMOJI } from '@/components/illustrations/GameArt';
-import type { AnimalSpecies, FarmPlot } from '@/types/game';
+import type { AnimalSpecies } from '@/types/game';
 
 type FarmSubTab = 'crops' | 'animals' | 'shop' | 'orders' | 'craft';
 
@@ -42,7 +42,8 @@ export const FarmScreen: React.FC = () => {
   const craftRecipe = useGameStore((s) => s.craftRecipe);
 
   const [subTab, setSubTab] = useState<FarmSubTab>('crops');
-  const [selectedPlot, setSelectedPlot] = useState<FarmPlot | null>(null);
+  const [selectedPlotId, setSelectedPlotId] = useState<string | null>(null);
+  const selectedPlot = selectedPlotId ? plots.find((p) => p.id === selectedPlotId) ?? null : null;
   const [shopFilter, setShopFilter] = useState<'buy' | 'sell'>('buy');
   const [animalName, setAnimalName] = useState('Bé Ú');
 
@@ -129,7 +130,7 @@ export const FarmScreen: React.FC = () => {
                     if (ready) {
                       void harvestPlot(plot.id);
                     } else {
-                      setSelectedPlot(plot);
+                      setSelectedPlotId(plot.id);
                     }
                   }}
                   className={`relative aspect-square rounded-2xl border-2 flex flex-col items-center justify-center gap-0.5 p-1 transition-all active:scale-95 ${
@@ -240,8 +241,9 @@ export const FarmScreen: React.FC = () => {
                 return (
                   <button
                     key={sp}
+                    disabled={Boolean(pendingKeys[`buy_animal:${sp}`])}
                     onClick={() => void buyAnimal(sp, animalName.trim() || m.label)}
-                    className="p-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-center space-y-0.5 active:scale-95 transition-transform"
+                    className="p-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-center space-y-0.5 active:scale-95 transition-transform disabled:opacity-50"
                   >
                     <span className="text-2xl">{m.emoji}</span>
                     <p className="text-[11px] font-extrabold">{m.label}</p>
@@ -438,7 +440,7 @@ export const FarmScreen: React.FC = () => {
           <div className="w-full max-w-sm card-cozy p-5 space-y-3.5 anim-pop">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-extrabold">Ô đất #{selectedPlot.plot_index + 1}</h2>
-              <button onClick={() => setSelectedPlot(null)}>
+              <button onClick={() => setSelectedPlotId(null)}>
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -459,7 +461,7 @@ export const FarmScreen: React.FC = () => {
                     disabled={Boolean(selectedPlot.watered_at)}
                     onClick={async () => {
                       await tendPlot(selectedPlot.id, 'water');
-                      setSelectedPlot(null);
+                      setSelectedPlotId(null);
                     }}
                     className="btn-soft py-2.5 text-xs inline-flex items-center justify-center gap-1 disabled:opacity-50"
                   >
@@ -470,7 +472,7 @@ export const FarmScreen: React.FC = () => {
                     disabled={Boolean(selectedPlot.fertilized_at) || (inventories.fertilizer_organic ?? 0) < 1}
                     onClick={async () => {
                       await tendPlot(selectedPlot.id, 'fertilize');
-                      setSelectedPlot(null);
+                      setSelectedPlotId(null);
                     }}
                     className="btn-soft py-2.5 text-xs inline-flex items-center justify-center gap-1 disabled:opacity-50"
                   >
@@ -504,7 +506,7 @@ export const FarmScreen: React.FC = () => {
                         <button
                           onClick={async () => {
                             await plantCrop(selectedPlot.id, c.id);
-                            setSelectedPlot(null);
+                            setSelectedPlotId(null);
                           }}
                           className="btn-primary px-3 py-1.5 text-xs"
                         >

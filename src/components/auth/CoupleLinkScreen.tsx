@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, Copy, HeartHandshake, LogOut, Sparkles, UserPlus } from 'lucide-react';
 import { useGameStore } from '@/stores/useGameStore';
+import { getLocalDateString } from '@/lib/serverTime';
 
 export const CoupleLinkScreen: React.FC = () => {
   const user = useGameStore((s) => s.user);
@@ -16,7 +17,7 @@ export const CoupleLinkScreen: React.FC = () => {
 
   const [tab, setTab] = useState<'create' | 'join'>('create');
   const [spaceName, setSpaceName] = useState('Khu Vườn Của Hai Đứa');
-  const [loveDate, setLoveDate] = useState(new Date().toISOString().slice(0, 10));
+  const [loveDate, setLoveDate] = useState(() => getLocalDateString());
   const [codeInput, setCodeInput] = useState('');
   const [inviteInfo, setInviteInfo] = useState<{ code: string; expiresAt: string } | null>(null);
   const [copied, setCopied] = useState(false);

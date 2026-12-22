@@ -508,11 +508,11 @@ export interface YardDecorDef {
 }
 
 export const YARD_DECOR_CATALOG: YardDecorDef[] = [
-  { id: 'deco_bench_wood', nameVi: 'Ghế Gỗ Công Viên', emoji: '🪑', texture: 'deco_bench_wood', cost: 80, scale: 0.9, descriptionVi: 'Ghế gỗ êm cho hai người ngồi ngắm hoa.', category: 'furniture' },
-  { id: 'deco_lantern_garden', nameVi: 'Đèn Lồng Vườn', emoji: '🏮', texture: 'deco_lantern_garden', cost: 65, scale: 0.92, descriptionVi: 'Ánh sáng vàng dịu ấm áp lối đi.', category: 'furniture' },
+  { id: 'deco_bench_wood', nameVi: 'Ghế Gỗ Công Viên', emoji: '🪑', texture: 'deco_bench_wood', cost: 120, scale: 0.9, descriptionVi: 'Ghế gỗ êm cho hai người ngồi ngắm hoa.', category: 'furniture' },
+  { id: 'deco_lantern_garden', nameVi: 'Đèn Lồng Vườn', emoji: '🏮', texture: 'deco_lantern_garden', cost: 90, scale: 0.92, descriptionVi: 'Ánh sáng vàng dịu ấm áp lối đi.', category: 'furniture' },
   { id: 'deco_flower_bed', nameVi: 'Bồn Hoa Pastel', emoji: '🌷', texture: 'deco_flower_bed', cost: 70, scale: 0.92, descriptionVi: 'Hoa hồng phấn, cúc và oải hương thơm ngát.', category: 'nature' },
   { id: 'deco_fruit_tree', nameVi: 'Cây Cam Ngọt', emoji: '🍊', texture: 'deco_fruit_tree', cost: 110, scale: 0.92, descriptionVi: 'Cây ăn trái trĩu quả rực rỡ góc vườn.', category: 'nature' },
-  { id: 'deco_arch_flower', nameVi: 'Cổng Hoa Anh Đào', emoji: '🌸', texture: 'deco_arch_flower', cost: 180, scale: 0.88, descriptionVi: 'Cổng hoa lãng mạn đón chào đôi ta.', category: 'romantic' },
+  { id: 'deco_arch_flower', nameVi: 'Cổng Hoa Anh Đào', emoji: '🌸', texture: 'deco_arch_flower', cost: 220, scale: 0.88, descriptionVi: 'Cổng hoa lãng mạn đón chào đôi ta.', category: 'romantic' },
   { id: 'deco_fountain', nameVi: 'Đài Phun Nước Tim', emoji: '⛲', texture: 'deco_fountain', cost: 240, scale: 0.94, descriptionVi: 'Đài phun nước đá lấp lánh hình trái tim.', category: 'romantic' },
   { id: 'deco_swing', nameVi: 'Xích Đu Đôi', emoji: '💕', texture: 'deco_swing', cost: 190, scale: 0.9, descriptionVi: 'Xích đu gỗ đính hoa bên cạnh hồ sen.', category: 'romantic' },
   { id: 'deco_tent', nameVi: 'Lều Cắm Trại Đôi', emoji: '⛺', texture: 'deco_tent', cost: 220, scale: 0.95, descriptionVi: 'Lều glamping sáng đèn cực chill cuối tuần.', category: 'furniture' },

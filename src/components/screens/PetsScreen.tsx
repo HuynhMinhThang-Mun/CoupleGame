@@ -149,7 +149,12 @@ export const PetsScreen: React.FC = () => {
     setActionFoodEmoji(emoji);
     setShowFeedPicker(false);
     triggerStageAnim('feed', `Măm măm! ${activePet.name} đang ăn ${label} 😋`, 2500);
-    await petAction(activePet.id, 'feed', foodId);
+    const ok = await petAction(activePet.id, 'feed', foodId);
+    if (!ok) {
+      clearActionTimers();
+      setStageAction('idle');
+      setActionCaption('');
+    }
   };
 
   const handleBathe = async () => {
@@ -181,7 +186,13 @@ export const PetsScreen: React.FC = () => {
       });
     }, 520);
 
-    await petAction(activePet.id, 'bathe');
+    const ok = await petAction(activePet.id, 'bathe');
+    if (!ok) {
+      clearActionTimers();
+      setStageAction('idle');
+      setActionCaption('');
+      setBathProgress(0);
+    }
   };
 
   const handlePlay = async () => {
@@ -189,7 +200,12 @@ export const PetsScreen: React.FC = () => {
     soundEngine.unlock();
     soundEngine.playBounce();
     triggerStageAnim('play', `${activePet.name} đang đuổi bắt bóng thật vui! 🎾`, 2600);
-    await petAction(activePet.id, 'play');
+    const ok = await petAction(activePet.id, 'play');
+    if (!ok) {
+      clearActionTimers();
+      setStageAction('idle');
+      setActionCaption('');
+    }
   };
 
   const handleSleepToggle = async () => {
@@ -203,7 +219,12 @@ export const PetsScreen: React.FC = () => {
       soundEngine.playHeart();
       triggerStageAnim('pet', `${activePet.name} thức dậy tràn đầy năng lượng! ☀️`, 2000);
     }
-    await petAction(activePet.id, 'sleep');
+    const ok = await petAction(activePet.id, 'sleep');
+    if (!ok) {
+      clearActionTimers();
+      setStageAction('idle');
+      setActionCaption('');
+    }
   };
 
   if (pets.length === 0 || showAdopt) {

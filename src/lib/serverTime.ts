@@ -100,6 +100,17 @@ export function daysSinceDate(isoDate: string | null | undefined, nowMs = getSer
   return Math.max(1, Math.floor((nowMs - parsed) / 86_400_000) + 1);
 }
 
+export function getServerUtcDateString(nowMs = getServerNowMs()): string {
+  return new Date(nowMs).toISOString().slice(0, 10);
+}
+
+export function getLocalDateString(date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 export function xpNeededForLevel(level: number): number {
   return 100 * level + 25 * (level - 1) * (level - 1);
 }
