@@ -55,3 +55,4 @@ npm run test:e2e
 - [CHANGELOG.md](CHANGELOG.md) — Nhật ký thay đổi.
 
 > **Lưu ý bảo mật:** Không bao giờ đưa `SUPABASE_SERVICE_ROLE_KEY` hoặc `VAPID_PRIVATE_KEY` vào `.env.local` hay Git. Frontend chỉ dùng khóa công khai `VITE_SUPABASE_ANON_KEY`.
+"# CoupleGame" 
