@@ -210,7 +210,7 @@ export const AuthScreen: React.FC<{ onEnterDemo?: () => void }> = ({ onEnterDemo
                   type="button"
                   onClick={() => setShowPass((v) => !v)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
-                  aria-label="Hiện/ẩn mật khẩu"
+                  aria-label={showPass ? 'Ẩn ký tự' : 'Hiện ký tự'}
                 >
                   {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>

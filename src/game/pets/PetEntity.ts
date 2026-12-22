@@ -40,6 +40,8 @@ export class PetEntity extends Phaser.GameObjects.Container {
   private shadow: Phaser.GameObjects.Ellipse;
   private nameTag: Phaser.GameObjects.Text;
   private stateBubble: Phaser.GameObjects.Text;
+  // Distinct visual styling for species that share base sprite sheets
+  private earOverlay?: Phaser.GameObjects.Container;
 
   private navGrid: NavigationGrid;
   private path: GridPoint[] = [];
@@ -92,10 +94,34 @@ export class PetEntity extends Phaser.GameObjects.Container {
     this.sprite = scene.add.sprite(0, 0, this.sheetKey, 0);
     this.sprite.setOrigin(0.5, 0.94);
     this.sprite.setScale(0.58);
+    if (this.species === 'bunny') {
+      this.sprite.setTint(0xfff4ea);
+    } else if (this.species === 'panda') {
+      this.sprite.setTint(0xf2f4f8);
+    } else if (this.species === 'fox') {
+      this.sprite.setTint(0xffc99e);
+    }
     this.add(this.sprite);
 
+    // Distinct cute ear overlays so bunny/panda pets don't look identical to ginger cat
+    if (this.species === 'bunny') {
+      const earLOuter = scene.add.ellipse(-10, -64, 12, 26, 0xfff0e4).setStrokeStyle(2, 0x8f6b56).setAngle(-16);
+      const earLInner = scene.add.ellipse(-10, -64, 5, 16, 0xf8bcc8).setAngle(-16);
+      const earROuter = scene.add.ellipse(11, -64, 12, 26, 0xfff0e4).setStrokeStyle(2, 0x8f6b56).setAngle(16);
+      const earRInner = scene.add.ellipse(11, -64, 5, 16, 0xf8bcc8).setAngle(16);
+      this.earOverlay = scene.add.container(0, 0, [earLOuter, earLInner, earROuter, earRInner]);
+      this.add(this.earOverlay);
+    } else if (this.species === 'panda') {
+      const earL = scene.add.circle(-16, -60, 8, 0x2f2f38);
+      const earR = scene.add.circle(16, -60, 8, 0x2f2f38);
+      this.earOverlay = scene.add.container(0, 0, [earL, earR]);
+      this.add(this.earOverlay);
+    }
+
     // Compact cozy floating name badge
-    this.nameTag = scene.add.text(0, -96, this.petName, {
+    const speciesBadge =
+      this.species === 'bunny' ? '🐰 ' : this.species === 'panda' ? '🐼 ' : this.species === 'fox' ? '🦊 ' : '';
+    this.nameTag = scene.add.text(0, this.species === 'bunny' ? -106 : -96, `${speciesBadge}${this.petName}`, {
       fontFamily: 'Nunito, sans-serif',
       fontSize: '12px',
       fontStyle: 'bold',
@@ -164,13 +190,16 @@ export class PetEntity extends Phaser.GameObjects.Container {
 
   playVoice(): void {
     if (this.species === 'dog' || this.species === 'shiba') soundEngine.playBark();
+    else if (this.species === 'bunny') soundEngine.playTap();
     else soundEngine.playMeow();
   }
 
   syncStats(stats: { name?: string; hunger: number; happiness: number; hygiene: number; energy: number; isSleeping: boolean }): void {
     if (stats.name && stats.name !== this.petName) {
       this.petName = stats.name;
-      this.nameTag.setText(this.petName);
+      const speciesBadge =
+        this.species === 'bunny' ? '🐰 ' : this.species === 'panda' ? '🐼 ' : this.species === 'fox' ? '🦊 ' : '';
+      this.nameTag.setText(`${speciesBadge}${this.petName}`);
     }
     this.hunger = stats.hunger;
     this.happiness = stats.happiness;

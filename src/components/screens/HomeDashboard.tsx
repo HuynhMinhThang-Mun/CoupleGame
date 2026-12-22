@@ -22,6 +22,9 @@ export const HomeDashboard: React.FC = () => {
   const generateInviteCode = useGameStore((s) => s.generateInviteCode);
 
   const [inviteCode, setInviteCode] = useState<string | null>(null);
+  const [inviteExpiresAt, setInviteExpiresAt] = useState<string | null>(null);
+  const [inviteLoading, setInviteLoading] = useState(false);
+  const [inviteError, setInviteError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   const loveDays = useMemo(() => daysSinceDate(couple?.love_start_date), [couple?.love_start_date]);
@@ -50,8 +53,20 @@ export const HomeDashboard: React.FC = () => {
   const xpPct = Math.min(100, Math.round(((couple?.xp ?? 0) / xpNeed) * 100));
 
   const handleGenInvite = async () => {
-    const res = await generateInviteCode();
-    if (res.ok && res.code) setInviteCode(res.code);
+    if (inviteLoading) return;
+    setInviteLoading(true);
+    setInviteError(null);
+    try {
+      const res = await generateInviteCode();
+      if (res.ok && res.code) {
+        setInviteCode(res.code);
+        setInviteExpiresAt(res.expiresAt ?? null);
+      } else {
+        setInviteError(res.error ?? 'Không thể sinh mã ghép đôi lúc này. Vui lòng thử lại.');
+      }
+    } finally {
+      setInviteLoading(false);
+    }
   };
 
   return (
@@ -100,26 +115,55 @@ export const HomeDashboard: React.FC = () => {
           <div className="p-3 rounded-2xl bg-[var(--bg-surface)]/90 border border-[var(--border-soft)] space-y-2">
             <p className="text-xs font-bold text-[var(--text-primary)]">Chưa có người yêu tham gia không gian này</p>
             {inviteCode ? (
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-lg font-black tracking-[0.25em] text-[var(--accent-pink)]">
-                  {inviteCode}
-                </span>
-                <button
-                  onClick={async () => {
-                    await navigator.clipboard?.writeText(inviteCode);
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 1800);
-                  }}
-                  className="btn-soft px-3 py-1.5 text-xs inline-flex items-center gap-1"
-                >
-                  {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  {copied ? 'Đã chép' : 'Sao chép'}
-                </button>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-lg font-black tracking-[0.25em] text-[var(--accent-pink)]">
+                    {inviteCode}
+                  </span>
+                  <button
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard?.writeText(inviteCode);
+                        setCopied(true);
+                        setTimeout(() => setCopied(false), 1800);
+                      } catch {
+                        setInviteError('Không thể tự sao chép, vui lòng chép mã thủ công.');
+                      }
+                    }}
+                    className="btn-soft px-3 py-1.5 text-xs inline-flex items-center gap-1"
+                  >
+                    {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copied ? 'Đã chép' : 'Sao chép'}
+                  </button>
+                </div>
+                <div className="flex items-center justify-between text-[10px] text-[var(--text-muted)]">
+                  <span>
+                    {inviteExpiresAt
+                      ? `Hết hạn lúc ${new Date(inviteExpiresAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`
+                      : 'Có hiệu lực trong 15 phút'}
+                  </span>
+                  <button
+                    onClick={() => void handleGenInvite()}
+                    disabled={inviteLoading}
+                    className="font-bold text-[var(--accent-pink)] disabled:opacity-50"
+                  >
+                    {inviteLoading ? 'Đang tạo...' : 'Đổi mã mới'}
+                  </button>
+                </div>
               </div>
             ) : (
-              <button onClick={handleGenInvite} className="btn-primary px-3.5 py-2 text-xs">
-                Sinh mã ghép đôi 6 chữ số
+              <button
+                onClick={() => void handleGenInvite()}
+                disabled={inviteLoading}
+                className="btn-primary px-3.5 py-2 text-xs disabled:opacity-60"
+              >
+                {inviteLoading ? 'Đang sinh mã...' : 'Sinh mã ghép đôi 6 chữ số'}
               </button>
+            )}
+            {inviteError && (
+              <p role="alert" className="text-[11px] font-semibold text-rose-600 dark:text-rose-300 leading-snug">
+                {inviteError}
+              </p>
             )}
           </div>
         )}
@@ -172,8 +216,8 @@ export const HomeDashboard: React.FC = () => {
             <PawPrint className="w-4 h-4" />
           </div>
           <p className="text-[11px] font-bold text-[var(--text-muted)]">Thú cưng</p>
-          <p className="text-xs font-extrabold truncate">
-            {mainPet ? `${mainPet.name} • ${petStats?.hunger ?? 0}% no` : 'Nhận nuôi'}
+          <p className="text-[11px] font-extrabold leading-tight">
+            {mainPet ? `${mainPet.name} (${petStats?.hunger ?? 0}%)` : 'Nhận nuôi'}
           </p>
         </button>
 
@@ -268,11 +312,11 @@ export const HomeDashboard: React.FC = () => {
             <Award className="w-4 h-4 text-[var(--accent-amber)]" />
             Thành tích đã mở khóa ({achievements.length})
           </h2>
-          <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             {achievements.map((a) => (
               <div
                 key={a.id}
-                className="shrink-0 w-44 p-3 rounded-2xl bg-[var(--bg-surface-butter)] border border-[var(--border-soft)]"
+                className="p-3 rounded-2xl bg-[var(--bg-surface-butter)] border border-[var(--border-soft)]"
               >
                 <p className="text-xs font-extrabold truncate">🏆 {a.title_vi}</p>
                 <p className="text-[10px] text-[var(--text-secondary)] mt-0.5 line-clamp-2">{a.description_vi}</p>

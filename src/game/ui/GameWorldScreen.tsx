@@ -64,7 +64,17 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({ demoOnly = fal
   // Engine HUD UI state (React never runs in game loop!)
   const [loadPct, setLoadPct] = useState(0);
   const [ready, setReady] = useState(false);
+  const [worldHydrated, setWorldHydrated] = useState(false);
   const [activeScene, setActiveScene] = useState<'yard' | 'house'>('yard');
+
+  const stopCanvasEvent = {
+    onPointerDown: (e: React.PointerEvent) => e.stopPropagation(),
+    onPointerUp: (e: React.PointerEvent) => e.stopPropagation(),
+    onMouseDown: (e: React.MouseEvent) => e.stopPropagation(),
+    onMouseUp: (e: React.MouseEvent) => e.stopPropagation(),
+    onTouchStart: (e: React.TouchEvent) => e.stopPropagation(),
+    onTouchEnd: (e: React.TouchEvent) => e.stopPropagation(),
+  };
   const [selectedPetId, setSelectedPetId] = useState<string>('');
   const [wheel, setWheel] = useState<InteractionWheelState | null>(null);
   const [soundOn, setSoundOn] = useState(true);
@@ -144,6 +154,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({ demoOnly = fal
       engineEvents.on('load:ready', () => {
         setReady(true);
         uiEvents.emit('world:snapshot', activeWorld);
+        setTimeout(() => setWorldHydrated(true), 220);
       }),
       engineEvents.on('scene:changed', ({ scene }) => {
         setActiveScene(scene);
@@ -348,8 +359,8 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({ demoOnly = fal
       {/* Full-viewport Phaser 4.3.0 Canvas */}
       <div ref={containerRef} className="w-full h-full" />
 
-      {/* Initial Loading Overlay */}
-      {!ready && (
+      {/* Initial Loading Overlay (stays up briefly until first world snapshot renders) */}
+      {(!ready || !worldHydrated) && (
         <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-[#fff8f2] gap-3">
           <div className="w-16 h-16 rounded-3xl bg-gradient-to-br from-[#fbd0dc] to-[#dff2e5] grid place-items-center shadow-md">
             <Sprout className="w-8 h-8 text-[#4b8a5b]" />
@@ -376,24 +387,26 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({ demoOnly = fal
 
       {/* Compact Top Floating HUD */}
       <div className="absolute top-3 inset-x-3 z-20 flex items-start justify-between gap-2 pointer-events-none">
-        <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto">
+        <div {...stopCanvasEvent} className="flex flex-wrap items-center gap-1.5 pointer-events-auto">
           {demoOnly && (
-            <button
-              onClick={onExitDemo}
-              className="px-2.5 py-1.5 rounded-full bg-[#fff5e4]/95 border border-[#eccb96] text-[11px] font-black text-[#a66718] shadow-sm backdrop-blur"
-              title="Quay lại hướng dẫn kết nối Supabase"
-            >
-              DEMO CỤC BỘ • Thoát
-            </button>
+            <>
+              <button
+                onClick={onExitDemo}
+                className="px-2.5 py-1.5 rounded-full bg-[#fff5e4]/95 border border-[#eccb96] text-[11px] font-black text-[#a66718] shadow-sm backdrop-blur"
+                title="Quay lại hướng dẫn kết nối Supabase"
+              >
+                DEMO CỤC BỘ • Thoát
+              </button>
+              <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#fffaf5]/92 border border-[#f2dce2] text-xs font-extrabold text-[#c87d1a] shadow-sm backdrop-blur">
+                <Coins className="w-3.5 h-3.5" />
+                <span>{activeWorld.couple?.coins ?? 0}</span>
+              </div>
+              <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#fffaf5]/92 border border-[#f2dce2] text-xs font-extrabold text-[#e55e82] shadow-sm backdrop-blur">
+                <Heart className="w-3.5 h-3.5 fill-current" />
+                <span>{activeWorld.couple?.hearts ?? 0}</span>
+              </div>
+            </>
           )}
-          <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#fffaf5]/92 border border-[#f2dce2] text-xs font-extrabold text-[#c87d1a] shadow-sm backdrop-blur">
-            <Coins className="w-3.5 h-3.5" />
-            <span>{activeWorld.couple?.coins ?? 0}</span>
-          </div>
-          <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#fffaf5]/92 border border-[#f2dce2] text-xs font-extrabold text-[#e55e82] shadow-sm backdrop-blur">
-            <Heart className="w-3.5 h-3.5 fill-current" />
-            <span>{activeWorld.couple?.hearts ?? 0}</span>
-          </div>
           {fpsInfo && (
             <span className="hidden sm:inline-flex px-2 py-1 rounded-full bg-[#2a2026]/65 text-white text-[10px] font-bold">
               {fpsInfo.fps} FPS • {fpsInfo.renderer}
@@ -402,7 +415,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({ demoOnly = fal
         </div>
 
         {/* Scene Switch + Audio + Low Perf */}
-        <div className="flex items-center gap-1.5 pointer-events-auto shrink-0">
+        <div {...stopCanvasEvent} className="flex items-center gap-1.5 pointer-events-auto shrink-0">
           <button
             onClick={() => uiEvents.emit('world:switchScene', { scene: activeScene === 'yard' ? 'house' : 'yard' })}
             className="px-3 py-1.5 rounded-full bg-[#fffaf5]/94 border border-[#f2dce2] shadow-sm text-xs font-extrabold text-[#442c38] flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-95 transition-transform"
@@ -461,7 +474,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({ demoOnly = fal
       </div>
 
       {/* Pet Switcher & Quick Controls (bottom-left floating) */}
-      <div className="absolute left-3 bottom-20 z-20 flex flex-col gap-1.5 pointer-events-auto">
+      <div {...stopCanvasEvent} className="absolute left-3 bottom-20 z-20 flex flex-col gap-1.5 pointer-events-auto">
         <div className="flex items-center gap-1.5">
           {activePets.map((p) => {
             const active = p.id === activePetId;
@@ -510,8 +523,8 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({ demoOnly = fal
         )}
       </div>
 
-      {/* Camera Zoom Controls (bottom-right floating) */}
-      <div className="absolute right-3 bottom-20 z-20 flex flex-col gap-1.5 pointer-events-auto">
+      {/* Camera Zoom Controls (mid-right floating — stays clear of bottom farm plots) */}
+      <div {...stopCanvasEvent} className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 flex flex-col gap-1.5 pointer-events-auto">
         <button
           onClick={() => uiEvents.emit('camera:zoom', { delta: 0.22 })}
           className="w-9 h-9 rounded-full bg-[#fffaf5]/92 border border-[#f2dce2] shadow-sm grid place-items-center text-[#442c38] active:scale-95"
@@ -561,6 +574,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({ demoOnly = fal
       {/* Floating Interaction Wheel when tapping pet or multi-action object */}
       {wheel && (
         <div
+          {...stopCanvasEvent}
           className="absolute z-30 -translate-x-1/2 -translate-y-full pointer-events-auto anim-pop"
           style={{ left: wheel.screenX, top: wheel.screenY }}
         >
@@ -622,6 +636,17 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({ demoOnly = fal
                 );
               })}
             </div>
+            {!demoOnly && activeWorld.crops.every((c) => (activeWorld.inventories[c.seed_item_id] ?? 0) < 1) && (
+              <button
+                onClick={() => {
+                  setSeedModalPlotId(null);
+                  setActiveTab('farm');
+                }}
+                className="w-full btn-primary py-2.5 text-xs"
+              >
+                Hết hạt giống — Mở Cửa hàng Nông trại
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -657,6 +682,15 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({ demoOnly = fal
                   </button>
                 );
               })}
+              <button
+                onClick={() => {
+                  uiEvents.emit('pet:command', { petId: foodModalPetId, command: 'feed' });
+                  setFoodModalPetId(null);
+                }}
+                className="w-full btn-soft py-2 text-xs"
+              >
+                Cho ăn nhẹ miễn phí (+14 độ no)
+              </button>
             </div>
           </div>
         </div>
@@ -665,6 +699,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({ demoOnly = fal
       {/* Fullscreen helper badge on desktop */}
       {!demoOnly && (
         <button
+          {...stopCanvasEvent}
           onClick={() => {
             if (!document.fullscreenElement) void document.documentElement.requestFullscreen?.().catch(() => {});
             else void document.exitFullscreen?.().catch(() => {});

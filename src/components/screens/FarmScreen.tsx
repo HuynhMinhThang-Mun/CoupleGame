@@ -59,7 +59,7 @@ export const FarmScreen: React.FC = () => {
   return (
     <div className="max-w-lg mx-auto px-3.5 pt-3 pb-24 space-y-4">
       {/* Sub-navigation */}
-      <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+      <div className="flex flex-wrap gap-1.5">
         {(
           [
             { key: 'crops', label: 'Trồng trọt', icon: Sprout },

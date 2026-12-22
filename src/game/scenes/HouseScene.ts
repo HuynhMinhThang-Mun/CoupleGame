@@ -107,6 +107,7 @@ export class HouseScene extends Phaser.Scene {
     engineEvents.emit('scene:changed', { scene: 'house' });
     this.scale.on(Phaser.Scale.Events.RESIZE, this.onResize, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
+    this.events.once(Phaser.Scenes.Events.DESTROY, this.onShutdown, this);
   }
 
   private spawnFurniture(def: WorldObjectDef): void {
@@ -196,8 +197,17 @@ export class HouseScene extends Phaser.Scene {
     this.navGrid.rebuild(cols, 10, 0);
   }
 
+  private isPointerOverHud(pointer: Phaser.Input.Pointer): boolean {
+    const ev = pointer.event as Event | undefined;
+    const target = ev?.target as Node | null | undefined;
+    const canvas = this.game?.canvas;
+    if (!target || !canvas) return false;
+    return target !== canvas && !canvas.contains(target);
+  }
+
   private setupInput(): void {
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
+      if (this.isPointerOverHud(pointer)) return;
       soundEngine.unlock();
       if (!this.editMode) {
         this.isDraggingCam = true;
@@ -220,6 +230,7 @@ export class HouseScene extends Phaser.Scene {
       Phaser.Input.Events.POINTER_UP,
       (pointer: Phaser.Input.Pointer, currentlyOver: Phaser.GameObjects.GameObject[]) => {
         this.isDraggingCam = false;
+        if (this.isPointerOverHud(pointer)) return;
         if (this.editMode || currentlyOver.length > 0 || pointer.getDistance() > 14) return;
         engineEvents.emit('wheel:close', undefined);
         const worldPt = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
@@ -304,6 +315,7 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private applySnapshot(snap: WorldSnapshotForEngine): void {
+    if (!this.scene || !this.sys?.isActive()) return;
     soundEngine.setEnabled(snap.soundEnabled);
     const spawns: ReadonlyArray<[number, number]> = [
       [480, 560],
@@ -473,7 +485,9 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private onShutdown(): void {
-    this.scale.off(Phaser.Scale.Events.RESIZE, this.onResize, this);
+    this.events.off(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
+    this.events.off(Phaser.Scenes.Events.DESTROY, this.onShutdown, this);
+    this.scale?.off(Phaser.Scale.Events.RESIZE, this.onResize, this);
     for (const unsub of this.unsubs) unsub();
     this.unsubs = [];
     this.pets.clear();

@@ -625,14 +625,28 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   generateInviteCode: async () => {
     const sb = getSupabase();
     const cid = get().couple?.id;
-    if (!sb || !cid) return { ok: false, error: 'Chưa có không gian cặp đôi.' };
+    if (!sb || !cid) {
+      const msg = 'Chưa có không gian cặp đôi.';
+      get().pushToast('error', msg);
+      return { ok: false, error: msg };
+    }
     try {
       const { data, error } = await sb.rpc('generate_couple_invite', { p_couple_id: cid });
-      if (error) return { ok: false, error: formatErrorVi(error) };
+      if (error) {
+        const msg =
+          error.code === '42883' || /gen_random_bytes|digest/i.test(error.message ?? '')
+            ? 'Máy chủ chưa cập nhật hàm pgcrypto (hãy chạy migration 20261222000006_fix_invite_pgcrypto.sql trên Supabase).'
+            : formatErrorVi(error);
+        get().pushToast('error', msg);
+        return { ok: false, error: msg };
+      }
       const res = data as { code: string; expires_at: string };
+      get().pushToast('success', `Đã tạo mã ghép đôi: ${res.code}`);
       return { ok: true, code: res.code, expiresAt: res.expires_at };
     } catch (err) {
-      return { ok: false, error: formatErrorVi(err) };
+      const msg = formatErrorVi(err);
+      get().pushToast('error', msg);
+      return { ok: false, error: msg };
     }
   },
 

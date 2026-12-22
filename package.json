@@ -1,7 +1,7 @@
 {
   "name": "together-garden",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "Together Garden — Private Couple Game Ecosystem (PWA, Supabase, Cloudflare Pages, Capacitor-ready)",
   "license": "MIT",

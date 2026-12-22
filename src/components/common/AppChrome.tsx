@@ -8,6 +8,7 @@ import {
   Moon,
   PawPrint,
   RefreshCw,
+  Settings,
   Sprout,
   Sun,
   Wifi,
@@ -119,6 +120,15 @@ export const TopHeader: React.FC<{ onOpenNotifications: () => void; onOpenSettin
                 {unreadNotifs > 9 ? '9+' : unreadNotifs}
               </span>
             )}
+          </button>
+
+          <button
+            onClick={onOpenSettings}
+            className="w-8 h-8 rounded-full grid place-items-center bg-[var(--bg-surface)] border border-[var(--border-soft)] text-[var(--text-secondary)]"
+            aria-label="Cài đặt & Tài khoản"
+            title="Cài đặt & Tài khoản"
+          >
+            <Settings className="w-4 h-4" />
           </button>
         </div>
       </div>

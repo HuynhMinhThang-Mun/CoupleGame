@@ -124,6 +124,7 @@ export class YardScene extends Phaser.Scene {
     engineEvents.emit('scene:changed', { scene: 'yard' });
     this.scale.on(Phaser.Scale.Events.RESIZE, this.onResize, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
+    this.events.once(Phaser.Scenes.Events.DESTROY, this.onShutdown, this);
 
     // Ensure at least a fallback snapshot isn't missed
     if (this.latestSnapshot) {
@@ -233,7 +234,7 @@ export class YardScene extends Phaser.Scene {
     img.on(
       Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
       (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
-        if (pointer.getDistance() > 14) return;
+        if (this.isPointerOverHud(pointer) || pointer.getDistance() > 14) return;
         event.stopPropagation();
         soundEngine.unlock();
         soundEngine.playTap();
@@ -315,9 +316,18 @@ export class YardScene extends Phaser.Scene {
     });
   }
 
+  private isPointerOverHud(pointer: Phaser.Input.Pointer): boolean {
+    const ev = pointer.event as Event | undefined;
+    const target = ev?.target as Node | null | undefined;
+    const canvas = this.game?.canvas;
+    if (!target || !canvas) return false;
+    return target !== canvas && !canvas.contains(target);
+  }
+
   private setupInput(): void {
     // Pointer down: start camera drag tracking or pinch zoom tracking
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
+      if (this.isPointerOverHud(pointer)) return;
       soundEngine.unlock();
       if (this.input.pointer1.isDown && this.input.pointer2.isDown) {
         this.isDraggingCam = false;
@@ -374,6 +384,7 @@ export class YardScene extends Phaser.Scene {
         this.isDraggingCam = false;
         this.lastPinchDist = null;
 
+        if (this.isPointerOverHud(pointer)) return;
         if (currentlyOver.length > 0) return;
         if (pointer.getDistance() > 14) return;
         if (pointer.rightButtonReleased()) {
@@ -478,6 +489,7 @@ export class YardScene extends Phaser.Scene {
   }
 
   private applySnapshot(snap: WorldSnapshotForEngine): void {
+    if (!this.scene || !this.sys?.isActive()) return;
     this.lowPerfMode = snap.lowPerfMode;
     soundEngine.setEnabled(snap.soundEnabled);
 
@@ -551,8 +563,9 @@ export class YardScene extends Phaser.Scene {
   }
 
   private renderPlotState(plot: FarmPlot): void {
+    if (!this.scene || !this.sys?.isActive()) return;
     const vis = this.plotVisuals.get(plot.plot_index);
-    if (!vis) return;
+    if (!vis || !vis.soil.active || !vis.soil.scene) return;
     vis.plotId = plot.id;
 
     if (!plot.is_unlocked) {
@@ -713,8 +726,8 @@ export class YardScene extends Phaser.Scene {
       targetId: pet.petId,
       title: pet.petName,
       subtitle: `No ${pet.hunger}% • Vui ${pet.happiness}% • NL ${pet.energy}%`,
-      screenX: Phaser.Math.Clamp(screenX, 110, this.scale.width - 110),
-      screenY: Phaser.Math.Clamp(screenY, 130, this.scale.height - 170),
+      screenX: Phaser.Math.Clamp(screenX, 128, Math.max(128, this.scale.width - 128)),
+      screenY: Phaser.Math.Clamp(screenY, 210, Math.max(210, this.scale.height - 170)),
       actions: [
         { id: 'pet', label: 'Vuốt ve' },
         { id: 'feed', label: 'Cho ăn' },
@@ -753,8 +766,8 @@ export class YardScene extends Phaser.Scene {
       kind: 'object',
       targetId: def.id,
       title: def.label,
-      screenX: Phaser.Math.Clamp(screenX, 110, this.scale.width - 110),
-      screenY: Phaser.Math.Clamp(screenY, 130, this.scale.height - 170),
+      screenX: Phaser.Math.Clamp(screenX, 128, Math.max(128, this.scale.width - 128)),
+      screenY: Phaser.Math.Clamp(screenY, 210, Math.max(210, this.scale.height - 170)),
       actions: def.actions.map((a) => ({ id: a.id, label: a.label })),
     });
   }
@@ -1094,7 +1107,9 @@ export class YardScene extends Phaser.Scene {
   }
 
   private onShutdown(): void {
-    this.scale.off(Phaser.Scale.Events.RESIZE, this.onResize, this);
+    this.events.off(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
+    this.events.off(Phaser.Scenes.Events.DESTROY, this.onShutdown, this);
+    this.scale?.off(Phaser.Scale.Events.RESIZE, this.onResize, this);
     for (const unsub of this.unsubs) unsub();
     this.unsubs = [];
     this.pets.clear();

@@ -7,7 +7,7 @@ import type { Building, Decoration } from '@/types/game';
 const BUILDING_META: Record<Building['building_type'], { label: string; emoji: string; perk: string }> = {
   house: { label: 'Ngôi Nhà Chung', emoji: '🏡', perk: 'Mở rộng tổ ấm & điểm phong cách' },
   pet_room: { label: 'Phòng Thú Cưng', emoji: '🐾', perk: 'Không gian ấm áp riêng cho thú cưng' },
-  barn: { label: 'Chuồng Trại', emoji: 'Barn', perk: '+2 sức chứa vật nuôi mỗi cấp' },
+  barn: { label: 'Chuồng Trại', emoji: '🏠', perk: '+2 sức chứa vật nuôi mỗi cấp' },
   greenhouse: { label: 'Nhà Kính', emoji: '🌿', perk: 'Giảm 5% thời gian lớn của cây mỗi cấp' },
   kitchen: { label: 'Bếp Bánh', emoji: '🍰', perk: 'Chế biến món ngon & đơn hàng' },
 };
@@ -121,7 +121,7 @@ export const HouseScreen: React.FC = () => {
           {buildings.map((b) => {
             const meta = BUILDING_META[b.building_type];
             const cost = 150 * b.level;
-            const icon = b.building_type === 'barn' ? '🏠' : meta.emoji;
+            const icon = meta.emoji;
             return (
               <div key={b.id} className="card-cozy p-4 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
