@@ -5,6 +5,8 @@ import { COUPLE_AVATARS } from '@/components/illustrations/GameArt';
 
 type Mode = 'login' | 'register' | 'forgot';
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export const AuthScreen: React.FC = () => {
   const [mode, setMode] = useState<Mode>('login');
   const [email, setEmail] = useState('');
@@ -19,23 +21,38 @@ export const AuthScreen: React.FC = () => {
   const signUp = useGameStore((s) => s.signUp);
   const sendPasswordReset = useGameStore((s) => s.sendPasswordReset);
 
+  const switchMode = (next: Mode) => {
+    setMode(next);
+    setFeedback(null);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFeedback(null);
 
+    const trimmedEmail = email.trim();
+    if (mode === 'register' && displayName.trim().length < 2) {
+      setFeedback({ kind: 'error', text: 'Vui lòng nhập tên hiển thị (tối thiểu 2 ký tự).' });
+      return;
+    }
+    if (!trimmedEmail) {
+      setFeedback({ kind: 'error', text: 'Vui lòng nhập địa chỉ email của bạn.' });
+      return;
+    }
+    if (!EMAIL_REGEX.test(trimmedEmail)) {
+      setFeedback({ kind: 'error', text: 'Email chưa đúng định dạng. Vui lòng kiểm tra lại.' });
+      return;
+    }
+    if (mode !== 'forgot' && password.length < 6) {
+      setFeedback({ kind: 'error', text: 'Mật khẩu cần tối thiểu 6 ký tự.' });
+      return;
+    }
+
     if (mode === 'login') {
-      const res = await signIn(email, password);
+      const res = await signIn(trimmedEmail, password);
       if (!res.ok) setFeedback({ kind: 'error', text: res.error ?? 'Đăng nhập thất bại.' });
     } else if (mode === 'register') {
-      if (displayName.trim().length < 2) {
-        setFeedback({ kind: 'error', text: 'Vui lòng nhập tên hiển thị (tối thiểu 2 ký tự).' });
-        return;
-      }
-      if (password.length < 6) {
-        setFeedback({ kind: 'error', text: 'Mật khẩu cần tối thiểu 6 ký tự.' });
-        return;
-      }
-      const res = await signUp(email, password, displayName, avatarKey);
+      const res = await signUp(trimmedEmail, password, displayName, avatarKey);
       if (!res.ok) {
         setFeedback({ kind: 'error', text: res.error ?? 'Đăng ký thất bại.' });
       } else if (res.needsConfirm) {
@@ -46,7 +63,7 @@ export const AuthScreen: React.FC = () => {
         setMode('login');
       }
     } else {
-      const res = await sendPasswordReset(email);
+      const res = await sendPasswordReset(trimmedEmail);
       if (!res.ok) setFeedback({ kind: 'error', text: res.error ?? 'Không thể gửi email khôi phục.' });
       else
         setFeedback({
@@ -64,34 +81,40 @@ export const AuthScreen: React.FC = () => {
             🌱
           </div>
           <h1 className="text-2xl font-extrabold tracking-tight">Together Garden</h1>
-          <p className="text-xs text-[var(--text-secondary)]">
+          <p className="text-xs text-[var(--text-secondary)] text-balance">
             Mỗi người một tài khoản riêng — cùng chung một khu vườn nhỏ 💕
           </p>
         </div>
 
         {/* Mode tabs */}
         {mode !== 'forgot' && (
-          <div className="grid grid-cols-2 p-1 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)]">
+          <div
+            role="tablist"
+            aria-label="Chế độ xác thực"
+            className="grid grid-cols-2 p-1 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)]"
+          >
             <button
               type="button"
-              onClick={() => {
-                setMode('login');
-                setFeedback(null);
-              }}
+              role="tab"
+              aria-selected={mode === 'login'}
+              onClick={() => switchMode('login')}
               className={`py-2 rounded-xl text-xs font-extrabold transition-all ${
-                mode === 'login' ? 'bg-[var(--bg-surface)] text-[var(--accent-pink)] shadow-sm' : 'text-[var(--text-muted)]'
+                mode === 'login'
+                  ? 'bg-[var(--bg-surface)] text-[var(--accent-pink)] shadow-sm'
+                  : 'text-[var(--text-secondary)]'
               }`}
             >
               Đăng nhập
             </button>
             <button
               type="button"
-              onClick={() => {
-                setMode('register');
-                setFeedback(null);
-              }}
+              role="tab"
+              aria-selected={mode === 'register'}
+              onClick={() => switchMode('register')}
               className={`py-2 rounded-xl text-xs font-extrabold transition-all ${
-                mode === 'register' ? 'bg-[var(--bg-surface)] text-[var(--accent-pink)] shadow-sm' : 'text-[var(--text-muted)]'
+                mode === 'register'
+                  ? 'bg-[var(--bg-surface)] text-[var(--accent-pink)] shadow-sm'
+                  : 'text-[var(--text-secondary)]'
               }`}
             >
               Tạo tài khoản
@@ -99,14 +122,17 @@ export const AuthScreen: React.FC = () => {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-3.5">
+        <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
           {mode === 'register' && (
             <>
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-[var(--text-secondary)]">Tên hiển thị của bạn</label>
+                <label htmlFor="auth-display-name" className="text-xs font-bold text-[var(--text-secondary)]">
+                  Tên hiển thị của bạn
+                </label>
                 <div className="relative">
                   <User className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
                   <input
+                    id="auth-display-name"
                     type="text"
                     required
                     maxLength={40}
@@ -120,12 +146,14 @@ export const AuthScreen: React.FC = () => {
 
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-[var(--text-secondary)]">Chọn hình đại diện</label>
-                <div className="grid grid-cols-6 gap-1.5">
+                <div role="group" aria-label="Chọn hình đại diện" className="grid grid-cols-6 gap-1.5">
                   {COUPLE_AVATARS.map((av) => (
                     <button
                       type="button"
                       key={av.key}
                       onClick={() => setAvatarKey(av.key)}
+                      aria-label={av.label}
+                      aria-pressed={avatarKey === av.key}
                       className={`aspect-square rounded-xl text-xl grid place-items-center border transition-all ${
                         avatarKey === av.key
                           ? 'bg-[var(--accent-pink-soft)] border-[var(--accent-pink)] scale-105'
@@ -142,10 +170,13 @@ export const AuthScreen: React.FC = () => {
           )}
 
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-[var(--text-secondary)]">Email</label>
+            <label htmlFor="auth-email" className="text-xs font-bold text-[var(--text-secondary)]">
+              Email
+            </label>
             <div className="relative">
               <Mail className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
               <input
+                id="auth-email"
                 type="email"
                 required
                 autoComplete="email"
@@ -159,10 +190,13 @@ export const AuthScreen: React.FC = () => {
 
           {mode !== 'forgot' && (
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-[var(--text-secondary)]">Mật khẩu</label>
+              <label htmlFor="auth-password" className="text-xs font-bold text-[var(--text-secondary)]">
+                Mật khẩu
+              </label>
               <div className="relative">
                 <Lock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
                 <input
+                  id="auth-password"
                   type={showPass ? 'text' : 'password'}
                   required
                   minLength={6}
@@ -186,6 +220,8 @@ export const AuthScreen: React.FC = () => {
 
           {feedback && (
             <div
+              role={feedback.kind === 'error' ? 'alert' : 'status'}
+              aria-live="polite"
               className={`p-3 rounded-2xl text-xs font-semibold ${
                 feedback.kind === 'error'
                   ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-200 border border-rose-200 dark:border-rose-800'
@@ -209,11 +245,11 @@ export const AuthScreen: React.FC = () => {
 
         <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
           {mode === 'login' ? (
-            <button type="button" onClick={() => setMode('forgot')} className="hover:text-[var(--accent-pink)] font-semibold">
+            <button type="button" onClick={() => switchMode('forgot')} className="hover:text-[var(--accent-pink)] font-semibold">
               Quên mật khẩu?
             </button>
           ) : (
-            <button type="button" onClick={() => setMode('login')} className="hover:text-[var(--accent-pink)] font-semibold">
+            <button type="button" onClick={() => switchMode('login')} className="hover:text-[var(--accent-pink)] font-semibold">
               ← Quay lại đăng nhập
             </button>
           )}

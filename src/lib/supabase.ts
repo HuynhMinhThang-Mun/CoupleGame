@@ -1,7 +1,23 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { safeStorageGet, safeStorageRemove, safeStorageSet } from '@/platform/adapter';
 
-const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL ?? '').trim();
+export function normalizeSupabaseUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    const cleanedPath = parsed.pathname
+      .replace(/\/+(rest|auth|storage|realtime|functions)\/v\d+\/?$/i, '')
+      .replace(/\/+$/, '');
+    return `${parsed.origin}${cleanedPath}`;
+  } catch {
+    return trimmed
+      .replace(/\/+(rest|auth|storage|realtime|functions)\/v\d+\/?$/i, '')
+      .replace(/\/+$/, '');
+  }
+}
+
+const supabaseUrl = normalizeSupabaseUrl(import.meta.env.VITE_SUPABASE_URL ?? '');
 const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY ?? '').trim();
 
 export const isSupabaseConfigured =
@@ -78,5 +94,7 @@ export function formatErrorVi(err: unknown): string {
   if (lower.includes('password should be at least')) return 'Mật khẩu cần tối thiểu 6 ký tự.';
   if (lower.includes('rate limit')) return 'Thao tác quá nhanh, vui lòng đợi một chút.';
   if (lower.includes('jwt expired')) return 'Phiên đăng nhập đang tự làm mới, vui lòng thử lại.';
+  if (lower.includes('invalid path specified in request url'))
+    return 'Địa chỉ Supabase URL đang bị cấu hình sai (kiểm tra bỏ hậu tố /rest/v1/).';
   return raw.length > 140 ? 'Thao tác chưa thể hoàn tất. Vui lòng thử lại sau.' : raw;
 }
