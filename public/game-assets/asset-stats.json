@@ -1,0 +1,260 @@
+[
+  {
+    "name": "house_exterior",
+    "size": "380x363",
+    "kb": "252.0 KB",
+    "out": "game-assets/sprites/house_exterior.png"
+  },
+  {
+    "name": "tree_oak",
+    "size": "203x230",
+    "kb": "70.4 KB",
+    "out": "game-assets/sprites/tree_oak.png"
+  },
+  {
+    "name": "tree_sakura",
+    "size": "212x230",
+    "kb": "72.0 KB",
+    "out": "game-assets/sprites/tree_sakura.png"
+  },
+  {
+    "name": "nature_bush",
+    "size": "93x120",
+    "kb": "14.6 KB",
+    "out": "game-assets/sprites/nature_bush.png"
+  },
+  {
+    "name": "nature_rock",
+    "size": "120x79",
+    "kb": "18.0 KB",
+    "out": "game-assets/sprites/nature_rock.png"
+  },
+  {
+    "name": "prop_barn",
+    "size": "260x247",
+    "kb": "118.0 KB",
+    "out": "game-assets/sprites/prop_barn.png"
+  },
+  {
+    "name": "prop_well",
+    "size": "120x165",
+    "kb": "36.9 KB",
+    "out": "game-assets/sprites/prop_well.png"
+  },
+  {
+    "name": "prop_mailbox",
+    "size": "64x110",
+    "kb": "9.9 KB",
+    "out": "game-assets/sprites/prop_mailbox.png"
+  },
+  {
+    "name": "prop_fence",
+    "size": "145x55",
+    "kb": "14.3 KB",
+    "out": "game-assets/sprites/prop_fence.png"
+  },
+  {
+    "name": "animal_chicken",
+    "size": "64x78",
+    "kb": "8.7 KB",
+    "out": "game-assets/sprites/animal_chicken.png"
+  },
+  {
+    "name": "animal_cow",
+    "size": "118x98",
+    "kb": "19.1 KB",
+    "out": "game-assets/sprites/animal_cow.png"
+  },
+  {
+    "name": "animal_sheep",
+    "size": "96x85",
+    "kb": "13.9 KB",
+    "out": "game-assets/sprites/animal_sheep.png"
+  },
+  {
+    "name": "prop_bath",
+    "size": "118x117",
+    "kb": "28.3 KB",
+    "out": "game-assets/sprites/prop_bath.png"
+  },
+  {
+    "name": "crop_strawberry",
+    "size": "82x69",
+    "kb": "11.8 KB",
+    "out": "game-assets/sprites/crop_strawberry.png"
+  },
+  {
+    "name": "prop_crate",
+    "size": "108x102",
+    "kb": "22.4 KB",
+    "out": "game-assets/sprites/prop_crate.png"
+  },
+  {
+    "name": "cat_sheet",
+    "size": "640x320",
+    "kb": "239.5 KB",
+    "out": "game-assets/pets/cat_sheet.png"
+  },
+  {
+    "name": "dog_sheet",
+    "size": "640x320",
+    "kb": "271.1 KB",
+    "out": "game-assets/pets/dog_sheet.png"
+  },
+  {
+    "name": "prop_food_bowl",
+    "size": "92x68",
+    "kb": "4.3 KB",
+    "out": "game-assets/sprites/prop_food_bowl.png"
+  },
+  {
+    "name": "prop_water_bowl",
+    "size": "88x64",
+    "kb": "4.0 KB",
+    "out": "game-assets/sprites/prop_water_bowl.png"
+  },
+  {
+    "name": "prop_pet_bed",
+    "size": "128x86",
+    "kb": "10.6 KB",
+    "out": "game-assets/sprites/prop_pet_bed.png"
+  },
+  {
+    "name": "prop_ball",
+    "size": "68x68",
+    "kb": "3.9 KB",
+    "out": "game-assets/sprites/prop_ball.png"
+  },
+  {
+    "name": "prop_scratch_post",
+    "size": "92x128",
+    "kb": "4.9 KB",
+    "out": "game-assets/sprites/prop_scratch_post.png"
+  },
+  {
+    "name": "prop_picnic",
+    "size": "164x128",
+    "kb": "5.2 KB",
+    "out": "game-assets/sprites/prop_picnic.png"
+  },
+  {
+    "name": "furn_sofa",
+    "size": "176x112",
+    "kb": "4.5 KB",
+    "out": "game-assets/sprites/furn_sofa.png"
+  },
+  {
+    "name": "furn_bed",
+    "size": "168x168",
+    "kb": "5.0 KB",
+    "out": "game-assets/sprites/furn_bed.png"
+  },
+  {
+    "name": "furn_table",
+    "size": "120x86",
+    "kb": "2.4 KB",
+    "out": "game-assets/sprites/furn_table.png"
+  },
+  {
+    "name": "furn_wardrobe",
+    "size": "118x148",
+    "kb": "2.4 KB",
+    "out": "game-assets/sprites/furn_wardrobe.png"
+  },
+  {
+    "name": "furn_lamp",
+    "size": "76x136",
+    "kb": "8.7 KB",
+    "out": "game-assets/sprites/furn_lamp.png"
+  },
+  {
+    "name": "furn_kitchen",
+    "size": "168x120",
+    "kb": "4.0 KB",
+    "out": "game-assets/sprites/furn_kitchen.png"
+  },
+  {
+    "name": "prop_door_mat",
+    "size": "110x56",
+    "kb": "1.5 KB",
+    "out": "game-assets/sprites/prop_door_mat.png"
+  },
+  {
+    "name": "plot_dry",
+    "size": "88x68",
+    "kb": "1.1 KB",
+    "out": "game-assets/sprites/plot_dry.png"
+  },
+  {
+    "name": "plot_wet",
+    "size": "88x68",
+    "kb": "1.2 KB",
+    "out": "game-assets/sprites/plot_wet.png"
+  },
+  {
+    "name": "plot_locked",
+    "size": "88x68",
+    "kb": "1.4 KB",
+    "out": "game-assets/sprites/plot_locked.png"
+  },
+  {
+    "name": "crop_sprout",
+    "size": "52x52",
+    "kb": "0.9 KB",
+    "out": "game-assets/sprites/crop_sprout.png"
+  },
+  {
+    "name": "crop_growing",
+    "size": "64x64",
+    "kb": "1.5 KB",
+    "out": "game-assets/sprites/crop_growing.png"
+  },
+  {
+    "name": "crop_carrot",
+    "size": "68x68",
+    "kb": "1.7 KB",
+    "out": "game-assets/sprites/crop_carrot.png"
+  },
+  {
+    "name": "crop_wheat",
+    "size": "68x68",
+    "kb": "1.8 KB",
+    "out": "game-assets/sprites/crop_wheat.png"
+  },
+  {
+    "name": "crop_sunflower",
+    "size": "76x80",
+    "kb": "3.1 KB",
+    "out": "game-assets/sprites/crop_sunflower.png"
+  },
+  {
+    "name": "fx_heart",
+    "size": "32x32",
+    "kb": "0.5 KB",
+    "out": "game-assets/sprites/fx_heart.png"
+  },
+  {
+    "name": "fx_sparkle",
+    "size": "28x28",
+    "kb": "0.6 KB",
+    "out": "game-assets/sprites/fx_sparkle.png"
+  },
+  {
+    "name": "fx_bubble",
+    "size": "28x28",
+    "kb": "1.4 KB",
+    "out": "game-assets/sprites/fx_bubble.png"
+  },
+  {
+    "name": "fx_zzz",
+    "size": "36x28",
+    "kb": "0.9 KB",
+    "out": "game-assets/sprites/fx_zzz.png"
+  },
+  {
+    "name": "fx_petal",
+    "size": "20x16",
+    "kb": "0.4 KB",
+    "out": "game-assets/sprites/fx_petal.png"
+  }
+]

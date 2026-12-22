@@ -46,6 +46,8 @@ import type {
   RecipeCatalog,
   ToastMessage,
 } from '@/types/game';
+import { uiEvents } from '@/game/core/eventBus';
+import type { RemotePetEvent, RemotePresenceState } from '@/game/core/types';
 
 export type SyncStatus = 'idle' | 'syncing' | 'live' | 'offline' | 'error';
 export type ThemeMode = 'system' | 'light' | 'dark';
@@ -99,9 +101,15 @@ interface GameStoreState {
 
   // Internal
   _channel: RealtimeChannel | null;
+  demoMode: boolean;
 
   // Actions
   setActiveTab: (tab: AppTab) => void;
+  setDemoMode: (val: boolean) => void;
+  broadcastPetMove: (evt: RemotePetEvent) => void;
+  broadcastPresence: (scene: 'yard' | 'house', x: number, y: number) => void;
+  savePetWorldPosition: (petId: string, scene: 'yard' | 'house', x: number, y: number, facing: string, action: string) => Promise<void>;
+  saveDecorationLayout: (room: Decoration['room'], itemId: string, slotIndex: number, x: number, y: number, flipped: boolean) => Promise<void>;
   setThemeMode: (mode: ThemeMode) => void;
   pushToast: (kind: ToastMessage['kind'], text: string) => void;
   dismissToast: (id: string) => void;
@@ -230,7 +238,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   online: isOnline(),
   syncStatus: isOnline() ? 'idle' : 'offline',
   lastSyncedAt: null,
-  activeTab: 'home',
+  activeTab: 'world',
   themeMode: ((safeStorageGet(THEME_KEY) as ThemeMode | null) ?? 'system'),
   toasts: [],
   pendingKeys: {},
@@ -268,8 +276,61 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   questions: [],
 
   _channel: null,
+  demoMode: false,
 
   setActiveTab: (tab) => set({ activeTab: tab }),
+  setDemoMode: (val) => set({ demoMode: val }),
+
+  broadcastPetMove: (evt) => {
+    const ch = get()._channel;
+    if (!ch || get().demoMode) return;
+    void ch.send({ type: 'broadcast', event: 'pet_move', payload: evt });
+  },
+
+  broadcastPresence: (scene, x, y) => {
+    const ch = get()._channel;
+    const u = get().user;
+    if (!ch || !u || get().demoMode) return;
+    void ch.track({
+      userId: u.id,
+      displayName: get().profile?.display_name ?? 'Người yêu',
+      avatarKey: get().profile?.avatar_key ?? 'bunny_peach',
+      scene,
+      x: Math.round(x),
+      y: Math.round(y),
+      updatedAt: Date.now(),
+    } satisfies RemotePresenceState);
+  },
+
+  savePetWorldPosition: async (petId, scene, x, y, facing, action) => {
+    const sb = getSupabase();
+    if (!sb || !isOnline() || get().demoMode) return;
+    // Best-effort RPC (gracefully ignored if migration 0005 not yet applied)
+    await sb.rpc('save_pet_world_position', {
+      p_pet_id: petId,
+      p_world_scene: scene,
+      p_world_x: x,
+      p_world_y: y,
+      p_facing: facing,
+      p_current_action: action,
+    }).then(() => {}, () => {});
+  },
+
+  saveDecorationLayout: async (room, itemId, slotIndex, x, y, flipped) => {
+    const cid = get().couple?.id;
+    const sb = getSupabase();
+    if (!sb || !cid || !isOnline() || get().demoMode) return;
+    await sb.rpc('save_decoration_layout', {
+      p_couple_id: cid,
+      p_room: room,
+      p_item_id: itemId,
+      p_slot_index: slotIndex,
+      p_pos_x: x,
+      p_pos_y: y,
+      p_flipped: flipped,
+      p_idempotency_key: createIdempotencyKey('deco_layout'),
+    }).then(() => {}, () => {});
+  },
 
   setThemeMode: (mode) => {
     safeStorageSet(THEME_KEY, mode);
@@ -744,6 +805,22 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         const row = p.new as AppNotification;
         if (!row?.id || row.recipient_id !== get().user?.id) return;
         set((s) => ({ notifications: [row, ...s.notifications].slice(0, 30) }));
+      })
+      .on('broadcast', { event: 'pet_move' }, (msg) => {
+        const payload = msg.payload as RemotePetEvent | undefined;
+        if (!payload?.petId || payload.actorId === get().user?.id) return;
+        uiEvents.emit('remote:petEvent', payload);
+      })
+      .on('presence', { event: 'sync' }, () => {
+        const state = channel.presenceState<RemotePresenceState>();
+        const myId = get().user?.id;
+        const partners: RemotePresenceState[] = [];
+        for (const list of Object.values(state)) {
+          for (const entry of list) {
+            if (entry?.userId && entry.userId !== myId) partners.push(entry);
+          }
+        }
+        uiEvents.emit('remote:presence', { partners });
       })
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, Lock, Mail, User, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail, Play, User, ShieldCheck } from 'lucide-react';
 import { useGameStore } from '@/stores/useGameStore';
 import { COUPLE_AVATARS } from '@/components/illustrations/GameArt';
 
@@ -7,7 +7,7 @@ type Mode = 'login' | 'register' | 'forgot';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export const AuthScreen: React.FC = () => {
+export const AuthScreen: React.FC<{ onEnterDemo?: () => void }> = ({ onEnterDemo }) => {
   const [mode, setMode] = useState<Mode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -258,6 +258,17 @@ export const AuthScreen: React.FC = () => {
             Lưu phiên bền vững
           </span>
         </div>
+
+        {onEnterDemo && (
+          <button
+            type="button"
+            onClick={onEnterDemo}
+            className="w-full btn-soft py-2.5 px-4 text-xs flex items-center justify-center gap-1.5 text-[var(--accent-pink)]"
+          >
+            <Play className="w-3.5 h-3.5 fill-current" />
+            Chơi thử Khu Vườn 2D (Demo cục bộ)
+          </button>
+        )}
       </div>
     </div>
   );

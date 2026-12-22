@@ -2,6 +2,24 @@
 
 Mọi thay đổi quan trọng của dự án đều được ghi nhận tại đây.
 
+## [0.2.0] - 2026-12-22 — Major 2D Game Transformation (Phaser 4.3.0)
+
+### Đã nâng cấp & thêm mới
+- Tích hợp **Phaser 4.3.0** (`Phaser.AUTO` WebGL + fallback Canvas) làm game engine 2D thực sự tách biệt khỏi React shell (`src/game/`).
+- Xây dựng **Asset Pipeline** hoàn chỉnh (`public/game-assets/` — 43 file PNG RGBA trong suốt, 0 dính nền trắng):
+  - **17 sprite AI hand-painted**: nhà nhỏ ấm cúng, cây sồi, cây anh đào, bụi hoa, đá rêu, chuồng động vật, giếng nước, hộp thư, hàng rào gỗ, gà, bò sữa, cừu bông, bồn tắm bong bóng, bụi dâu tây chín, thùng thu hoạch, **sprite sheet Mèo cam kem (8 frame 160×160)** & **Chó Shiba (8 frame 160×160)**.
+  - **26 sprite đạo cụ/nội thất/cây trồng/VFX**: bát ăn, bát nước, nệm ngủ, bóng đồ chơi, trụ cào móng, bàn trà ngoài trời, sofa đám mây, giường đôi, bàn trà gỗ, tủ quần áo, đèn mặt trăng, quầy bếp, thảm cửa, ô đất (khô/ướt/khóa), giai đoạn cây lớn, hạt VFX (heart, sparkle, bubble, zzz, sakura petal).
+- **YardScene (`1600×1120`)**: Thế giới sân vườn 2D tương tác, depth-sorting theo Y, bóng đổ động, ao nước gợn sóng + hoa sen, hoa anh đào rơi nhẹ, 16 ô đất nông trại tương tác, 3 vật nuôi tự đi dạo trong chuồng.
+- **HouseScene (`1040×760`)**: Nội thất ngôi nhà ấm áp (phòng khách, phòng ngủ, bếp, đèn bật/tắt ánh sáng), **chế độ Bài trí** kéo thả tự do đồ nội thất & tự tái tính A* collision grid.
+- **Pet Control & AI**: 11 trạng thái animation, điều khiển thống nhất Mobile & Desktop (tap/click di chuyển, drag/swipe camera, pinch zoom 2 ngón, mouse wheel zoom), **Interaction Wheel** khi chạm thú cưng/vật thể, AI tự nhiên bằng Finite State Machine (`PetStateMachine.ts`).
+- **A* Pathfinding & Collision (`NavigationGrid.ts`)**: Tìm đường 8 hướng chống cắt góc, né vật cản chữ nhật & hình elip (ao nước), fallback ô gần nhất, làm mượt đường đi.
+- **Web Audio Sound Engine (`SoundEngine.ts`)**: Âm thanh cozy tổng hợp không cần tải file ngoài, nút bật/tắt tiếng.
+- **Realtime 2 người**: Tích hợp Supabase Realtime **Broadcast** (chuyển động thú cưng throttled ~6 lần/giây) và **Presence** (con trỏ online đối phương).
+- **Migration an toàn `20261222000005_world_persistence.sql`**: Bổ sung cột vị trí thú cưng & tọa độ nội thất (additive, giữ nguyên 100% dữ liệu cũ) + RPC `save_pet_world_position` & `save_decoration_layout`.
+- **Chế độ chơi thử Demo cục bộ**: Cho phép trải nghiệm ngay thế giới 2D từ `SetupGuideScreen`/`AuthScreen` khi chưa gắn khóa Supabase (hiển thị rõ badge `DEMO CỤC BỘ`, lưu tạm localStorage).
+- Kiểm thử: `tests/unit/gameWorld.test.ts` (7 tests mới → tổng 22 unit tests pass), `scripts/qa-screenshot.mjs` (0 lỗi console trên Desktop, Mobile Portrait, Mobile Landscape).
+- Tài liệu mới: `GAME_DESIGN.md`, `ASSET_MANIFEST.md`, `TEST_REPORT.md`.
+
 ## [0.1.0] - 2026-12-22
 
 ### Đã thêm
