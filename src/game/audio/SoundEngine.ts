@@ -148,6 +148,14 @@ class SoundEngine {
     this.tone(330, 440, 0.1, 0.06, 'triangle', 0.09);
     this.tone(440, 587.33, 0.18, 0.07, 'sine', 0.18);
   }
+
+  playTruckDeliver(): void {
+    // Cheerful horn beep-beep + ascending chime
+    this.tone(392, 415, 0.1, 0.06, 'triangle', 0);
+    this.tone(523.25, 540, 0.12, 0.06, 'triangle', 0.14);
+    this.tone(659.25, 783.99, 0.16, 0.07, 'sine', 0.3);
+    this.tone(783.99, 1046.5, 0.22, 0.08, 'sine', 0.42);
+  }
 }
 
 export const soundEngine = new SoundEngine();

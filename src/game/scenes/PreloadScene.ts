@@ -17,6 +17,8 @@ const SPRITE_ASSETS: ReadonlyArray<[string, string]> = [
   ['prop_hay_bale', './game-assets/sprites/prop_hay_bale.png'],
   ['prop_trough', './game-assets/sprites/prop_trough.png'],
   ['prop_market_stall', './game-assets/sprites/prop_market_stall.png'],
+  ['prop_order_board', './game-assets/sprites/prop_order_board.png'],
+  ['prop_delivery_truck', './game-assets/sprites/prop_delivery_truck.png'],
   ['factory_feed_mill', './game-assets/sprites/factory_feed_mill.png'],
   ['factory_windmill_sails', './game-assets/sprites/factory_windmill_sails.png'],
   ['factory_bakery', './game-assets/sprites/factory_bakery.png'],
@@ -77,6 +79,13 @@ const SPRITE_ASSETS: ReadonlyArray<[string, string]> = [
   ['crop_strawberry', './game-assets/sprites/crop_strawberry.png'],
   ['crop_carrot', './game-assets/sprites/crop_carrot.png'],
   ['crop_wheat', './game-assets/sprites/crop_wheat.png'],
+  ['crop_corn', './game-assets/sprites/crop_corn.png'],
+  ['crop_soybean', './game-assets/sprites/crop_soybean.png'],
+  ['crop_sugarcane', './game-assets/sprites/crop_sugarcane.png'],
+  ['crop_radish', './game-assets/sprites/crop_radish.png'],
+  ['crop_tomato', './game-assets/sprites/crop_tomato.png'],
+  ['crop_tulip', './game-assets/sprites/crop_tulip.png'],
+  ['crop_pumpkin', './game-assets/sprites/crop_pumpkin.png'],
   ['crop_sunflower', './game-assets/sprites/crop_sunflower.png'],
 
   // VFX

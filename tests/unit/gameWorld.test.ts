@@ -7,9 +7,16 @@ import {
   FISH_CATALOG,
   YARD_DECOR_CATALOG,
   YARD_DECOR_SLOTS,
+  buildFactoryRuntimeStates,
   rollRandomFish,
 } from '@/game/core/catalogV3';
-import { YARD_OBJECTS, ANIMAL_PEN_RECT, FACTORY_PLAZA_RECT } from '@/game/core/worldConfig';
+import {
+  YARD_OBJECTS,
+  ANIMAL_PEN_RECT,
+  FACTORY_PLAZA_RECT,
+  DELIVERY_TRUCK_SPOT,
+  FARM_PLOT_COORDS,
+} from '@/game/core/worldConfig';
 
 describe('NavigationGrid (A* Pathfinding & Collision)', () => {
   it('routes around rectangular obstacles without cutting through walls', () => {
@@ -179,5 +186,68 @@ describe('v0.3.0 Pet Actions, Fishing, Factories & Zero-Overlap Layout', () => {
     const coop = YARD_OBJECTS.find((o) => o.id === 'coop_main')!;
     expect(barn.y).toBeLessThanOrEqual(ANIMAL_PEN_RECT.y);
     expect(coop.y).toBeLessThanOrEqual(ANIMAL_PEN_RECT.y);
+  });
+});
+
+describe('v0.4.0 Hay Day Farm Core (Queue, Crops, Orders, Delivery Truck)', () => {
+  it('includes corn, soybean, sugarcane crops and starter NPC orders in demo world', () => {
+    const world = createDefaultDemoWorld();
+    const cropIds = world.crops.map((c) => c.id);
+    expect(cropIds).toContain('corn');
+    expect(cropIds).toContain('soybean');
+    expect(cropIds).toContain('sugarcane');
+    expect(world.orders.length).toBeGreaterThanOrEqual(3);
+    expect(world.factories.every((f) => f.slotCount >= 2 && Array.isArray(f.jobs))).toBe(true);
+  });
+
+  it('builds sorted multi-slot factory queue states from DB rows', () => {
+    const states = buildFactoryRuntimeStates(
+      [{ factory_id: 'bakery', is_built: true, level: 2, slot_count: 3, total_produced: 7 }],
+      [
+        {
+          id: 'job-2',
+          factory_id: 'bakery',
+          recipe_id: 'bake_cake',
+          output_item_id: 'craft_cake',
+          output_qty: 1,
+          coin_bonus: 88,
+          xp_reward: 32,
+          started_at: '2026-12-23T00:00:20Z',
+          ready_at: '2026-12-23T00:00:45Z',
+          status: 'queued',
+        },
+        {
+          id: 'job-1',
+          factory_id: 'bakery',
+          recipe_id: 'bake_bread',
+          output_item_id: 'craft_bread',
+          output_qty: 1,
+          coin_bonus: 42,
+          xp_reward: 18,
+          started_at: '2026-12-23T00:00:00Z',
+          ready_at: '2026-12-23T00:00:18Z',
+          status: 'queued',
+        },
+      ]
+    );
+    const bakery = states.find((f) => f.id === 'bakery')!;
+    expect(bakery.isBuilt).toBe(true);
+    expect(bakery.slotCount).toBe(3);
+    expect(bakery.jobs).toHaveLength(2);
+    expect(bakery.jobs[0]!.id).toBe('job-1');
+    expect(bakery.activeRecipeId).toBe('bake_bread');
+  });
+
+  it('places order board and delivery truck cleanly without overlapping plots or decor slots', () => {
+    const board = YARD_OBJECTS.find((o) => o.id === 'order_board');
+    expect(board).toBeDefined();
+    for (const slot of YARD_DECOR_SLOTS) {
+      expect(Math.hypot(slot.x - board!.x, slot.y - board!.y)).toBeGreaterThanOrEqual(80);
+      expect(Math.hypot(slot.x - DELIVERY_TRUCK_SPOT.x, slot.y - DELIVERY_TRUCK_SPOT.y)).toBeGreaterThanOrEqual(80);
+    }
+    for (const p of FARM_PLOT_COORDS) {
+      expect(Math.hypot(p.x - board!.x, p.y - board!.y)).toBeGreaterThanOrEqual(120);
+      expect(Math.hypot(p.x - DELIVERY_TRUCK_SPOT.x, p.y - DELIVERY_TRUCK_SPOT.y)).toBeGreaterThanOrEqual(120);
+    }
   });
 });

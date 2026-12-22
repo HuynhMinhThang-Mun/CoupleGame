@@ -125,6 +125,7 @@ export function buildYardTerrainTexture(scene: Phaser.Scene): string {
     [965, 975, 1095, 1020, 1175, 1045, 62],// Market -> 4x4 crop field
     [665, 575, 635, 745, 565, 860, 60],    // Plaza -> fishing dock
     [665, 575, 675, 960, 650, 1290, 70],   // Plaza -> south entrance arch
+    [520, 1135, 810, 1135, 1110, 1135, 58],// East-West delivery truck lane!
   ];
 
   ctx.save();

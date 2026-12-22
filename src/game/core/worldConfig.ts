@@ -87,6 +87,16 @@ export const FACTORY_PLAZA_RECT = {
 };
 
 /**
+ * Delivery truck parking spot (along South road by Order Board — zero overlap!).
+ */
+export const DELIVERY_TRUCK_SPOT = {
+  x: 808,
+  y: 1125,
+  exitX: 1120,
+  enterX: 480,
+};
+
+/**
  * Interactive world objects in YardScene (exterior garden).
  * All coordinates are ground-anchor points mathematically spaced to prevent ANY overlap.
  */
@@ -159,8 +169,25 @@ export const YARD_OBJECTS: WorldObjectDef[] = [
     interactOffset: { x: 0, y: 44 },
     shadow: { rx: 76, ry: 16, oy: -2, alpha: 0.2 },
     actions: [
-      { id: 'open_shop', label: 'Cửa hàng nông trại', requiresPetMove: false },
-      { id: 'open_decor_shop', label: 'Mua nội thất & decor', requiresPetMove: false },
+      { id: 'open_seeds', label: 'Mua hạt giống', requiresPetMove: false },
+      { id: 'open_sell', label: 'Bán nông sản', requiresPetMove: false },
+      { id: 'open_animals', label: 'Mua vật nuôi', requiresPetMove: false },
+      { id: 'open_decor_shop', label: 'Mua decor vườn', requiresPetMove: false },
+    ],
+  },
+  {
+    id: 'order_board',
+    texture: 'prop_order_board',
+    label: 'Bảng Đơn Hàng NPC',
+    category: 'farm_object',
+    x: 785,
+    y: 965,
+    scale: 0.92,
+    collider: { ox: -44, oy: -30, w: 88, h: 32 },
+    interactOffset: { x: 0, y: 42 },
+    shadow: { rx: 48, ry: 12, oy: -2, alpha: 0.2 },
+    actions: [
+      { id: 'open_orders', label: 'Xem & giao đơn hàng', requiresPetMove: false },
     ],
   },
   {

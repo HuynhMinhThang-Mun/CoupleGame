@@ -197,13 +197,27 @@ export interface FactoryDef {
   recipes: FactoryRecipeDef[];
 }
 
+export interface FactoryJobState {
+  id: string;
+  recipeId: string;
+  outputItemId: string;
+  outputQty: number;
+  coinBonus: number;
+  xpReward: number;
+  startedAt: string;
+  readyAt: string;
+}
+
 export interface FactoryRuntimeState {
   id: FactoryId;
   isBuilt: boolean;
+  level: number;
+  slotCount: number;
   activeRecipeId: string | null;
   startedAt: string | null;
   readyAt: string | null;
   totalProduced: number;
+  jobs: FactoryJobState[];
 }
 
 export const FACTORY_CATALOG: FactoryDef[] = [
@@ -254,6 +268,20 @@ export const FACTORY_CATALOG: FactoryDef[] = [
         coinBonus: 20,
         xpReward: 12,
         ingredients: [{ itemId: 'crop_wheat', labelVi: 'Lúa Mì', qty: 2 }],
+      },
+      {
+        id: 'mill_corn_feed',
+        nameVi: 'Cám Ngô Đậu',
+        emoji: '🌽',
+        outputItemId: 'feed_poultry',
+        outputQty: 3,
+        durationSec: 15,
+        coinBonus: 24,
+        xpReward: 12,
+        ingredients: [
+          { itemId: 'crop_corn', labelVi: 'Ngô Vàng', qty: 1 },
+          { itemId: 'crop_soybean', labelVi: 'Đậu Nành', qty: 1 },
+        ],
       },
     ],
   },
@@ -367,6 +395,17 @@ export const FACTORY_CATALOG: FactoryDef[] = [
     scale: 0.92,
     recipes: [
       {
+        id: 'jam_sugar',
+        nameVi: 'Đường Mía',
+        emoji: '🍯',
+        outputItemId: 'craft_sugar',
+        outputQty: 1,
+        durationSec: 16,
+        coinBonus: 45,
+        xpReward: 18,
+        ingredients: [{ itemId: 'crop_sugarcane', labelVi: 'Mía Ngọt', qty: 2 }],
+      },
+      {
         id: 'jam_strawberry',
         nameVi: 'Mứt Dâu Tây',
         emoji: '🫙',
@@ -410,11 +449,48 @@ export function createDefaultFactoriesState(): FactoryRuntimeState[] {
   return FACTORY_CATALOG.map((f) => ({
     id: f.id,
     isBuilt: f.buildCost === 0,
+    level: 1,
+    slotCount: 2,
     activeRecipeId: null,
     startedAt: null,
     readyAt: null,
     totalProduced: 0,
+    jobs: [],
   }));
+}
+
+export function buildFactoryRuntimeStates(
+  rows: { factory_id: FactoryId; is_built: boolean; level: number; slot_count: number; total_produced: number }[],
+  jobs: { id: string; factory_id: FactoryId; recipe_id: string; output_item_id: string; output_qty: number; coin_bonus: number; xp_reward: number; started_at: string; ready_at: string; status: string }[]
+): FactoryRuntimeState[] {
+  return FACTORY_CATALOG.map((def) => {
+    const row = rows.find((r) => r.factory_id === def.id);
+    const fJobs = jobs
+      .filter((j) => j.factory_id === def.id && j.status === 'queued')
+      .sort((a, b) => Date.parse(a.ready_at) - Date.parse(b.ready_at))
+      .map((j) => ({
+        id: j.id,
+        recipeId: j.recipe_id,
+        outputItemId: j.output_item_id,
+        outputQty: j.output_qty,
+        coinBonus: j.coin_bonus,
+        xpReward: j.xp_reward,
+        startedAt: j.started_at,
+        readyAt: j.ready_at,
+      }));
+    const head = fJobs[0] ?? null;
+    return {
+      id: def.id,
+      isBuilt: row ? row.is_built : def.buildCost === 0,
+      level: row?.level ?? 1,
+      slotCount: row?.slot_count ?? 2,
+      activeRecipeId: head?.recipeId ?? null,
+      startedAt: head?.startedAt ?? null,
+      readyAt: head?.readyAt ?? null,
+      totalProduced: row?.total_produced ?? 0,
+      jobs: fJobs,
+    };
+  });
 }
 
 // ------------------------------------------------------------
@@ -457,7 +533,7 @@ export const YARD_DECOR_SLOTS: YardDecorSlot[] = [
   { slotIndex: 0, label: 'Cổng vào vườn', x: 655, y: 1235 },
   { slotIndex: 1, label: 'Cạnh bàn trà', x: 910, y: 745 },
   { slotIndex: 2, label: 'Đồi cỏ Tây Nam', x: 350, y: 1165 },
-  { slotIndex: 3, label: 'Góc dạo hồ sen', x: 785, y: 995 },
+  { slotIndex: 3, label: 'Góc dạo hồ sen', x: 540, y: 1095 },
   { slotIndex: 4, label: 'Sân trước nhà', x: 905, y: 520 },
   { slotIndex: 5, label: 'Lối vào ruộng hoa', x: 965, y: 1195 },
   { slotIndex: 6, label: 'Vườn sau phía Tây', x: 165, y: 265 },

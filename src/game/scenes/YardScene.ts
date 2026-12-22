@@ -9,6 +9,7 @@ import type {
 } from '../core/types';
 import {
   ANIMAL_PEN_RECT,
+  DELIVERY_TRUCK_SPOT,
   FARM_PLOT_COORDS,
   FISHING_DOCK,
   YARD_HEIGHT,
@@ -93,6 +94,20 @@ export class YardScene extends Phaser.Scene {
   private partnerLabel: Phaser.GameObjects.Text | null = null;
   private rippleGraphics: Phaser.GameObjects.Graphics | null = null;
   private fishShadowGraphics: Phaser.GameObjects.Graphics | null = null;
+  private deliveryTruck: Phaser.GameObjects.Image | null = null;
+  private truckShadow: Phaser.GameObjects.Ellipse | null = null;
+  private truckBusy = false;
+  private orderBoardBadge: Phaser.GameObjects.Text | null = null;
+  private wasdKeys: {
+    W: Phaser.Input.Keyboard.Key;
+    A: Phaser.Input.Keyboard.Key;
+    S: Phaser.Input.Keyboard.Key;
+    D: Phaser.Input.Keyboard.Key;
+    UP: Phaser.Input.Keyboard.Key;
+    DOWN: Phaser.Input.Keyboard.Key;
+    LEFT: Phaser.Input.Keyboard.Key;
+    RIGHT: Phaser.Input.Keyboard.Key;
+  } | null = null;
   private latestSnapshot: WorldSnapshotForEngine | null = null;
   private isBathingActive = false;
 
@@ -160,6 +175,9 @@ export class YardScene extends Phaser.Scene {
 
     // 7. Build 16 interactive farm crop plots
     this.buildFarmPlots();
+
+    // 7b. Build cozy Delivery Truck parked near Order Board
+    this.buildDeliveryTruck();
 
     // 8. Setup camera bounds & cozy initial framing (centered on house + pet yard + pond + plaza edge)
     const cam = this.cameras.main;
@@ -293,6 +311,7 @@ export class YardScene extends Phaser.Scene {
       fishing_dock: { text: '🎣 Câu cá', ox: 0, oy: -48 },
       pet_bath: { text: '🫧 Tắm', ox: 0, oy: -98 },
       market_stall: { text: '🛒 Cửa hàng', ox: 0, oy: -135 },
+      order_board: { text: '📋 Đơn hàng', ox: 0, oy: -132 },
       barn_cow: { text: '🐄 Chuồng Bò', ox: 0, oy: -175 },
       coop_main: { text: '🐔 Chuồng Gà', ox: 0, oy: -145 },
     };
@@ -307,6 +326,21 @@ export class YardScene extends Phaser.Scene {
         padding: { x: 8, y: 2 },
       });
       tag.setOrigin(0.5, 0.5).setDepth(def.y + 30);
+    }
+
+    if (def.id === 'order_board') {
+      this.orderBoardBadge = this.add
+        .text(def.x + 36, def.y - 102, '', {
+          fontFamily: 'Nunito, sans-serif',
+          fontSize: '10px',
+          fontStyle: 'bold',
+          color: '#ffffff',
+          backgroundColor: 'rgba(229, 94, 130, 0.96)',
+          padding: { x: 7, y: 2 },
+        })
+        .setOrigin(0.5, 0.5)
+        .setDepth(def.y + 35)
+        .setVisible(false);
     }
 
     img.setInteractive({ useHandCursor: true });
@@ -473,8 +507,19 @@ export class YardScene extends Phaser.Scene {
       vis.sprite.setAlpha(1).clearTint();
       vis.sails?.setAlpha(1);
 
+      const jobs = st?.jobs ?? [];
+      const slots = st?.slotCount ?? 2;
+      const readyCount = jobs.filter((j) => getRemainingSeconds(j.readyAt) === 0).length;
+
+      if (readyCount > 0) {
+        vis.badge.setText(readyCount > 1 ? `Nhận ${readyCount} món! ✨` : 'Nhận ngay! ✨');
+        vis.badge.setStyle({ backgroundColor: 'rgba(229, 94, 130, 0.96)' });
+        vis.badge.setVisible(true);
+        continue;
+      }
+
       if (!st?.activeRecipeId || !st.readyAt) {
-        vis.badge.setText('Chế biến');
+        vis.badge.setText(`Chế biến (0/${slots})`);
         vis.badge.setStyle({ backgroundColor: 'rgba(92, 166, 116, 0.9)' });
         vis.badge.setVisible(true);
         continue;
@@ -486,11 +531,75 @@ export class YardScene extends Phaser.Scene {
         vis.badge.setStyle({ backgroundColor: 'rgba(229, 94, 130, 0.96)' });
         vis.badge.setVisible(true);
       } else {
-        vis.badge.setText(`⏳ ${rem}s`);
+        const qTxt = jobs.length > 1 ? ` • ${jobs.length}/${slots}` : '';
+        vis.badge.setText(`⏳ ${rem}s${qTxt}`);
         vis.badge.setStyle({ backgroundColor: 'rgba(226, 155, 56, 0.94)' });
         vis.badge.setVisible(true);
       }
     }
+  }
+
+  private buildDeliveryTruck(): void {
+    this.truckShadow = this.add
+      .ellipse(DELIVERY_TRUCK_SPOT.x, DELIVERY_TRUCK_SPOT.y - 2, 156, 26, 0x3a2a1d, 0.2)
+      .setDepth(DELIVERY_TRUCK_SPOT.y - 4);
+    this.deliveryTruck = this.add
+      .image(DELIVERY_TRUCK_SPOT.x, DELIVERY_TRUCK_SPOT.y, 'prop_delivery_truck')
+      .setOrigin(0.5, 0.92)
+      .setScale(0.86)
+      .setDepth(DELIVERY_TRUCK_SPOT.y);
+    this.deliveryTruck.setInteractive({ useHandCursor: true });
+    this.deliveryTruck.on(
+      Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
+      (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
+        if (this.isPointerOverHud(pointer) || pointer.getDistance() > 14) return;
+        event.stopPropagation();
+        soundEngine.unlock();
+        soundEngine.playTap();
+        if (this.deliveryTruck) this.pulseSprite(this.deliveryTruck);
+        engineEvents.emit('orders:open', undefined);
+      }
+    );
+  }
+
+  private runTruckDeliveryAnimation(): void {
+    if (!this.deliveryTruck || !this.truckShadow || this.truckBusy) return;
+    this.truckBusy = true;
+    const truck = this.deliveryTruck;
+    const shadow = this.truckShadow;
+    soundEngine.playTruckDeliver();
+
+    // Cheerful bounce before accelerating
+    this.tweens.add({
+      targets: truck,
+      y: DELIVERY_TRUCK_SPOT.y - 10,
+      duration: 140,
+      yoyo: true,
+      ease: 'Sine.easeOut',
+      onComplete: () => {
+        this.spawnChimneySmoke(truck.x - 56, truck.y - 16);
+        this.tweens.add({
+          targets: [truck, shadow],
+          x: DELIVERY_TRUCK_SPOT.exitX,
+          duration: 1100,
+          ease: 'Cubic.easeIn',
+          onComplete: () => {
+            this.spawnSparkleAt(DELIVERY_TRUCK_SPOT.x, DELIVERY_TRUCK_SPOT.y - 40);
+            truck.setX(DELIVERY_TRUCK_SPOT.enterX);
+            shadow.setX(DELIVERY_TRUCK_SPOT.enterX);
+            this.tweens.add({
+              targets: [truck, shadow],
+              x: DELIVERY_TRUCK_SPOT.x,
+              duration: 1200,
+              ease: 'Cubic.easeOut',
+              onComplete: () => {
+                this.truckBusy = false;
+              },
+            });
+          },
+        });
+      },
+    });
   }
 
   private buildFarmPlots(): void {
@@ -661,6 +770,19 @@ export class YardScene extends Phaser.Scene {
         cam.setZoom(Phaser.Math.Clamp(cam.zoom - dy * 0.0011, this.minZoom, this.maxZoom));
       }
     );
+
+    if (this.input.keyboard) {
+      this.wasdKeys = this.input.keyboard.addKeys({
+        W: Phaser.Input.Keyboard.KeyCodes.W,
+        A: Phaser.Input.Keyboard.KeyCodes.A,
+        S: Phaser.Input.Keyboard.KeyCodes.S,
+        D: Phaser.Input.Keyboard.KeyCodes.D,
+        UP: Phaser.Input.Keyboard.KeyCodes.UP,
+        DOWN: Phaser.Input.Keyboard.KeyCodes.DOWN,
+        LEFT: Phaser.Input.Keyboard.KeyCodes.LEFT,
+        RIGHT: Phaser.Input.Keyboard.KeyCodes.RIGHT,
+      }) as YardScene['wasdKeys'];
+    }
   }
 
   private wireUIEvents(): void {
@@ -684,6 +806,9 @@ export class YardScene extends Phaser.Scene {
       }),
       uiEvents.on('fishing:cancel', () => {
         this.cancelFishing();
+      }),
+      uiEvents.on('truck:deliver', () => {
+        this.runTruckDeliveryAnimation();
       }),
       uiEvents.on('pet:command', ({ petId, command, itemId }) => {
         const pet = this.pets.get(petId) ?? this.getActivePet();
@@ -821,6 +946,18 @@ export class YardScene extends Phaser.Scene {
     this.syncFarmAnimals(snap.farmAnimals);
     if (snap.factories) this.syncFactories(snap.factories);
     if (snap.yardDecor) this.syncDecorSlots(snap.yardDecor);
+
+    if (this.orderBoardBadge) {
+      const ready = snap.ordersReadyCount ?? 0;
+      const total = snap.ordersCount ?? 0;
+      if (ready > 0) {
+        this.orderBoardBadge.setText(`${ready} sẵn sàng!`).setStyle({ backgroundColor: 'rgba(229, 94, 130, 0.96)' }).setVisible(true);
+      } else if (total > 0) {
+        this.orderBoardBadge.setText(`${total} đơn`).setStyle({ backgroundColor: 'rgba(92, 166, 116, 0.92)' }).setVisible(true);
+      } else {
+        this.orderBoardBadge.setVisible(false);
+      }
+    }
   }
 
   private renderPlotState(plot: FarmPlot): void {
@@ -847,29 +984,40 @@ export class YardScene extends Phaser.Scene {
     }
 
     const rem = getRemainingSeconds(plot.ready_at);
+    const cropDef = this.latestSnapshot?.crops?.find((c) => c.id === plot.crop_id);
+    const totalSec = cropDef?.growth_seconds ?? 30;
+    const progress = totalSec > 0 ? Math.max(0, Math.min(1, 1 - rem / totalSec)) : 1;
+
     vis.crop.setVisible(true);
     if (rem === 0) {
-      const texKey =
-        plot.crop_id === 'carrot'
-          ? 'crop_carrot'
-          : plot.crop_id === 'wheat'
-            ? 'crop_wheat'
-            : plot.crop_id === 'sunflower'
-              ? 'crop_sunflower'
-              : 'crop_strawberry';
+      const cropTexMap: Record<string, string> = {
+        strawberry: 'crop_strawberry',
+        carrot: 'crop_carrot',
+        wheat: 'crop_wheat',
+        corn: 'crop_corn',
+        soybean: 'crop_soybean',
+        sugarcane: 'crop_sugarcane',
+        radish: 'crop_radish',
+        tomato: 'crop_tomato',
+        tulip: 'crop_tulip',
+        pumpkin: 'crop_pumpkin',
+        sunflower: 'crop_sunflower',
+      };
+      const candidate = cropTexMap[plot.crop_id] ?? 'crop_strawberry';
+      const texKey = this.textures.exists(candidate) ? candidate : 'crop_strawberry';
       vis.crop.setTexture(texKey).setScale(0.95);
       vis.badge.setText('Thu hoạch!');
       vis.badge.setStyle({ backgroundColor: 'rgba(229, 94, 130, 0.94)' });
       vis.badge.setVisible(true);
-    } else if (rem > 12) {
+    } else if (progress < 0.45) {
       vis.crop.setTexture('crop_sprout').setScale(0.9);
       vis.badge.setText(`${rem}s`);
       vis.badge.setStyle({ backgroundColor: 'rgba(92, 166, 116, 0.9)' });
       vis.badge.setVisible(true);
     } else {
-      vis.crop.setTexture('crop_growing').setScale(0.92);
+      vis.crop.setTexture('crop_growing').setScale(0.94);
       vis.badge.setText(`${rem}s`);
-      vis.badge.setStyle({ backgroundColor: 'rgba(92, 166, 116, 0.9)' });
+      vis.badge.setStyle({ backgroundColor: 'rgba(78, 156, 100, 0.94)' });
       vis.badge.setVisible(true);
     }
   }
@@ -883,6 +1031,11 @@ export class YardScene extends Phaser.Scene {
       if (existing) {
         if (rem === 0) {
           existing.badge.setText('Thu hoạch!');
+          existing.badge.setStyle({ backgroundColor: 'rgba(229, 94, 130, 0.95)' });
+          existing.badge.setVisible(true);
+        } else if (!a.product_ready_at) {
+          existing.badge.setText('Cho ăn');
+          existing.badge.setStyle({ backgroundColor: 'rgba(226, 155, 56, 0.92)' });
           existing.badge.setVisible(true);
         } else {
           existing.badge.setVisible(false);
@@ -921,9 +1074,11 @@ export class YardScene extends Phaser.Scene {
           soundEngine.unlock();
           soundEngine.playHarvest();
           this.pulseSprite(sprite);
-          const nowRem = a.product_ready_at ? getRemainingSeconds(a.product_ready_at) : 999;
+          // Read FRESH animal state from latestSnapshot (fixes stale closure bug!)
+          const fresh = this.latestSnapshot?.farmAnimals.find((x) => x.id === a.id) ?? a;
+          const nowRem = fresh.product_ready_at ? getRemainingSeconds(fresh.product_ready_at) : 999;
           engineEvents.emit('animal:interactRequest', {
-            animalId: a.id,
+            animalId: fresh.id,
             action: nowRem === 0 ? 'collect' : 'feed',
           });
         }
@@ -1359,7 +1514,11 @@ export class YardScene extends Phaser.Scene {
 
   private executeImmediateObjectAction(_def: WorldObjectDef, actionId: string): void {
     if (actionId === 'open_mailbox') engineEvents.emit('modal:open', { modal: 'mailbox' });
-    else if (actionId === 'open_shop') engineEvents.emit('modal:open', { modal: 'shop' });
+    else if (actionId === 'open_orders') engineEvents.emit('orders:open', undefined);
+    else if (actionId === 'open_seeds') engineEvents.emit('farmShop:open', { tab: 'seeds' });
+    else if (actionId === 'open_sell') engineEvents.emit('farmShop:open', { tab: 'sell' });
+    else if (actionId === 'open_animals') engineEvents.emit('farmShop:open', { tab: 'animals' });
+    else if (actionId === 'open_shop') engineEvents.emit('farmShop:open', { tab: 'seeds' });
     else if (actionId === 'open_decor_shop') engineEvents.emit('decor:slotTapped', { slotIndex: -1 });
     else if (actionId === 'open_bag') engineEvents.emit('modal:open', { modal: 'bag' });
     else if (actionId === 'open_couple') engineEvents.emit('modal:open', { modal: 'couple' });
@@ -1599,6 +1758,25 @@ export class YardScene extends Phaser.Scene {
   }
 
   override update(time: number, delta: number): void {
+    // 0. Smooth Desktop WASD / Arrow camera panning (ignores inputs when typing in modal!)
+    if (this.wasdKeys) {
+      const ae = typeof document !== 'undefined' ? document.activeElement : null;
+      const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA');
+      if (!typing) {
+        const cam = this.cameras.main;
+        const speed = (520 * delta) / 1000 / Math.max(0.5, cam.zoom);
+        let vx = 0;
+        let vy = 0;
+        if (this.wasdKeys.A.isDown || this.wasdKeys.LEFT.isDown) vx -= 1;
+        if (this.wasdKeys.D.isDown || this.wasdKeys.RIGHT.isDown) vx += 1;
+        if (this.wasdKeys.W.isDown || this.wasdKeys.UP.isDown) vy -= 1;
+        if (this.wasdKeys.S.isDown || this.wasdKeys.DOWN.isDown) vy += 1;
+        if (vx !== 0 || vy !== 0) {
+          cam.setScroll(cam.scrollX + vx * speed, cam.scrollY + vy * speed);
+        }
+      }
+    }
+
     // 1. Update animated pets (FSM + A* walking)
     for (const pet of this.pets.values()) {
       pet.update(time, delta);
@@ -1718,6 +1896,7 @@ export class YardScene extends Phaser.Scene {
       if (this.latestSnapshot.factories) {
         this.syncFactories(this.latestSnapshot.factories);
       }
+      this.syncFarmAnimals(this.latestSnapshot.farmAnimals);
     }
 
     // 8. Periodic pet position checkpoint

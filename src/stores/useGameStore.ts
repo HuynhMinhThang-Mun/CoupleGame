@@ -30,7 +30,10 @@ import type {
   DiaryEntry,
   Farm,
   FarmAnimal,
+  FarmFactoryRow,
   FarmPlot,
+  FactoryJobRow,
+  FishCollectionRow,
   InventoryItem,
   ItemCatalog,
   LoveMessage,
@@ -79,6 +82,10 @@ interface GameStoreState {
   farm: Farm | null;
   farmPlots: FarmPlot[];
   farmAnimals: FarmAnimal[];
+  farmFactories: FarmFactoryRow[];
+  factoryJobs: FactoryJobRow[];
+  fishCollection: FishCollectionRow[];
+  partnerOnline: boolean;
   inventories: Record<string, number>;
   orders: OrderItem[];
   buildings: Building[];
@@ -163,6 +170,12 @@ interface GameStoreState {
   interactAnimal: (animalId: string, action: 'feed' | 'collect') => Promise<boolean>;
   upgradeBuilding: (buildingType: Building['building_type']) => Promise<boolean>;
   placeDecoration: (itemId: string, room: Decoration['room'], slotIndex: number) => Promise<boolean>;
+  buildFactory: (factoryId: FarmFactoryRow['factory_id']) => Promise<boolean>;
+  upgradeFactorySlots: (factoryId: FarmFactoryRow['factory_id']) => Promise<boolean>;
+  startFactoryJob: (factoryId: FarmFactoryRow['factory_id'], recipeId: string) => Promise<boolean>;
+  collectFactoryJob: (jobId: string) => Promise<boolean>;
+  recordFishCatch: (fishId: string, sizeCm: number) => Promise<boolean>;
+  placeYardDecor: (decorId: string, slotIndex: number) => Promise<boolean>;
   dailyCheckIn: () => Promise<boolean>;
   claimMission: (missionId: string) => Promise<boolean>;
   submitMinigame: (gameKey: 'memory_match' | 'harvest_catch' | 'love_quiz', score: number) => Promise<boolean>;
@@ -208,6 +221,9 @@ function applySnapshotToState(payload: BootstrapPayload) {
     farm: payload.farm ?? null,
     farmPlots: payload.farm_plots ?? [],
     farmAnimals: payload.farm_animals ?? [],
+    farmFactories: payload.farm_factories ?? [],
+    factoryJobs: payload.factory_jobs ?? [],
+    fishCollection: payload.fish_collection ?? [],
     inventories: indexInventories(payload.inventories ?? []),
     orders: payload.orders ?? [],
     buildings: payload.buildings ?? [],
@@ -256,6 +272,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   farm: null,
   farmPlots: [],
   farmAnimals: [],
+  farmFactories: [],
+  factoryJobs: [],
+  fishCollection: [],
+  partnerOnline: false,
   inventories: {},
   orders: [],
   buildings: [],
@@ -400,6 +420,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           farm: null,
           farmPlots: [],
           farmAnimals: [],
+          farmFactories: [],
+          factoryJobs: [],
+          fishCollection: [],
+          partnerOnline: false,
           inventories: {},
           orders: [],
           buildings: [],
@@ -565,6 +589,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       farm: null,
       farmPlots: [],
       farmAnimals: [],
+      farmFactories: [],
+      factoryJobs: [],
+      fishCollection: [],
+      partnerOnline: false,
       inventories: {},
       orders: [],
       buildings: [],
@@ -786,6 +814,48 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           return { decorations: next };
         });
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'farm_factories', filter }, (p) => {
+        const row = p.new as FarmFactoryRow;
+        if (!row?.factory_id) return;
+        set((s) => {
+          const exists = s.farmFactories.some((f) => f.factory_id === row.factory_id);
+          return {
+            farmFactories: exists
+              ? s.farmFactories.map((f) => (f.factory_id === row.factory_id ? row : f))
+              : [...s.farmFactories, row],
+          };
+        });
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'factory_jobs', filter }, (p) => {
+        const row = p.new as FactoryJobRow;
+        if (!row?.id) return;
+        set((s) => {
+          if (row.status === 'collected') {
+            return { factoryJobs: s.factoryJobs.filter((j) => j.id !== row.id) };
+          }
+          const exists = s.factoryJobs.some((j) => j.id === row.id);
+          return {
+            factoryJobs: exists
+              ? s.factoryJobs.map((j) => (j.id === row.id ? row : j))
+              : [...s.factoryJobs, row],
+          };
+        });
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'fish_collection', filter }, (p) => {
+        const row = p.new as FishCollectionRow;
+        if (!row?.fish_id) return;
+        set((s) => {
+          const exists = s.fishCollection.some((f) => f.fish_id === row.fish_id);
+          return {
+            fishCollection: exists
+              ? s.fishCollection.map((f) => (f.fish_id === row.fish_id ? row : f))
+              : [...s.fishCollection, row],
+          };
+        });
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter }, () => {
+        void get().refreshBootstrap(coupleId, true);
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'daily_missions', filter }, (p) => {
         const row = p.new as DailyMission;
         if (!row?.id) return;
@@ -834,6 +904,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
             if (entry?.userId && entry.userId !== myId) partners.push(entry);
           }
         }
+        set({ partnerOnline: partners.length > 0 });
         uiEvents.emit('remote:presence', { partners });
       })
       .subscribe((status) => {
@@ -943,6 +1014,31 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         if (payload.mission) {
           const m = payload.mission as DailyMission;
           next.missions = s.missions.map((x) => (x.id === m.id ? m : x));
+        }
+        if (payload.factory) {
+          const f = payload.factory as FarmFactoryRow;
+          const exists = s.farmFactories.some((x) => x.factory_id === f.factory_id);
+          next.farmFactories = exists
+            ? s.farmFactories.map((x) => (x.factory_id === f.factory_id ? f : x))
+            : [...s.farmFactories, f];
+        }
+        if (payload.job) {
+          const j = payload.job as FactoryJobRow;
+          if (j.status === 'collected') {
+            next.factoryJobs = s.factoryJobs.filter((x) => x.id !== j.id);
+          } else {
+            const exists = s.factoryJobs.some((x) => x.id === j.id);
+            next.factoryJobs = exists
+              ? s.factoryJobs.map((x) => (x.id === j.id ? j : x))
+              : [...s.factoryJobs, j];
+          }
+        }
+        if (payload.fish_entry) {
+          const fe = payload.fish_entry as FishCollectionRow;
+          const exists = s.fishCollection.some((x) => x.fish_id === fe.fish_id);
+          next.fishCollection = exists
+            ? s.fishCollection.map((x) => (x.fish_id === fe.fish_id ? fe : x))
+            : [...s.fishCollection, fe];
         }
         if (typeof payload.item_id === 'string' && typeof payload.item_qty === 'number') {
           const inv = { ...s.inventories };
@@ -1213,6 +1309,86 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       { labelVi: 'Bài trí nội thất', pendingKey: `deco:${room}:${slotIndex}` }
     );
     if (res.ok) get().pushToast('success', 'Đã bài trí góc nhỏ xinh xắn!');
+    return res.ok;
+  },
+
+  buildFactory: async (factoryId) => {
+    const cid = get().couple?.id;
+    if (!cid) return false;
+    const res = await get().runRpc(
+      'build_factory',
+      { p_couple_id: cid, p_factory_id: factoryId },
+      { labelVi: 'Xây dựng nhà máy', pendingKey: `build_factory:${factoryId}` }
+    );
+    if (res.ok) get().pushToast('success', '🏗️ Đã xây xong nhà máy chung!');
+    return res.ok;
+  },
+
+  upgradeFactorySlots: async (factoryId) => {
+    const cid = get().couple?.id;
+    if (!cid) return false;
+    const res = await get().runRpc(
+      'upgrade_factory_slots',
+      { p_couple_id: cid, p_factory_id: factoryId },
+      { labelVi: 'Mở thêm ô sản xuất', pendingKey: `upgrade_factory:${factoryId}` }
+    );
+    if (res.ok) get().pushToast('success', '✨ Đã mở thêm 1 ô hàng đợi sản xuất!');
+    return res.ok;
+  },
+
+  startFactoryJob: async (factoryId, recipeId) => {
+    const cid = get().couple?.id;
+    if (!cid) return false;
+    const res = await get().runRpc(
+      'start_factory_job',
+      { p_couple_id: cid, p_factory_id: factoryId, p_recipe_id: recipeId },
+      { labelVi: 'Bắt đầu chế biến', pendingKey: `craft_start:${factoryId}`, queueIfOffline: true }
+    );
+    if (res.ok) {
+      await get().refreshBootstrap(cid, true);
+      get().pushToast('success', '⚙️ Đã thêm món vào hàng đợi sản xuất!');
+    }
+    return res.ok;
+  },
+
+  collectFactoryJob: async (jobId) => {
+    const res = await get().runRpc(
+      'collect_factory_job',
+      { p_job_id: jobId },
+      { labelVi: 'Thu hoạch thành phẩm', pendingKey: `craft_collect:${jobId}`, queueIfOffline: true }
+    );
+    if (res.ok) {
+      const cid = get().couple?.id;
+      if (cid) await get().refreshBootstrap(cid, true);
+      get().pushToast('success', '✨ Đã nhận thành phẩm vào kho chung!');
+    }
+    return res.ok;
+  },
+
+  recordFishCatch: async (fishId, sizeCm) => {
+    const cid = get().couple?.id;
+    if (!cid) return false;
+    const res = await get().runRpc(
+      'record_fish_catch',
+      { p_couple_id: cid, p_fish_id: fishId, p_size_cm: sizeCm },
+      { labelVi: 'Ghi nhận cá câu được', pendingKey: `fish:${fishId}` }
+    );
+    if (res.ok) {
+      const coins = Number(res.data?.coins_earned ?? 0);
+      get().pushToast('success', `🎣 Đã lưu vào sổ cá chung (+${coins} xu)!`);
+    }
+    return res.ok;
+  },
+
+  placeYardDecor: async (decorId, slotIndex) => {
+    const cid = get().couple?.id;
+    if (!cid) return false;
+    const res = await get().runRpc(
+      'place_yard_decor',
+      { p_couple_id: cid, p_decor_id: decorId, p_slot_index: slotIndex },
+      { labelVi: 'Trang trí sân vườn', pendingKey: `yard_decor:${slotIndex}` }
+    );
+    if (res.ok) get().pushToast('success', '🌷 Đã đặt đồ trang trí sân vườn chung!');
     return res.ok;
   },
 

@@ -272,6 +272,44 @@ export interface AppNotification {
   created_at: string;
 }
 
+export interface FarmFactoryRow {
+  id: string;
+  couple_id: string;
+  factory_id: 'feed_mill' | 'bakery' | 'dairy' | 'jam';
+  is_built: boolean;
+  level: number;
+  slot_count: number;
+  total_produced: number;
+  built_at: string | null;
+}
+
+export interface FactoryJobRow {
+  id: string;
+  couple_id: string;
+  factory_id: 'feed_mill' | 'bakery' | 'dairy' | 'jam';
+  recipe_id: string;
+  output_item_id: string;
+  output_qty: number;
+  coin_bonus: number;
+  xp_reward: number;
+  status: 'queued' | 'collected';
+  started_by: string | null;
+  started_at: string;
+  ready_at: string;
+  collected_by: string | null;
+  collected_at: string | null;
+}
+
+export interface FishCollectionRow {
+  id: string;
+  couple_id: string;
+  fish_id: string;
+  catch_count: number;
+  best_cm: number;
+  last_caught_by: string | null;
+  last_caught_at: string;
+}
+
 export interface BootstrapPayload {
   server_time: string;
   couple: Couple;
@@ -280,6 +318,9 @@ export interface BootstrapPayload {
   farm: Farm;
   farm_plots: FarmPlot[];
   farm_animals: FarmAnimal[];
+  farm_factories?: FarmFactoryRow[];
+  factory_jobs?: FactoryJobRow[];
+  fish_collection?: FishCollectionRow[];
   inventories: InventoryItem[];
   orders: OrderItem[];
   buildings: Building[];

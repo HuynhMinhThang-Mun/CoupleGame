@@ -123,6 +123,9 @@ export interface WorldSnapshotForEngine {
   soundEnabled: boolean;
   factories?: import('./catalogV3').FactoryRuntimeState[];
   yardDecor?: import('./catalogV3').YardPlacedDecor[];
+  ordersCount?: number;
+  ordersReadyCount?: number;
+  partnerOnline?: boolean;
 }
 
 export interface PetHUDState {
@@ -161,6 +164,8 @@ export interface EngineToUIEvents {
   'factory:open': { factoryId: import('./catalogV3').FactoryId };
   'factory:collect': { factoryId: import('./catalogV3').FactoryId };
   'decor:slotTapped': { slotIndex: number };
+  'orders:open': undefined;
+  'farmShop:open': { tab?: 'seeds' | 'sell' | 'animals' | 'decor' | 'factories' | 'fish' };
   'bath:started': { petId: string };
 }
 
@@ -172,6 +177,7 @@ export interface UIToEngineEvents {
   'fishing:start': { petId?: string };
   'fishing:reel': undefined;
   'fishing:cancel': undefined;
+  'truck:deliver': { orderId?: string };
   'plot:plantSelected': { plotId: string; cropId: string };
   'camera:zoom': { delta: number; absolute?: number };
   'camera:reset': undefined;

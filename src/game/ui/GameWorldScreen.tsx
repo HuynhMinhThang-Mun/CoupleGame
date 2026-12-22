@@ -16,6 +16,7 @@ import {
   Sparkles,
   Sprout,
   Trees,
+  Truck,
   Volume2,
   VolumeX,
   X,
@@ -29,6 +30,7 @@ import {
 import { engineEvents, setLatestWorldSnapshot, uiEvents } from '@/game/core/eventBus';
 import {
   createDefaultDemoWorld,
+  createReplacementDemoOrder,
   loadDemoWorld,
   saveDemoWorld,
   type DemoWorldState,
@@ -38,15 +40,18 @@ import {
   FISH_CATALOG,
   YARD_DECOR_CATALOG,
   YARD_DECOR_SLOTS,
+  buildFactoryRuntimeStates,
   type FactoryId,
+  type FactoryJobState,
   type FactoryRuntimeState,
   type RolledCatch,
 } from '@/game/core/catalogV3';
-import { loadWorldExtras, saveWorldExtras, type LocalWorldExtras } from '@/game/core/localProgress';
+import { ANIMAL_META, CROP_EMOJI, ITEM_EMOJI } from '@/components/illustrations/GameArt';
+import type { AnimalSpecies, OrderItem } from '@/types/game';
 import type { InteractionWheelState, WorldSnapshotForEngine } from '@/game/core/types';
 import { useGameStore } from '@/stores/useGameStore';
 import { soundEngine } from '@/game/audio/SoundEngine';
-import { getRemainingSeconds } from '@/lib/serverTime';
+import { formatCountdown, getRemainingSeconds } from '@/lib/serverTime';
 
 interface GameWorldScreenProps {
   demoOnly?: boolean;
@@ -77,6 +82,11 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const pets = useGameStore((s) => s.pets);
   const farmPlots = useGameStore((s) => s.farmPlots);
   const farmAnimals = useGameStore((s) => s.farmAnimals);
+  const farmFactories = useGameStore((s) => s.farmFactories);
+  const factoryJobs = useGameStore((s) => s.factoryJobs);
+  const fishCollectionRows = useGameStore((s) => s.fishCollection);
+  const partnerOnline = useGameStore((s) => s.partnerOnline);
+  const orders = useGameStore((s) => s.orders);
   const inventories = useGameStore((s) => s.inventories);
   const decorations = useGameStore((s) => s.decorations);
   const items = useGameStore((s) => s.items);
@@ -89,6 +99,16 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const harvestPlot = useGameStore((s) => s.harvestPlot);
   const unlockPlot = useGameStore((s) => s.unlockPlot);
   const interactAnimal = useGameStore((s) => s.interactAnimal);
+  const buyItem = useGameStore((s) => s.buyItem);
+  const sellItem = useGameStore((s) => s.sellItem);
+  const buyAnimal = useGameStore((s) => s.buyAnimal);
+  const fulfillOrder = useGameStore((s) => s.fulfillOrder);
+  const buildFactory = useGameStore((s) => s.buildFactory);
+  const upgradeFactorySlots = useGameStore((s) => s.upgradeFactorySlots);
+  const startFactoryJob = useGameStore((s) => s.startFactoryJob);
+  const collectFactoryJob = useGameStore((s) => s.collectFactoryJob);
+  const recordFishCatch = useGameStore((s) => s.recordFishCatch);
+  const placeYardDecor = useGameStore((s) => s.placeYardDecor);
   const broadcastPetMove = useGameStore((s) => s.broadcastPetMove);
   const savePetWorldPosition = useGameStore((s) => s.savePetWorldPosition);
   const saveDecorationLayout = useGameStore((s) => s.saveDecorationLayout);
@@ -99,12 +119,27 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
     demoOnly ? loadDemoWorld() : createDefaultDemoWorld()
   );
 
-  // Live couple extras (factories, garden decor slots, fish collection) persisted locally per couple
-  const extrasScope = demoOnly ? 'demo' : couple?.id ?? 'guest';
-  const [liveExtras, setLiveExtras] = useState<LocalWorldExtras>(() => loadWorldExtras(extrasScope));
-  useEffect(() => {
-    if (!demoOnly) setLiveExtras(loadWorldExtras(extrasScope));
-  }, [demoOnly, extrasScope]);
+  // Authoritative live extras derived directly from Supabase store (zero localStorage split-brain!)
+  const liveFactories = useMemo(
+    () => buildFactoryRuntimeStates(farmFactories, factoryJobs),
+    [farmFactories, factoryJobs]
+  );
+  const liveYardDecor = useMemo(
+    () =>
+      decorations
+        .filter((d) => d.room === 'garden')
+        .map((d) => ({ slotIndex: d.slot_index, decorId: d.item_id })),
+    [decorations]
+  );
+  const liveFishCollection = useMemo(
+    () =>
+      fishCollectionRows.map((f) => ({
+        fishId: f.fish_id,
+        count: f.catch_count,
+        bestCm: Number(f.best_cm),
+      })),
+    [fishCollectionRows]
+  );
 
   // Engine HUD UI state
   const [loadPct, setLoadPct] = useState(0);
@@ -121,21 +156,23 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const [foodModalPetId, setFoodModalPetId] = useState<string | null>(null);
   const [demoToast, setDemoToast] = useState<string | null>(null);
 
-  // v0.3.0 Modals & Fishing HUD
+  // v0.4.0 Modals & Fishing HUD
   const [fishingPhase, setFishingPhase] = useState<'idle' | 'walking' | 'casting' | 'waiting' | 'bite' | 'caught' | 'missed'>('idle');
   const [caughtResult, setCaughtResult] = useState<RolledCatch | null>(null);
   const [openFactoryId, setOpenFactoryId] = useState<FactoryId | null>(null);
+  const [showOrdersModal, setShowOrdersModal] = useState(false);
   const [showShopModal, setShowShopModal] = useState(false);
-  const [shopTab, setShopTab] = useState<'decor' | 'factories' | 'fish'>('decor');
+  const [shopTab, setShopTab] = useState<'seeds' | 'sell' | 'animals' | 'decor' | 'factories' | 'fish'>('seeds');
   const [selectedDecorSlot, setSelectedDecorSlot] = useState<number>(0);
+  const [newAnimalName, setNewAnimalName] = useState('Bé Ú');
   const [, setTick] = useState(0);
 
-  // Lightweight 1s tick ONLY while factory modal is open
+  // Lightweight 1s tick ONLY while factory / orders modal is open
   useEffect(() => {
-    if (!openFactoryId && !showShopModal) return;
+    if (!openFactoryId && !showShopModal && !showOrdersModal) return;
     const id = window.setInterval(() => setTick((t) => t + 1), 1000);
     return () => window.clearInterval(id);
-  }, [openFactoryId, showShopModal]);
+  }, [openFactoryId, showShopModal, showOrdersModal]);
 
   const stopCanvasEvent = {
     onPointerDown: (e: React.PointerEvent) => e.stopPropagation(),
@@ -163,32 +200,16 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
     });
   };
 
-  const mutateExtras = (fn: (prev: LocalWorldExtras) => LocalWorldExtras) => {
-    if (demoOnly) {
-      mutateDemo((s) => {
-        const nextEx = fn({
-          factories: s.factories,
-          yardDecor: s.yardDecor,
-          fishCollection: s.fishCollection,
-        });
-        return { ...s, ...nextEx };
-      });
-    } else {
-      setLiveExtras((prev) => {
-        const next = fn(prev);
-        saveWorldExtras(extrasScope, next);
-        return next;
-      });
-    }
-  };
+  const activeOrders: OrderItem[] = demoOnly ? demoState.orders : orders;
+  const activeFactories: FactoryRuntimeState[] = demoOnly ? demoState.factories : liveFactories;
+  const activeYardDecor = demoOnly ? demoState.yardDecor : liveYardDecor;
+  const activeFishCollection = demoOnly ? demoState.fishCollection : liveFishCollection;
+  const activeInventories = demoOnly ? demoState.inventories : inventories;
 
-  const currentExtras: LocalWorldExtras = demoOnly
-    ? {
-        factories: demoState.factories,
-        yardDecor: demoState.yardDecor,
-        fishCollection: demoState.fishCollection,
-      }
-    : liveExtras;
+  const ordersReadyCount = useMemo(
+    () => activeOrders.filter((o) => o.requirements.every((r) => (activeInventories[r.item_id] ?? 0) >= r.qty)).length,
+    [activeOrders, activeInventories]
+  );
 
   const activeWorld: WorldSnapshotForEngine = useMemo(() => {
     const partner = members.find((m) => m.user_id !== user?.id);
@@ -211,6 +232,9 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
         soundEnabled: soundOn,
         factories: demoState.factories,
         yardDecor: demoState.yardDecor,
+        ordersCount: demoState.orders.length,
+        ordersReadyCount,
+        partnerOnline: false,
       };
     }
     return {
@@ -229,13 +253,18 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       unreadMessages: messages.filter((m) => !m.is_read && m.sender_id !== user?.id).length,
       lowPerfMode: lowPerf,
       soundEnabled: soundOn,
-      factories: liveExtras.factories,
-      yardDecor: liveExtras.yardDecor,
+      factories: liveFactories,
+      yardDecor: liveYardDecor,
+      ordersCount: orders.length,
+      ordersReadyCount,
+      partnerOnline,
     };
-  }, [demoOnly, demoState, liveExtras, user, profile, members, couple, pets, farmPlots, farmAnimals, inventories, decorations, items, crops, messages, lowPerf, soundOn]);
+  }, [demoOnly, demoState, liveFactories, liveYardDecor, orders, ordersReadyCount, partnerOnline, user, profile, members, couple, pets, farmPlots, farmAnimals, inventories, decorations, items, crops, messages, lowPerf, soundOn]);
 
   const activeWorldRef = useRef(activeWorld);
   activeWorldRef.current = activeWorld;
+  const activeFactoriesRef = useRef(activeFactories);
+  activeFactoriesRef.current = activeFactories;
 
   // Always cache freshest snapshot in eventBus so newly started scenes never miss it
   useEffect(() => {
@@ -295,30 +324,37 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       engineEvents.on('fishing:state', ({ phase }) => setFishingPhase(phase)),
       engineEvents.on('fishing:catch', (rolled) => {
         setCaughtResult(rolled);
-        mutateExtras((ex) => {
-          const existing = ex.fishCollection.find((f) => f.fishId === rolled.fish.id);
-          const fishCollection = existing
-            ? ex.fishCollection.map((f) =>
-                f.fishId === rolled.fish.id
-                  ? { ...f, count: f.count + 1, bestCm: Math.max(f.bestCm, rolled.sizeCm) }
-                  : f
-              )
-            : [...ex.fishCollection, { fishId: rolled.fish.id, count: 1, bestCm: rolled.sizeCm }];
-          return { ...ex, fishCollection };
-        });
         if (demoOnly) {
-          mutateDemo((s) => ({
-            ...s,
-            couple: {
-              ...s.couple,
-              coins: s.couple.coins + rolled.rewardCoins,
-              xp: s.couple.xp + rolled.rewardXp,
-            },
-          }));
+          mutateDemo((s) => {
+            const existing = s.fishCollection.find((f) => f.fishId === rolled.fish.id);
+            const fishCollection = existing
+              ? s.fishCollection.map((f) =>
+                  f.fishId === rolled.fish.id
+                    ? { ...f, count: f.count + 1, bestCm: Math.max(f.bestCm, rolled.sizeCm) }
+                    : f
+                )
+              : [...s.fishCollection, { fishId: rolled.fish.id, count: 1, bestCm: rolled.sizeCm }];
+            return {
+              ...s,
+              fishCollection,
+              couple: {
+                ...s.couple,
+                coins: s.couple.coins + rolled.rewardCoins,
+                xp: s.couple.xp + rolled.rewardXp,
+              },
+            };
+          });
+        } else {
+          void recordFishCatch(rolled.fish.id, rolled.sizeCm);
         }
       }),
       engineEvents.on('factory:open', ({ factoryId }) => setOpenFactoryId(factoryId)),
       engineEvents.on('factory:collect', ({ factoryId }) => handleCollectFactory(factoryId)),
+      engineEvents.on('orders:open', () => setShowOrdersModal(true)),
+      engineEvents.on('farmShop:open', ({ tab }) => {
+        setShopTab(tab ?? 'seeds');
+        setShowShopModal(true);
+      }),
       engineEvents.on('decor:slotTapped', ({ slotIndex }) => {
         if (slotIndex >= 0) setSelectedDecorSlot(slotIndex);
         setShopTab('decor');
@@ -454,43 +490,82 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ---- Factory Actions ----
-  const handleBuildFactory = (factoryId: FactoryId) => {
+  // ---- Factory Actions (Server-Authoritative in Live Mode!) ----
+  const handleBuildFactory = async (factoryId: FactoryId) => {
     const def = FACTORY_CATALOG.find((f) => f.id === factoryId);
     if (!def) return;
-    const coins = activeWorld.couple?.coins ?? 0;
-    if (demoOnly && coins < def.buildCost) {
-      notify('error', `Cần ${def.buildCost} xu để xây ${def.nameVi}!`);
-      return;
-    }
-    soundEngine.playFactoryBuild();
     if (demoOnly) {
+      if ((demoState.couple.coins ?? 0) < def.buildCost) {
+        notify('error', `Cần ${def.buildCost} xu để xây ${def.nameVi}!`);
+        return;
+      }
+      soundEngine.playFactoryBuild();
       mutateDemo((s) => ({
         ...s,
-        couple: { ...s.couple, coins: s.couple.coins - def.buildCost, xp: s.couple.xp + 30 },
+        couple: { ...s.couple, coins: s.couple.coins - def.buildCost, xp: s.couple.xp + 35 },
         factories: s.factories.map((f) => (f.id === factoryId ? { ...f, isBuilt: true } : f)),
       }));
+      notify('success', `🏗️ Đã xây xong ${def.nameVi}! Chạm để bắt đầu sản xuất.`);
     } else {
-      mutateExtras((ex) => ({
-        ...ex,
-        factories: ex.factories.map((f) => (f.id === factoryId ? { ...f, isBuilt: true } : f)),
-      }));
+      const ok = await buildFactory(factoryId);
+      if (ok) soundEngine.playFactoryBuild();
     }
-    notify('success', `🏗️ Đã xây xong ${def.nameVi}! Chạm để bắt đầu sản xuất.`);
   };
 
-  const handleStartCraft = (factoryId: FactoryId, recipeId: string) => {
+  const handleUpgradeFactorySlots = async (factoryId: FactoryId) => {
+    const st = activeFactories.find((f) => f.id === factoryId);
+    if (!st) return;
+    const cost = 90 * st.slotCount;
+    if (demoOnly) {
+      if (demoState.couple.coins < cost) {
+        notify('error', `Cần ${cost} xu để mở thêm ô sản xuất!`);
+        return;
+      }
+      soundEngine.playFactoryBuild();
+      mutateDemo((s) => ({
+        ...s,
+        couple: { ...s.couple, coins: s.couple.coins - cost, xp: s.couple.xp + 20 },
+        factories: s.factories.map((f) =>
+          f.id === factoryId ? { ...f, slotCount: Math.min(5, f.slotCount + 1), level: Math.min(5, f.level + 1) } : f
+        ),
+      }));
+      notify('success', `✨ Đã mở thêm ô hàng đợi (${Math.min(5, st.slotCount + 1)}/5)!`);
+    } else {
+      const ok = await upgradeFactorySlots(factoryId);
+      if (ok) soundEngine.playFactoryBuild();
+    }
+  };
+
+  const handleStartCraft = async (factoryId: FactoryId, recipeId: string) => {
     const def = FACTORY_CATALOG.find((f) => f.id === factoryId);
     const rec = def?.recipes.find((r) => r.id === recipeId);
     if (!def || !rec) return;
     if (demoOnly) {
+      const curFactory = demoState.factories.find((f) => f.id === factoryId);
+      if (!curFactory) return;
+      if (curFactory.jobs.length >= curFactory.slotCount) {
+        notify('error', `Hàng đợi đã đầy (${curFactory.jobs.length}/${curFactory.slotCount})! Hãy thu hoạch hoặc mở thêm ô.`);
+        return;
+      }
       const hasAll = rec.ingredients.every((ing) => (demoState.inventories[ing.itemId] ?? 0) >= ing.qty);
       if (!hasAll) {
         notify('error', 'Chưa đủ nguyên liệu trong kho!');
         return;
       }
-      const now = new Date().toISOString();
-      const readyAt = new Date(Date.now() + rec.durationSec * 1000).toISOString();
+      const lastReadyMs = curFactory.jobs.reduce((max, j) => Math.max(max, Date.parse(j.readyAt)), Date.now());
+      const startMs = Math.max(Date.now(), lastReadyMs);
+      const startedAt = new Date(startMs).toISOString();
+      const readyAt = new Date(startMs + rec.durationSec * 1000).toISOString();
+      const newJob: FactoryJobState = {
+        id: `demo-job-${Date.now()}-${Math.floor(Math.random() * 999)}`,
+        recipeId: rec.id,
+        outputItemId: rec.outputItemId,
+        outputQty: rec.outputQty,
+        coinBonus: rec.coinBonus,
+        xpReward: rec.xpReward,
+        startedAt,
+        readyAt,
+      };
       mutateDemo((s) => {
         const inv = { ...s.inventories };
         for (const ing of rec.ingredients) {
@@ -499,92 +574,225 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
         return {
           ...s,
           inventories: inv,
-          factories: s.factories.map((f) =>
-            f.id === factoryId ? { ...f, activeRecipeId: recipeId, startedAt: now, readyAt } : f
-          ),
+          factories: s.factories.map((f) => {
+            if (f.id !== factoryId) return f;
+            const nextJobs = [...f.jobs, newJob].sort((a, b) => Date.parse(a.readyAt) - Date.parse(b.readyAt));
+            const head = nextJobs[0] ?? null;
+            return {
+              ...f,
+              jobs: nextJobs,
+              activeRecipeId: head?.recipeId ?? null,
+              startedAt: head?.startedAt ?? null,
+              readyAt: head?.readyAt ?? null,
+            };
+          }),
         };
       });
+      soundEngine.playPlace();
+      notify('success', `${rec.emoji} Đã xếp ${rec.nameVi} vào hàng đợi (${rec.durationSec}s)!`);
     } else {
-      const now = new Date().toISOString();
-      const readyAt = new Date(Date.now() + rec.durationSec * 1000).toISOString();
-      mutateExtras((ex) => ({
-        ...ex,
-        factories: ex.factories.map((f) =>
-          f.id === factoryId ? { ...f, activeRecipeId: recipeId, startedAt: now, readyAt } : f
-        ),
-      }));
+      const ok = await startFactoryJob(factoryId, recipeId);
+      if (ok) soundEngine.playPlace();
     }
-    soundEngine.playPlace();
-    notify('success', `${rec.emoji} Đang chế biến ${rec.nameVi} (${rec.durationSec}s)!`);
   };
 
-  const handleCollectFactory = (factoryId: FactoryId) => {
+  const handleCollectJob = async (factoryId: FactoryId, job: FactoryJobState) => {
     const def = FACTORY_CATALOG.find((f) => f.id === factoryId);
-    const fState: FactoryRuntimeState | undefined = currentExtras.factories.find((x) => x.id === factoryId);
-    const rec = def?.recipes.find((r) => r.id === fState?.activeRecipeId);
-    if (!def || !fState || !rec) return;
-    soundEngine.playHarvest();
+    const rec = def?.recipes.find((r) => r.id === job.recipeId);
     if (demoOnly) {
+      soundEngine.playHarvest();
       mutateDemo((s) => {
         const inv = { ...s.inventories };
-        inv[rec.outputItemId] = (inv[rec.outputItemId] ?? 0) + rec.outputQty;
+        inv[job.outputItemId] = (inv[job.outputItemId] ?? 0) + job.outputQty;
         return {
           ...s,
           inventories: inv,
-          couple: { ...s.couple, coins: s.couple.coins + rec.coinBonus, xp: s.couple.xp + rec.xpReward },
-          factories: s.factories.map((f) =>
-            f.id === factoryId
-              ? { ...f, activeRecipeId: null, startedAt: null, readyAt: null, totalProduced: f.totalProduced + 1 }
-              : f
-          ),
+          couple: { ...s.couple, coins: s.couple.coins + job.coinBonus, xp: s.couple.xp + job.xpReward },
+          factories: s.factories.map((f) => {
+            if (f.id !== factoryId) return f;
+            const nextJobs = f.jobs.filter((j) => j.id !== job.id);
+            const head = nextJobs[0] ?? null;
+            return {
+              ...f,
+              jobs: nextJobs,
+              activeRecipeId: head?.recipeId ?? null,
+              startedAt: head?.startedAt ?? null,
+              readyAt: head?.readyAt ?? null,
+              totalProduced: f.totalProduced + job.outputQty,
+            };
+          }),
         };
       });
+      notify('success', `✨ Đã nhận ${job.outputQty}x ${rec?.nameVi ?? 'sản phẩm'} (+${job.coinBonus} xu)!`);
     } else {
-      mutateExtras((ex) => ({
-        ...ex,
-        factories: ex.factories.map((f) =>
-          f.id === factoryId
-            ? { ...f, activeRecipeId: null, startedAt: null, readyAt: null, totalProduced: f.totalProduced + 1 }
-            : f
-        ),
-      }));
+      const ok = await collectFactoryJob(job.id);
+      if (ok) soundEngine.playHarvest();
     }
-    notify('success', `✨ Đã nhận ${rec.outputQty}x ${rec.nameVi} (+${rec.coinBonus} xu)!`);
   };
 
-  // ---- Garden Decor Purchase & Placement ----
-  const handlePlaceYardDecor = (decorId: string) => {
-    const def = YARD_DECOR_CATALOG.find((d) => d.id === decorId);
-    if (!def) return;
-    if (demoOnly && (demoState.couple.coins < def.cost)) {
-      notify('error', `Cần ${def.cost} xu để mua ${def.nameVi}!`);
+  const handleCollectFactory = (factoryId: FactoryId) => {
+    const fState = activeFactoriesRef.current.find((x) => x.id === factoryId);
+    const readyJob = fState?.jobs.find((j) => getRemainingSeconds(j.readyAt) === 0);
+    if (readyJob) {
+      void handleCollectJob(factoryId, readyJob);
+    } else {
+      setOpenFactoryId(factoryId);
+    }
+  };
+
+  // ---- Order Board & Delivery Truck Action ----
+  const handleFulfillOrder = async (order: OrderItem) => {
+    const canFulfill = order.requirements.every((r) => (activeInventories[r.item_id] ?? 0) >= r.qty);
+    if (!canFulfill) {
+      notify('error', 'Chưa đủ nguyên liệu để giao đơn này!');
       return;
     }
-    soundEngine.playPlace();
     if (demoOnly) {
       mutateDemo((s) => {
-        const nextDecor = [
-          ...s.yardDecor.filter((d) => d.slotIndex !== selectedDecorSlot),
-          { slotIndex: selectedDecorSlot, decorId },
-        ];
+        const inv = { ...s.inventories };
+        for (const r of order.requirements) {
+          inv[r.item_id] = Math.max(0, (inv[r.item_id] ?? 0) - r.qty);
+        }
+        const remaining = s.orders.filter((o) => o.id !== order.id);
         return {
           ...s,
-          couple: { ...s.couple, coins: s.couple.coins - def.cost, xp: s.couple.xp + 20 },
-          yardDecor: nextDecor,
+          inventories: inv,
+          orders: [...remaining, createReplacementDemoOrder(Date.now() + remaining.length)],
+          couple: {
+            ...s.couple,
+            coins: s.couple.coins + order.reward_coins,
+            hearts: s.couple.hearts + order.reward_hearts,
+            xp: s.couple.xp + order.reward_xp,
+          },
         };
       });
+      setShowOrdersModal(false);
+      uiEvents.emit('truck:deliver', { orderId: order.id });
+      notify('success', `🚚 Xe tải đang giao đơn ${order.customer_name}! (+${order.reward_coins} xu)`);
     } else {
-      mutateExtras((ex) => ({
-        ...ex,
+      const ok = await fulfillOrder(order.id);
+      if (ok) {
+        setShowOrdersModal(false);
+        uiEvents.emit('truck:deliver', { orderId: order.id });
+      }
+    }
+  };
+
+  // ---- Quick Shop Actions (Seeds / Sell / Animals) ----
+  const handleQuickBuyItem = async (itemId: string, qty = 1) => {
+    const item = activeWorld.items.find((i) => i.id === itemId);
+    if (!item || item.buy_price <= 0) return;
+    if (demoOnly) {
+      const cost = item.buy_price * qty;
+      if (demoState.couple.coins < cost) {
+        notify('error', `Không đủ xu (cần ${cost} xu)!`);
+        return;
+      }
+      soundEngine.playPlace();
+      mutateDemo((s) => ({
+        ...s,
+        couple: { ...s.couple, coins: s.couple.coins - cost },
+        inventories: { ...s.inventories, [itemId]: (s.inventories[itemId] ?? 0) + qty },
+      }));
+      notify('success', `Đã mua ${qty}x ${item.name_vi}!`);
+    } else {
+      await buyItem(itemId, qty);
+    }
+  };
+
+  const handleQuickSellItem = async (itemId: string, qty = 1) => {
+    const item = activeWorld.items.find((i) => i.id === itemId);
+    if (!item || item.sell_price <= 0) return;
+    if (demoOnly) {
+      if ((demoState.inventories[itemId] ?? 0) < qty) return;
+      const earned = item.sell_price * qty;
+      soundEngine.playHarvest();
+      mutateDemo((s) => {
+        const inv = { ...s.inventories };
+        inv[itemId] = Math.max(0, (inv[itemId] ?? 0) - qty);
+        if (inv[itemId] === 0) delete inv[itemId];
+        return {
+          ...s,
+          couple: { ...s.couple, coins: s.couple.coins + earned, xp: s.couple.xp + qty * 2 },
+          inventories: inv,
+        };
+      });
+      notify('success', `Đã bán ${qty}x ${item.name_vi} (+${earned} xu)!`);
+    } else {
+      await sellItem(itemId, qty);
+    }
+  };
+
+  const handleQuickBuyAnimal = async (species: AnimalSpecies, name: string) => {
+    const meta = ANIMAL_META[species];
+    if (demoOnly) {
+      if (demoState.couple.coins < meta.cost) {
+        notify('error', `Cần ${meta.cost} xu để mua ${meta.label}!`);
+        return;
+      }
+      soundEngine.playFactoryBuild();
+      const prodMap: Record<AnimalSpecies, string> = {
+        chicken: 'prod_egg',
+        duck: 'prod_duck_egg',
+        cow: 'prod_milk',
+        pig: 'prod_truffle',
+        sheep: 'prod_wool',
+        goat: 'prod_goat_milk',
+      };
+      mutateDemo((s) => ({
+        ...s,
+        couple: { ...s.couple, coins: s.couple.coins - meta.cost, xp: s.couple.xp + 25 },
+        farmAnimals: [
+          ...s.farmAnimals,
+          {
+            id: `demo-animal-${Date.now()}`,
+            couple_id: 'demo-couple-local',
+            farm_id: 'demo-farm-local',
+            species,
+            name: name.trim() || meta.label,
+            product_item_id: prodMap[species],
+            production_seconds: 35,
+            fed_at: null,
+            product_ready_at: null,
+            happiness: 85,
+            total_collected: 0,
+          },
+        ],
+      }));
+      notify('success', `Chào mừng ${name || meta.label} về chuồng trại!`);
+    } else {
+      await buyAnimal(species, name.trim() || meta.label);
+    }
+  };
+
+  // ---- Garden Decor Purchase & Placement (Server-Authoritative!) ----
+  const handlePlaceYardDecor = async (decorId: string) => {
+    const def = YARD_DECOR_CATALOG.find((d) => d.id === decorId);
+    if (!def) return;
+    if (demoOnly) {
+      if (demoState.couple.coins < def.cost) {
+        notify('error', `Cần ${def.cost} xu để mua ${def.nameVi}!`);
+        return;
+      }
+      soundEngine.playPlace();
+      mutateDemo((s) => ({
+        ...s,
+        couple: { ...s.couple, coins: s.couple.coins - def.cost, xp: s.couple.xp + 20 },
         yardDecor: [
-          ...ex.yardDecor.filter((d) => d.slotIndex !== selectedDecorSlot),
+          ...s.yardDecor.filter((d) => d.slotIndex !== selectedDecorSlot),
           { slotIndex: selectedDecorSlot, decorId },
         ],
       }));
+      const slotLabel = YARD_DECOR_SLOTS.find((sl) => sl.slotIndex === selectedDecorSlot)?.label ?? 'sân vườn';
+      notify('success', `${def.emoji} Đã đặt ${def.nameVi} tại ${slotLabel}!`);
+      setShowShopModal(false);
+    } else {
+      const ok = await placeYardDecor(decorId, selectedDecorSlot);
+      if (ok) {
+        soundEngine.playPlace();
+        setShowShopModal(false);
+      }
     }
-    const slotLabel = YARD_DECOR_SLOTS.find((sl) => sl.slotIndex === selectedDecorSlot)?.label ?? 'sân vườn';
-    notify('success', `${def.emoji} Đã đặt ${def.nameVi} tại ${slotLabel}!`);
-    setShowShopModal(false);
   };
 
   const handleWheelAction = (actionId: string) => {
@@ -600,9 +808,17 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
     } else if (actionId === 'style') {
       if (!demoOnly) setActiveTab('pet');
       else notify('info', 'Tùy chỉnh phụ kiện mở khóa khi kết nối Supabase.');
-    } else if (actionId === 'open_shop') {
-      setShopTab('decor');
+    } else if (actionId === 'open_shop' || actionId === 'open_seeds') {
+      setShopTab('seeds');
       setShowShopModal(true);
+    } else if (actionId === 'open_sell') {
+      setShopTab('sell');
+      setShowShopModal(true);
+    } else if (actionId === 'open_animals') {
+      setShopTab('animals');
+      setShowShopModal(true);
+    } else if (actionId === 'open_orders') {
+      setShowOrdersModal(true);
     } else if (actionId === 'open_decor_shop') {
       setShopTab('decor');
       setShowShopModal(true);
@@ -650,7 +866,9 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const activePet = activePets.find((p) => p.id === activePetId) ?? activePets[0];
   const foodItems = activeWorld.items.filter((i) => i.category === 'pet_food');
   const openFactoryDef = openFactoryId ? FACTORY_CATALOG.find((f) => f.id === openFactoryId) : null;
-  const openFactoryState = openFactoryId ? currentExtras.factories.find((x) => x.id === openFactoryId) : null;
+  const openFactoryState = openFactoryId ? activeFactories.find((x) => x.id === openFactoryId) : null;
+  const seedItems = activeWorld.items.filter((i) => i.category === 'seed' && i.buy_price > 0);
+  const sellableItems = activeWorld.items.filter((i) => i.sell_price > 0 && (activeInventories[i.id] ?? 0) > 0);
 
   return (
     <div
@@ -708,6 +926,12 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
               </div>
             </>
           )}
+          {!demoOnly && (
+            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[#fffaf5]/92 border border-[#f2dce2] text-[11px] font-extrabold text-[#442c38] shadow-sm backdrop-blur">
+              <span className={`w-2 h-2 rounded-full ${partnerOnline ? 'bg-[#4fb06d] animate-pulse' : 'bg-[#c9b4bc]'}`} />
+              <span>{partnerOnline ? 'Người yêu online' : 'Đợi người yêu'}</span>
+            </div>
+          )}
           {fpsInfo && (
             <span className="hidden sm:inline-flex px-2 py-1 rounded-full bg-[#2a2026]/65 text-white text-[10px] font-bold">
               {fpsInfo.fps} FPS • {fpsInfo.renderer}
@@ -718,16 +942,30 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
         {/* Shop/Build + Scene Switch + Audio + Low Perf */}
         <div {...stopCanvasEvent} className="flex items-center gap-1.5 pointer-events-auto shrink-0">
           {activeScene === 'yard' && (
-            <button
-              onClick={() => {
-                setShopTab('decor');
-                setShowShopModal(true);
-              }}
-              className="px-3 py-1.5 rounded-full bg-[#fff2e6]/96 border border-[#f0c79e] shadow-sm text-xs font-extrabold text-[#9a5318] flex items-center gap-1 whitespace-nowrap active:scale-95 transition-transform"
-            >
-              <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-              <span>Xây &amp; Decor</span>
-            </button>
+            <>
+              <button
+                onClick={() => setShowOrdersModal(true)}
+                className="relative px-2.5 py-1.5 rounded-full bg-[#eef8f0]/96 border border-[#a9d9b7] shadow-sm text-xs font-extrabold text-[#2e6e44] flex items-center gap-1 whitespace-nowrap active:scale-95 transition-transform"
+              >
+                <Truck className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">Đơn hàng</span>
+                {ordersReadyCount > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#e55e82] text-white text-[10px] font-black grid place-items-center shadow-sm">
+                    {ordersReadyCount}
+                  </span>
+                )}
+              </button>
+              <button
+                onClick={() => {
+                  setShopTab('seeds');
+                  setShowShopModal(true);
+                }}
+                className="px-3 py-1.5 rounded-full bg-[#fff2e6]/96 border border-[#f0c79e] shadow-sm text-xs font-extrabold text-[#9a5318] flex items-center gap-1 whitespace-nowrap active:scale-95 transition-transform"
+              >
+                <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">Cửa hàng</span>
+              </button>
+            </>
           )}
 
           <button
@@ -998,20 +1236,85 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
         </div>
       )}
 
-      {/* Hay Day Factory Production Modal */}
+      {/* Order Board & Delivery Truck Modal */}
+      {showOrdersModal && (
+        <div className="fixed inset-0 z-50 bg-black/45 flex items-end sm:items-center justify-center p-3">
+          <div className="w-full max-w-md card-cozy p-4 space-y-3 anim-pop max-h-[85dvh] flex flex-col">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-black flex items-center gap-1.5">
+                <Truck className="w-4 h-4 text-[var(--accent-mint)]" />
+                Bảng Đơn Hàng Xe Tải
+              </h2>
+              <button onClick={() => setShowOrdersModal(false)} aria-label="Đóng">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="overflow-y-auto pr-1 space-y-2.5 flex-1">
+              {activeOrders.length === 0 && (
+                <p className="text-xs text-center text-[var(--text-muted)] py-6">
+                  Hiện chưa có đơn hàng nào đang mở.
+                </p>
+              )}
+              {activeOrders.map((order) => {
+                const canFulfill = order.requirements.every((r) => (activeInventories[r.item_id] ?? 0) >= r.qty);
+                return (
+                  <div key={order.id} className="p-3 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-black">🛍️ {order.customer_name}</p>
+                      <span className="text-[11px] font-extrabold text-[var(--accent-amber)]">
+                        +{order.reward_coins} xu • +{order.reward_hearts} tim • +{order.reward_xp} XP
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {order.requirements.map((r) => {
+                        const have = activeInventories[r.item_id] ?? 0;
+                        const enough = have >= r.qty;
+                        const itemDef = activeWorld.items.find((it) => it.id === r.item_id);
+                        return (
+                          <span
+                            key={r.item_id}
+                            className={`px-2 py-1 rounded-xl text-[11px] font-bold ${
+                              enough
+                                ? 'bg-[var(--accent-mint-soft)] text-[var(--accent-mint)]'
+                                : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border border-[var(--border-soft)]'
+                            }`}
+                          >
+                            {ITEM_EMOJI[r.item_id] ?? '📦'} {itemDef?.name_vi ?? r.item_id} {have}/{r.qty}
+                          </span>
+                        );
+                      })}
+                    </div>
+                    <button
+                      disabled={!canFulfill}
+                      onClick={() => void handleFulfillOrder(order)}
+                      className="w-full btn-primary py-2 text-xs disabled:opacity-50"
+                    >
+                      {canFulfill ? '🚚 Giao hàng bằng xe tải ngay!' : 'Chưa đủ nguyên liệu'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Hay Day Multi-Slot Factory Production Modal */}
       {openFactoryDef && openFactoryState && (
         <div className="fixed inset-0 z-50 bg-black/45 flex items-end sm:items-center justify-center p-3">
-          <div className="w-full max-w-sm card-cozy p-5 space-y-3.5 anim-pop">
+          <div className="w-full max-w-sm card-cozy p-4 space-y-3 anim-pop max-h-[86dvh] flex flex-col">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 min-w-0">
                 <img
                   src={`./game-assets/sprites/${openFactoryDef.texture}.png`}
                   alt={openFactoryDef.nameVi}
-                  className="w-12 h-12 object-contain"
+                  className="w-12 h-12 object-contain shrink-0"
                 />
-                <div>
-                  <h2 className="text-base font-black">{openFactoryDef.nameVi}</h2>
-                  <p className="text-[10px] text-[var(--text-secondary)]">{openFactoryDef.descriptionVi}</p>
+                <div className="min-w-0">
+                  <h2 className="text-base font-black truncate">{openFactoryDef.nameVi}</h2>
+                  <p className="text-[10px] text-[var(--text-secondary)]">
+                    Hàng đợi: {openFactoryState.jobs.length}/{openFactoryState.slotCount} ô • Đã làm {openFactoryState.totalProduced}
+                  </p>
                 </div>
               </div>
               <button onClick={() => setOpenFactoryId(null)} aria-label="Đóng">
@@ -1022,145 +1325,258 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
             {!openFactoryState.isBuilt ? (
               <div className="p-4 rounded-2xl bg-[#fff6eb] border border-[#f0d0ab] text-center space-y-3">
                 <p className="text-xs font-bold text-[#7c512a]">
-                  Mở khóa nhà máy này để tự động chế biến sản phẩm bán giá cao!
+                  {openFactoryDef.descriptionVi}
                 </p>
                 <button
-                  onClick={() => handleBuildFactory(openFactoryDef.id)}
+                  onClick={() => void handleBuildFactory(openFactoryDef.id)}
                   className="w-full btn-primary py-2.5 text-sm"
                 >
                   🏗️ Xây dựng ngay ({openFactoryDef.buildCost} xu)
                 </button>
               </div>
-            ) : openFactoryState.activeRecipeId && openFactoryState.readyAt ? (
-              (() => {
-                const rec = openFactoryDef.recipes.find((r) => r.id === openFactoryState.activeRecipeId);
-                const rem = getRemainingSeconds(openFactoryState.readyAt);
-                return (
-                  <div className="p-4 rounded-2xl bg-[var(--bg-surface-mint)] border border-[var(--border-soft)] text-center space-y-2.5">
-                    <span className="text-4xl inline-block anim-breathe">{rec?.emoji ?? '✨'}</span>
-                    <p className="text-sm font-black">{rec?.nameVi}</p>
-                    <p className="text-xs font-bold text-[var(--text-secondary)]">
-                      {rem === 0 ? 'Đã hoàn thành! Nhận ngay nhé ✨' : `Đang sản xuất... còn ${rem}s`}
-                    </p>
-                    {rem === 0 && (
+            ) : (
+              <div className="space-y-3 overflow-y-auto pr-1 flex-1">
+                {/* Active Queue Slots */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-[11px] font-black text-[var(--text-secondary)]">Hàng đợi sản xuất</p>
+                    {openFactoryState.slotCount < 5 && (
                       <button
-                        onClick={() => {
-                          handleCollectFactory(openFactoryDef.id);
-                          setOpenFactoryId(null);
-                        }}
-                        className="w-full btn-primary py-2.5 text-xs"
+                        onClick={() => void handleUpgradeFactorySlots(openFactoryDef.id)}
+                        className="text-[10px] font-extrabold text-[var(--accent-pink)]"
                       >
-                        Nhận +{rec?.outputQty} sản phẩm &amp; +{rec?.coinBonus} xu
+                        + Mở ô ({90 * openFactoryState.slotCount} xu)
                       </button>
                     )}
                   </div>
-                );
-              })()
-            ) : (
-              <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-                {openFactoryDef.recipes.map((rec) => {
-                  const enough =
-                    !demoOnly ||
-                    rec.ingredients.every((ing) => (activeWorld.inventories[ing.itemId] ?? 0) >= ing.qty);
-                  return (
-                    <div
-                      key={rec.id}
-                      className="p-3 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-xs font-extrabold">
-                          {rec.emoji} {rec.nameVi} <span className="text-[var(--accent-pink)]">x{rec.outputQty}</span>
-                        </p>
-                        <p className="text-[10px] text-[var(--text-secondary)]">
-                          {rec.ingredients
-                            .map((ing) => `${ing.labelVi} ${activeWorld.inventories[ing.itemId] ?? 0}/${ing.qty}`)
-                            .join(' • ')}{' '}
-                          • {rec.durationSec}s
-                        </p>
-                      </div>
-                      <button
-                        disabled={!enough}
-                        onClick={() => handleStartCraft(openFactoryDef.id, rec.id)}
-                        className="btn-primary px-3 py-1.5 text-xs shrink-0"
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {Array.from({ length: openFactoryState.slotCount }).map((_, idx) => {
+                      const job = openFactoryState.jobs[idx];
+                      if (!job) {
+                        return (
+                          <div key={idx} className="p-2.5 rounded-xl border border-dashed border-[var(--border-soft)] bg-[var(--bg-surface-soft)]/50 text-center text-[10px] font-bold text-[var(--text-muted)]">
+                            Ô trống #{idx + 1}
+                          </div>
+                        );
+                      }
+                      const rec = openFactoryDef.recipes.find((r) => r.id === job.recipeId);
+                      const rem = getRemainingSeconds(job.readyAt);
+                      const ready = rem === 0;
+                      return (
+                        <button
+                          key={job.id}
+                          disabled={!ready}
+                          onClick={() => void handleCollectJob(openFactoryDef.id, job)}
+                          className={`p-2 rounded-xl border text-center space-y-0.5 ${
+                            ready
+                              ? 'bg-[var(--accent-pink-soft)] border-[var(--accent-pink)] active:scale-95'
+                              : 'bg-[var(--bg-surface-mint)] border-[var(--border-soft)]'
+                          }`}
+                        >
+                          <p className="text-xs font-black">{rec?.emoji ?? '✨'} {rec?.nameVi ?? 'Sản phẩm'}</p>
+                          <p className={`text-[10px] font-extrabold ${ready ? 'text-[var(--accent-pink)]' : 'text-[var(--text-secondary)]'}`}>
+                            {ready ? `Nhận x${job.outputQty}!` : formatCountdown(rem)}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Recipe List */}
+                <div className="space-y-2">
+                  <p className="text-[11px] font-black text-[var(--text-secondary)]">Chọn món để xếp hàng</p>
+                  {openFactoryDef.recipes.map((rec) => {
+                    const hasAll = rec.ingredients.every((ing) => (activeInventories[ing.itemId] ?? 0) >= ing.qty);
+                    const queueFull = openFactoryState.jobs.length >= openFactoryState.slotCount;
+                    return (
+                      <div
+                        key={rec.id}
+                        className="p-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] flex items-center justify-between gap-2"
                       >
-                        Làm
-                      </button>
-                    </div>
-                  );
-                })}
+                        <div className="min-w-0">
+                          <p className="text-xs font-extrabold">
+                            {rec.emoji} {rec.nameVi} <span className="text-[var(--accent-pink)]">x{rec.outputQty}</span>
+                          </p>
+                          <p className="text-[10px] text-[var(--text-secondary)]">
+                            {rec.ingredients
+                              .map((ing) => `${ing.labelVi} ${activeInventories[ing.itemId] ?? 0}/${ing.qty}`)
+                              .join(' • ')}{' '}
+                            • {rec.durationSec}s
+                          </p>
+                        </div>
+                        <button
+                          disabled={!hasAll || queueFull}
+                          onClick={() => void handleStartCraft(openFactoryDef.id, rec.id)}
+                          className="btn-primary px-3 py-1.5 text-xs shrink-0 disabled:opacity-50"
+                        >
+                          {queueFull ? 'Đầy' : 'Làm'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* Expanded Garden Decor, Factories & Fish Collection Modal */}
+      {/* Unified Farm Shop, Factories, Garden Decor & Fish Log Modal */}
       {showShopModal && (
         <div className="fixed inset-0 z-50 bg-black/45 flex items-end sm:items-center justify-center p-3">
           <div className="w-full max-w-md card-cozy p-4 space-y-3 anim-pop max-h-[85dvh] flex flex-col">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-black flex items-center gap-1.5">
                 <Sparkles className="w-4 h-4 text-[var(--accent-amber)]" />
-                Mở rộng khu vườn
+                Cửa Hàng &amp; Mở Rộng
               </h2>
               <button onClick={() => setShowShopModal(false)} aria-label="Đóng">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="grid grid-cols-3 p-1 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)]">
-              <button
-                onClick={() => setShopTab('decor')}
-                className={`py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1 ${
-                  shopTab === 'decor' ? 'bg-[var(--bg-surface)] text-[var(--accent-pink)] shadow-sm' : 'text-[var(--text-muted)]'
-                }`}
-              >
-                <Paintbrush className="w-3.5 h-3.5" />
-                Decor
-              </button>
-              <button
-                onClick={() => setShopTab('factories')}
-                className={`py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1 ${
-                  shopTab === 'factories' ? 'bg-[var(--bg-surface)] text-[var(--accent-amber)] shadow-sm' : 'text-[var(--text-muted)]'
-                }`}
-              >
-                <Factory className="w-3.5 h-3.5" />
-                Nhà máy
-              </button>
-              <button
-                onClick={() => setShopTab('fish')}
-                className={`py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1 ${
-                  shopTab === 'fish' ? 'bg-[var(--bg-surface)] text-[#2c729c] shadow-sm' : 'text-[var(--text-muted)]'
-                }`}
-              >
-                <Fish className="w-3.5 h-3.5" />
-                Sổ cá
-              </button>
+            <div className="flex gap-1 overflow-x-auto no-scrollbar p-1 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)]">
+              {(
+                [
+                  { key: 'seeds', label: 'Hạt giống', icon: Sprout },
+                  { key: 'sell', label: 'Bán hàng', icon: Coins },
+                  { key: 'animals', label: 'Vật nuôi', icon: Heart },
+                  { key: 'factories', label: 'Nhà máy', icon: Factory },
+                  { key: 'decor', label: 'Decor', icon: Paintbrush },
+                  { key: 'fish', label: 'Sổ cá', icon: Fish },
+                ] as const
+              ).map(({ key, label, icon: Icon }) => (
+                <button
+                  key={key}
+                  onClick={() => setShopTab(key)}
+                  className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold flex items-center gap-1 ${
+                    shopTab === key
+                      ? 'bg-[var(--bg-surface)] text-[var(--accent-pink)] shadow-sm'
+                      : 'text-[var(--text-muted)]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {label}
+                </button>
+              ))}
             </div>
 
-            <div className="overflow-y-auto pr-1 space-y-2.5 flex-1">
+            <div className="overflow-y-auto pr-1 space-y-2 flex-1">
+              {shopTab === 'seeds' &&
+                seedItems.map((it) => (
+                  <div
+                    key={it.id}
+                    className="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)]"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-xl">{ITEM_EMOJI[it.id] ?? '🌱'}</span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold truncate">
+                          {it.name_vi} <span className="text-[var(--text-muted)]">(Kho: {activeInventories[it.id] ?? 0})</span>
+                        </p>
+                        <p className="text-[10px] text-[var(--text-secondary)] truncate">{it.description_vi}</p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => void handleQuickBuyItem(it.id, 1)}
+                      className="btn-primary px-3 py-1.5 text-xs shrink-0"
+                    >
+                      {it.buy_price} xu
+                    </button>
+                  </div>
+                ))}
+
+              {shopTab === 'sell' && (
+                <>
+                  {sellableItems.length === 0 ? (
+                    <p className="text-xs text-center text-[var(--text-muted)] py-6">
+                      Kho chưa có nông sản để bán. Hãy thu hoạch cây trồng nhé!
+                    </p>
+                  ) : (
+                    sellableItems.map((it) => {
+                      const qty = activeInventories[it.id] ?? 0;
+                      return (
+                        <div
+                          key={it.id}
+                          className="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)]"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-xl">{ITEM_EMOJI[it.id] ?? '📦'}</span>
+                            <div className="min-w-0">
+                              <p className="text-xs font-extrabold truncate">
+                                {it.name_vi} <span className="text-[var(--accent-pink)]">x{qty}</span>
+                              </p>
+                              <p className="text-[10px] text-[var(--text-secondary)]">Thu mua: {it.sell_price} xu/cái</p>
+                            </div>
+                          </div>
+                          <button
+                            onClick={() => void handleQuickSellItem(it.id, 1)}
+                            className="btn-soft px-3 py-1.5 text-xs shrink-0 text-[var(--accent-mint)]"
+                          >
+                            Bán 1 (+{it.sell_price})
+                          </button>
+                        </div>
+                      );
+                    })
+                  )}
+                </>
+              )}
+
+              {shopTab === 'animals' && (
+                <div className="space-y-2.5">
+                  <input
+                    type="text"
+                    maxLength={24}
+                    value={newAnimalName}
+                    onChange={(e) => setNewAnimalName(e.target.value)}
+                    placeholder="Đặt tên cho vật nuôi..."
+                    className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-xs"
+                  />
+                  <div className="grid grid-cols-3 gap-2">
+                    {(Object.keys(ANIMAL_META) as AnimalSpecies[]).map((sp) => {
+                      const m = ANIMAL_META[sp];
+                      return (
+                        <button
+                          key={sp}
+                          onClick={() => void handleQuickBuyAnimal(sp, newAnimalName)}
+                          className="p-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-center space-y-0.5 active:scale-95 transition-transform"
+                        >
+                          <span className="text-2xl">{m.emoji}</span>
+                          <p className="text-[11px] font-extrabold">{m.label}</p>
+                          <p className="text-[10px] font-bold text-[var(--accent-amber)]">{m.cost} xu</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {shopTab === 'decor' && (
                 <>
                   <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
-                    {YARD_DECOR_SLOTS.map((sl) => (
-                      <button
-                        key={sl.slotIndex}
-                        onClick={() => setSelectedDecorSlot(sl.slotIndex)}
-                        className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
-                          selectedDecorSlot === sl.slotIndex
-                            ? 'bg-[var(--accent-pink-soft)] border-[var(--accent-pink)] text-[var(--accent-pink)]'
-                            : 'bg-[var(--bg-surface-soft)] border-transparent text-[var(--text-secondary)]'
-                        }`}
-                      >
-                        #{sl.slotIndex + 1} {sl.label}
-                      </button>
-                    ))}
+                    {YARD_DECOR_SLOTS.map((sl) => {
+                      const has = activeYardDecor.some((d) => d.slotIndex === sl.slotIndex);
+                      return (
+                        <button
+                          key={sl.slotIndex}
+                          onClick={() => setSelectedDecorSlot(sl.slotIndex)}
+                          className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                            selectedDecorSlot === sl.slotIndex
+                              ? 'bg-[var(--accent-pink-soft)] border-[var(--accent-pink)] text-[var(--accent-pink)]'
+                              : 'bg-[var(--bg-surface-soft)] border-transparent text-[var(--text-secondary)]'
+                          }`}
+                        >
+                          {has ? '● ' : ''}#{sl.slotIndex + 1} {sl.label}
+                        </button>
+                      );
+                    })}
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     {YARD_DECOR_CATALOG.map((d) => (
                       <button
                         key={d.id}
-                        onClick={() => handlePlaceYardDecor(d.id)}
+                        onClick={() => void handlePlaceYardDecor(d.id)}
                         className="p-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] flex flex-col items-center gap-1 text-center active:scale-95 transition-transform"
                       >
                         <img
@@ -1178,7 +1594,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 
               {shopTab === 'factories' &&
                 FACTORY_CATALOG.map((f) => {
-                  const st = currentExtras.factories.find((x) => x.id === f.id);
+                  const st = activeFactories.find((x) => x.id === f.id);
                   const built = Boolean(st?.isBuilt);
                   return (
                     <div
@@ -1192,7 +1608,9 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                           className="w-12 h-12 object-contain shrink-0"
                         />
                         <div className="min-w-0">
-                          <p className="text-xs font-extrabold truncate">{f.nameVi}</p>
+                          <p className="text-xs font-extrabold truncate">
+                            {f.nameVi} {built && <span className="text-[var(--accent-mint)]">({st?.jobs.length ?? 0}/{st?.slotCount ?? 2})</span>}
+                          </p>
                           <p className="text-[10px] text-[var(--text-secondary)] truncate">{f.descriptionVi}</p>
                         </div>
                       </div>
@@ -1222,7 +1640,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                   </button>
                   <div className="grid grid-cols-2 gap-2">
                     {FISH_CATALOG.map((fish) => {
-                      const entry = currentExtras.fishCollection.find((c) => c.fishId === fish.id);
+                      const entry = activeFishCollection.find((c) => c.fishId === fish.id);
                       return (
                         <div
                           key={fish.id}
@@ -1250,49 +1668,55 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
         </div>
       )}
 
-      {/* Seed Picker Modal */}
+      {/* Enhanced Seed Picker Modal (shows icons, stock, growth time + instant Buy!) */}
       {seedModalPlotId && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-3">
-          <div className="w-full max-w-sm card-cozy p-4 space-y-3 anim-pop">
+          <div className="w-full max-w-sm card-cozy p-4 space-y-3 anim-pop max-h-[82dvh] flex flex-col">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-black">Chọn hạt giống để gieo</h2>
               <button onClick={() => setSeedModalPlotId(null)} aria-label="Đóng">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2 overflow-y-auto pr-1">
               {activeWorld.crops.map((crop) => {
-                const qty = activeWorld.inventories[crop.seed_item_id] ?? 0;
+                const qty = activeInventories[crop.seed_item_id] ?? 0;
+                const seedItem = activeWorld.items.find((i) => i.id === crop.seed_item_id);
                 return (
-                  <button
+                  <div
                     key={crop.id}
-                    disabled={qty < 1}
-                    onClick={() => handlePlantSeed(crop.id)}
-                    className={`p-3 rounded-2xl border text-left space-y-1 ${
+                    className={`p-2.5 rounded-2xl border space-y-1.5 ${
                       qty > 0
-                        ? 'bg-[var(--bg-surface-mint)] border-[var(--border-soft)] active:scale-95'
-                        : 'bg-[var(--bg-surface-soft)] opacity-50'
+                        ? 'bg-[var(--bg-surface-mint)] border-[var(--border-soft)]'
+                        : 'bg-[var(--bg-surface-soft)] border-[var(--border-soft)]'
                     }`}
                   >
-                    <p className="text-xs font-extrabold">{crop.name_vi}</p>
-                    <p className="text-[10px] font-bold text-[var(--text-secondary)]">
-                      Trong kho: {qty} • {crop.growth_seconds}s
+                    <p className="text-xs font-extrabold flex items-center gap-1">
+                      <span>{CROP_EMOJI[crop.id] ?? '🌱'}</span>
+                      <span className="truncate">{crop.name_vi}</span>
                     </p>
-                  </button>
+                    <p className="text-[10px] font-bold text-[var(--text-secondary)]">
+                      Kho: {qty} • {crop.growth_seconds}s
+                    </p>
+                    {qty > 0 ? (
+                      <button
+                        onClick={() => handlePlantSeed(crop.id)}
+                        className="w-full btn-primary py-1.5 text-[11px]"
+                      >
+                        Gieo hạt
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => void handleQuickBuyItem(crop.seed_item_id, 1)}
+                        className="w-full btn-soft py-1.5 text-[11px]"
+                      >
+                        Mua ({seedItem?.buy_price ?? 15} xu)
+                      </button>
+                    )}
+                  </div>
                 );
               })}
             </div>
-            {!demoOnly && activeWorld.crops.every((c) => (activeWorld.inventories[c.seed_item_id] ?? 0) < 1) && (
-              <button
-                onClick={() => {
-                  setSeedModalPlotId(null);
-                  setActiveTab('farm');
-                }}
-                className="w-full btn-primary py-2.5 text-xs"
-              >
-                Hết hạt giống — Mở Cửa hàng Nông trại
-              </button>
-            )}
           </div>
         </div>
       )}
