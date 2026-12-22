@@ -159,8 +159,11 @@ export interface EngineToUIEvents {
   'broadcast:petMove': RemotePetEvent;
   'broadcast:playerCursor': { x: number; y: number; scene: 'yard' | 'house' };
   'fps:update': { fps: number; renderer: string };
-  'fishing:state': { phase: 'idle' | 'walking' | 'casting' | 'waiting' | 'bite' | 'caught' | 'missed'; fishName?: string; fishEmoji?: string };
+  'fishing:state': { phase: 'idle' | 'walking' | 'casting' | 'waiting' | 'bite' | 'reeling' | 'caught' | 'missed'; fishName?: string; fishEmoji?: string };
   'fishing:catch': import('./catalogV3').RolledCatch;
+  'fishing:sessionStartRequest': undefined;
+  'fishing:reelRequest': { sessionId: string };
+  'fishing:cancelRequest': { sessionId: string };
   'factory:open': { factoryId: import('./catalogV3').FactoryId };
   'factory:collect': { factoryId: import('./catalogV3').FactoryId };
   'decor:slotTapped': { slotIndex: number };
@@ -179,6 +182,9 @@ export interface UIToEngineEvents {
   'fishing:start': { petId?: string };
   'fishing:reel': undefined;
   'fishing:cancel': undefined;
+  'fishing:sessionReady': { sessionId: string; biteDelayMs: number };
+  'fishing:sessionFailed': { message?: string };
+  'fishing:serverResult': { missed: boolean; rolled?: import('./catalogV3').RolledCatch };
   'truck:deliver': { orderId?: string };
   'coop:synergyBurst': { plotIndex: number };
   'plot:plantSelected': { plotId: string; cropId: string };

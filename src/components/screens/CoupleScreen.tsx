@@ -8,7 +8,6 @@ import type { MoodKey } from '@/types/game';
 type CoupleSubTab = 'mailbox' | 'diary' | 'questions' | 'minigame';
 
 const STAMPS = ['💕', '🌸', '🍓', '🌙', '☕', '🐻'];
-const MEMORY_ICONS = ['🍓', '🌸', '🐰', '🌻', '🍰', '💌'];
 
 export const CoupleScreen: React.FC = () => {
   const user = useGameStore((s) => s.user);
@@ -25,7 +24,9 @@ export const CoupleScreen: React.FC = () => {
   const createDiary = useGameStore((s) => s.createDiary);
   const deleteDiary = useGameStore((s) => s.deleteDiary);
   const answerQuestion = useGameStore((s) => s.answerQuestion);
-  const submitMinigame = useGameStore((s) => s.submitMinigame);
+  const startMinigameSession = useGameStore((s) => s.startMinigameSession);
+  const flipMemoryPair = useGameStore((s) => s.flipMemoryPair);
+  const online = useGameStore((s) => s.online);
 
   const [subTab, setSubTab] = useState<CoupleSubTab>('mailbox');
   const [moodNote, setMoodNote] = useState('');
@@ -41,12 +42,18 @@ export const CoupleScreen: React.FC = () => {
   const [draftAnswers, setDraftAnswers] = useState<Record<string, string>>({});
   const [answeringId, setAnsweringId] = useState<string | null>(null);
 
-  // Memory Match mini-game state
-  const [cards, setCards] = useState<{ id: number; icon: string; flipped: boolean; matched: boolean }[]>([]);
+  // Memory Match mini-game state (server-authoritative session)
+  const [cards, setCards] = useState<{ id: number; icon: string | null; flipped: boolean; matched: boolean }[]>([]);
   const [flippedIds, setFlippedIds] = useState<number[]>([]);
   const [moves, setMoves] = useState(0);
   const [gameDone, setGameDone] = useState(false);
   const [rewardConfirmed, setRewardConfirmed] = useState<boolean | null>(null);
+  const [awardedCoins, setAwardedCoins] = useState<number | null>(null);
+  const [gameSessionId, setGameSessionId] = useState<string | null>(null);
+  const [gameLoading, setGameLoading] = useState(false);
+  const [gameError, setGameError] = useState<string | null>(null);
+  const [playsRemaining, setPlaysRemaining] = useState<number | null>(null);
+  const [flipBusy, setFlipBusy] = useState(false);
 
   useEffect(() => {
     if (subTab === 'mailbox') {
@@ -54,52 +61,98 @@ export const CoupleScreen: React.FC = () => {
     }
   }, [subTab, markMessagesRead]);
 
-  const startMemoryGame = () => {
-    const deck = [...MEMORY_ICONS, ...MEMORY_ICONS]
-      .sort(() => Math.random() - 0.5)
-      .map((icon, idx) => ({ id: idx, icon, flipped: false, matched: false }));
-    setCards(deck);
+  const startMemoryGame = async () => {
+    setGameLoading(true);
+    setGameError(null);
     setFlippedIds([]);
     setMoves(0);
     setGameDone(false);
     setRewardConfirmed(null);
+    setAwardedCoins(null);
+    setFlipBusy(false);
+    try {
+      const res = await startMinigameSession('memory_match');
+      if (!res.ok || !res.sessionId) {
+        setGameSessionId(null);
+        setCards([]);
+        setGameError(res.error ?? 'Cần kết nối mạng để bắt đầu ván mới.');
+        return;
+      }
+      const count = res.cardCount && res.cardCount > 0 ? res.cardCount : 12;
+      setGameSessionId(res.sessionId);
+      setPlaysRemaining(res.rewardPlaysRemaining ?? null);
+      setCards(
+        Array.from({ length: count }, (_, idx) => ({
+          id: idx,
+          icon: null,
+          flipped: false,
+          matched: false,
+        }))
+      );
+    } finally {
+      setGameLoading(false);
+    }
   };
 
   useEffect(() => {
-    if (cards.length === 0) startMemoryGame();
-  }, [cards.length]);
+    if (subTab === 'minigame' && !gameSessionId && !gameLoading && !gameError && online) {
+      void startMemoryGame();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subTab, online]);
 
-  const handleFlip = (id: number) => {
-    if (flippedIds.length >= 2) return;
+  const handleFlip = async (id: number) => {
+    if (!gameSessionId || flipBusy || gameDone || flippedIds.length >= 2) return;
     const card = cards.find((c) => c.id === id);
     if (!card || card.flipped || card.matched) return;
 
-    const nextCards = cards.map((c) => (c.id === id ? { ...c, flipped: true } : c));
     const nextFlipped = [...flippedIds, id];
-    setCards(nextCards);
     setFlippedIds(nextFlipped);
+    setCards((prev) => prev.map((c) => (c.id === id ? { ...c, flipped: true } : c)));
 
     if (nextFlipped.length === 2) {
-      setMoves((m) => m + 1);
-      const [a, b] = nextFlipped.map((fid) => nextCards.find((c) => c.id === fid)!);
-      if (a && b && a.icon === b.icon) {
-        const matchedCards = nextCards.map((c) =>
-          c.id === a.id || c.id === b.id ? { ...c, matched: true } : c
+      const [firstId, secondId] = nextFlipped as [number, number];
+      setFlipBusy(true);
+      const res = await flipMemoryPair(gameSessionId, firstId, secondId);
+      if (!res.ok) {
+        setCards((prev) =>
+          prev.map((c) =>
+            c.id === firstId || c.id === secondId ? { ...c, flipped: false, icon: c.matched ? c.icon : null } : c
+          )
         );
-        setCards(matchedCards);
         setFlippedIds([]);
-        if (matchedCards.every((c) => c.matched)) {
+        setFlipBusy(false);
+        return;
+      }
+
+      setMoves(res.movesCount ?? moves + 1);
+      setCards((prev) =>
+        prev.map((c) => {
+          if (c.id === firstId) return { ...c, icon: res.firstIcon ?? null, flipped: true, matched: Boolean(res.matched) };
+          if (c.id === secondId) return { ...c, icon: res.secondIcon ?? null, flipped: true, matched: Boolean(res.matched) };
+          return c;
+        })
+      );
+
+      if (res.matched) {
+        setFlippedIds([]);
+        setFlipBusy(false);
+        if (res.completed) {
           setGameDone(true);
-          const score = Math.max(40, 220 - (moves + 1) * 10);
-          void submitMinigame('memory_match', score).then((ok) => setRewardConfirmed(ok));
+          setRewardConfirmed(true);
+          setAwardedCoins(res.coinsAwarded ?? 0);
+          setPlaysRemaining((prev) => (prev !== null && (res.coinsAwarded ?? 0) > 0 ? Math.max(0, prev - 1) : prev));
         }
       } else {
         setTimeout(() => {
           setCards((prev) =>
-            prev.map((c) => (nextFlipped.includes(c.id) ? { ...c, flipped: false } : c))
+            prev.map((c) =>
+              c.id === firstId || c.id === secondId ? { ...c, flipped: false, icon: null } : c
+            )
           );
           setFlippedIds([]);
-        }, 620);
+          setFlipBusy(false);
+        }, 680);
       }
     }
   };
@@ -421,19 +474,32 @@ export const CoupleScreen: React.FC = () => {
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-sm font-extrabold">Lật Thẻ Khu Vườn</h2>
-              <p className="text-[11px] text-[var(--text-muted)]">Số lượt: {moves} • Tối đa 5 lần nhận thưởng/ngày</p>
+              <p className="text-[11px] text-[var(--text-muted)]">
+                Số lượt: {moves} • Xác minh máy chủ
+                {playsRemaining !== null ? ` • Còn ${playsRemaining}/5 lượt thưởng hôm nay` : ' • Tối đa 5 lượt thưởng/ngày'}
+              </p>
             </div>
-            <button onClick={startMemoryGame} className="btn-soft px-3 py-1.5 text-xs">
-              Chơi lại
+            <button onClick={() => void startMemoryGame()} disabled={gameLoading || !online} className="btn-soft px-3 py-1.5 text-xs disabled:opacity-50">
+              {gameLoading ? '...' : 'Chơi lại'}
             </button>
           </div>
+
+          {!online && (
+            <p className="text-xs text-amber-600 font-bold text-center py-4">
+              Cần kết nối mạng để chơi mini-game nhận thưởng (máy chủ xác minh kết quả).
+            </p>
+          )}
+          {gameError && (
+            <p className="text-xs text-rose-600 font-bold text-center py-3">{gameError}</p>
+          )}
 
           <div className="grid grid-cols-4 gap-2">
             {cards.map((c) => (
               <button
                 key={c.id}
-                onClick={() => handleFlip(c.id)}
-                className={`aspect-square rounded-2xl text-2xl font-bold border transition-all active:scale-95 ${
+                disabled={flipBusy || gameLoading || !online}
+                onClick={() => void handleFlip(c.id)}
+                className={`aspect-square rounded-2xl text-2xl font-bold border transition-all active:scale-95 disabled:opacity-80 ${
                   c.matched
                     ? 'bg-[var(--accent-mint-soft)] border-[var(--accent-mint)]'
                     : c.flipped
@@ -441,7 +507,7 @@ export const CoupleScreen: React.FC = () => {
                       : 'bg-[var(--bg-surface-soft)] border-[var(--border-soft)]'
                 }`}
               >
-                {c.flipped || c.matched ? c.icon : '🌸'}
+                {c.flipped || c.matched ? (c.icon ?? '✨') : '🌸'}
               </button>
             ))}
           </div>
@@ -451,8 +517,10 @@ export const CoupleScreen: React.FC = () => {
               {rewardConfirmed === false
                 ? `Hoàn thành sau ${moves} lượt! (Chưa ghi nhận phần thưởng — vui lòng kiểm tra kết nối mạng.)`
                 : rewardConfirmed === true
-                  ? `🎉 Hoàn thành sau ${moves} lượt! Kết quả đã được máy chủ ghi nhận.`
-                  : `Hoàn thành sau ${moves} lượt! Đang ghi nhận kết quả...`}
+                  ? awardedCoins && awardedCoins > 0
+                    ? `🎉 Hoàn thành sau ${moves} lượt! Máy chủ đã cộng +${awardedCoins} xu.`
+                    : `🎉 Hoàn thành sau ${moves} lượt! (Đã hết 5 lượt nhận thưởng hôm nay.)`
+                  : `Hoàn thành sau ${moves} lượt! Đang xác minh kết quả...`}
             </div>
           )}
         </section>

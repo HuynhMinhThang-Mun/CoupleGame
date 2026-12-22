@@ -51,13 +51,25 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
   const couple = useGameStore((s) => s.couple);
   const updateProfile = useGameStore((s) => s.updateProfile);
   const refreshBootstrap = useGameStore((s) => s.refreshBootstrap);
+  const flushOfflineQueue = useGameStore((s) => s.flushOfflineQueue);
+  const getPendingOfflineCount = useGameStore((s) => s.getPendingOfflineCount);
   const signOut = useGameStore((s) => s.signOut);
 
   const [name, setName] = useState(profile?.display_name ?? '');
   const [avatar, setAvatar] = useState(profile?.avatar_key ?? COUPLE_AVATARS[0]!.key);
   const [pushMsg, setPushMsg] = useState<string | null>(null);
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const pendingOfflineCount = getPendingOfflineCount();
   const platform = detectPlatform();
   const pushState = getPushSupportState();
+
+  const handleLogoutClick = () => {
+    if (pendingOfflineCount > 0) {
+      setConfirmLogout(true);
+      return;
+    }
+    void signOut();
+  };
 
   const handleEnablePush = async () => {
     if (!user?.id || !couple?.id) return;
@@ -150,13 +162,47 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
             Đồng bộ ngay
           </button>
           <button
-            onClick={() => void signOut()}
+            onClick={handleLogoutClick}
             className="py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300 font-bold text-xs inline-flex items-center justify-center gap-1 border border-rose-200 dark:border-rose-900"
           >
             <LogOut className="w-3.5 h-3.5" />
             Đăng xuất
           </button>
         </div>
+
+        {confirmLogout && (
+          <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 space-y-2.5 text-xs">
+            <p className="font-extrabold text-amber-800 dark:text-amber-200">
+              Còn {pendingOfflineCount} thao tác chưa đồng bộ lên máy chủ!
+            </p>
+            <p className="text-[11px] text-amber-700 dark:text-amber-300">
+              Để tránh mất dữ liệu trên thiết bị dùng chung, bạn có thể đồng bộ trước hoặc đăng xuất và giữ nguyên hàng đợi cho tài khoản này.
+            </p>
+            <div className="grid grid-cols-1 gap-1.5">
+              <button
+                onClick={async () => {
+                  await flushOfflineQueue();
+                  setConfirmLogout(false);
+                }}
+                className="btn-primary py-2 text-xs"
+              >
+                Đồng bộ ngay trước khi đăng xuất
+              </button>
+              <button
+                onClick={() => void signOut({ clearQueue: false })}
+                className="btn-soft py-2 text-xs"
+              >
+                Đăng xuất &amp; giữ lại hàng đợi chờ đồng bộ
+              </button>
+              <button
+                onClick={() => setConfirmLogout(false)}
+                className="py-1.5 text-[11px] font-bold text-[var(--text-muted)]"
+              >
+                Hủy
+              </button>
+            </div>
+          </div>
+        )}
 
         <p className="text-[10px] text-center text-[var(--text-muted)]">
           Together Garden v{import.meta.env.VITE_APP_VERSION ?? '0.5.0'} • Capacitor-ready PWA

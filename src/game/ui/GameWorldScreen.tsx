@@ -112,7 +112,9 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const upgradeFactorySlots = useGameStore((s) => s.upgradeFactorySlots);
   const startFactoryJob = useGameStore((s) => s.startFactoryJob);
   const collectFactoryJob = useGameStore((s) => s.collectFactoryJob);
-  const recordFishCatch = useGameStore((s) => s.recordFishCatch);
+  const startFishingSession = useGameStore((s) => s.startFishingSession);
+  const reelFishingSession = useGameStore((s) => s.reelFishingSession);
+  const cancelFishingSession = useGameStore((s) => s.cancelFishingSession);
   const placeYardDecor = useGameStore((s) => s.placeYardDecor);
   const broadcastPetMove = useGameStore((s) => s.broadcastPetMove);
   const savePetWorldPosition = useGameStore((s) => s.savePetWorldPosition);
@@ -162,7 +164,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const [demoToast, setDemoToast] = useState<string | null>(null);
 
   // v0.4.0 Modals & Fishing HUD
-  const [fishingPhase, setFishingPhase] = useState<'idle' | 'walking' | 'casting' | 'waiting' | 'bite' | 'caught' | 'missed'>('idle');
+  const [fishingPhase, setFishingPhase] = useState<'idle' | 'walking' | 'casting' | 'waiting' | 'bite' | 'reeling' | 'caught' | 'missed'>('idle');
   const [caughtResult, setCaughtResult] = useState<RolledCatch | null>(null);
   const [openFactoryId, setOpenFactoryId] = useState<FactoryId | null>(null);
   const [showOrdersModal, setShowOrdersModal] = useState(false);
@@ -354,9 +356,38 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       engineEvents.on('fps:update', (info) => setFpsInfo(info)),
       engineEvents.on('toast', ({ kind, text }) => notify(kind, text)),
       engineEvents.on('fishing:state', ({ phase }) => setFishingPhase(phase)),
+      engineEvents.on('fishing:sessionStartRequest', () => {
+        if (demoOnly) return;
+        void startFishingSession().then((res) => {
+          if (res.ok && res.sessionId) {
+            uiEvents.emit('fishing:sessionReady', {
+              sessionId: res.sessionId,
+              biteDelayMs: res.biteDelayMs ?? 2800,
+            });
+          } else {
+            uiEvents.emit('fishing:sessionFailed', { message: res.error });
+          }
+        });
+      }),
+      engineEvents.on('fishing:reelRequest', ({ sessionId }) => {
+        if (demoOnly) return;
+        void reelFishingSession(sessionId).then((res) => {
+          if (!res.ok) {
+            uiEvents.emit('fishing:sessionFailed', { message: res.error });
+            return;
+          }
+          uiEvents.emit('fishing:serverResult', {
+            missed: Boolean(res.missed),
+            rolled: res.rolled,
+          });
+        });
+      }),
+      engineEvents.on('fishing:cancelRequest', ({ sessionId }) => {
+        if (!demoOnly) void cancelFishingSession(sessionId);
+      }),
       engineEvents.on('fishing:catch', (rolled) => {
+        setCaughtResult(rolled);
         if (demoOnly) {
-          setCaughtResult(rolled);
           mutateDemo((s) => {
             const existing = s.fishCollection.find((f) => f.fishId === rolled.fish.id);
             const fishCollection = existing
@@ -375,10 +406,6 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                 xp: s.couple.xp + rolled.rewardXp,
               },
             };
-          });
-        } else {
-          void recordFishCatch(rolled.fish.id, rolled.sizeCm).then((ok) => {
-            if (ok) setCaughtResult(rolled);
           });
         }
       }),
@@ -1102,7 +1129,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       </div>
 
       {/* Interactive Fishing Action Banner */}
-      {(fishingPhase === 'walking' || fishingPhase === 'casting' || fishingPhase === 'waiting' || fishingPhase === 'bite') && (
+      {(fishingPhase === 'walking' || fishingPhase === 'casting' || fishingPhase === 'waiting' || fishingPhase === 'bite' || fishingPhase === 'reeling') && (
         <div {...stopCanvasEvent} className="absolute top-16 inset-x-4 z-30 flex justify-center pointer-events-none">
           <div className="pointer-events-auto flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#fffaf5]/96 border-2 border-[#7dc4e0] shadow-xl anim-pop">
             {fishingPhase === 'bite' ? (
@@ -1118,7 +1145,9 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                   ? '🐾 Bé đang chạy ra bến câu cá...'
                   : fishingPhase === 'casting'
                     ? '🎣 Đang vung cần thả phao...'
-                    : '🫧 Đang chờ cá cắn câu... (chờ dấu "!")'}
+                    : fishingPhase === 'reeling'
+                      ? '✨ Đang kéo cần & xác minh với máy chủ...'
+                      : '🫧 Đang chờ cá cắn câu... (chờ dấu "!")'}
               </span>
             )}
             <button

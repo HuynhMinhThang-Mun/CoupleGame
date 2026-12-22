@@ -2,12 +2,13 @@ import { create } from 'zustand';
 import type { RealtimeChannel, Session, User } from '@supabase/supabase-js';
 import { formatErrorVi, getSupabase, isNetworkError, isSupabaseConfigured } from '@/lib/supabase';
 import {
+  clearOfflineQueueForUser,
+  clearSnapshotsAndMeta,
   enqueueOfflineMutation,
   getMeta,
   getOfflineQueue,
   loadSnapshotCache,
   removeOfflineMutation,
-  resetLocalCache,
   saveSnapshotCache,
   setMeta,
   updateOfflineMutation,
@@ -52,6 +53,7 @@ import type {
   ToastMessage,
 } from '@/types/game';
 import { uiEvents } from '@/game/core/eventBus';
+import { FISH_CATALOG, type RolledCatch } from '@/game/core/catalogV3';
 import type { RemotePetEvent, RemotePresenceState } from '@/game/core/types';
 
 export type SyncStatus = 'idle' | 'syncing' | 'live' | 'offline' | 'error';
@@ -136,7 +138,8 @@ interface GameStoreState {
     avatarKey: string
   ) => Promise<{ ok: boolean; error?: string; needsConfirm?: boolean }>;
   sendPasswordReset: (email: string) => Promise<{ ok: boolean; error?: string }>;
-  signOut: () => Promise<void>;
+  signOut: (options?: { clearQueue?: boolean }) => Promise<void>;
+  getPendingOfflineCount: () => number;
   updateProfile: (patch: Partial<Pick<Profile, 'display_name' | 'avatar_key' | 'bio'>>) => Promise<boolean>;
 
   // Couple Linking
@@ -178,11 +181,31 @@ interface GameStoreState {
   upgradeFactorySlots: (factoryId: FarmFactoryRow['factory_id']) => Promise<boolean>;
   startFactoryJob: (factoryId: FarmFactoryRow['factory_id'], recipeId: string) => Promise<boolean>;
   collectFactoryJob: (jobId: string) => Promise<boolean>;
-  recordFishCatch: (fishId: string, sizeCm: number) => Promise<boolean>;
+  startFishingSession: () => Promise<{ ok: boolean; sessionId?: string; biteDelayMs?: number; error?: string }>;
+  reelFishingSession: (sessionId: string) => Promise<{ ok: boolean; missed?: boolean; rolled?: RolledCatch; error?: string }>;
+  cancelFishingSession: (sessionId: string) => Promise<void>;
   placeYardDecor: (decorId: string, slotIndex: number) => Promise<boolean>;
   dailyCheckIn: () => Promise<boolean>;
   claimMission: (missionId: string) => Promise<boolean>;
-  submitMinigame: (gameKey: 'memory_match' | 'harvest_catch' | 'love_quiz', score: number) => Promise<boolean>;
+  startMinigameSession: (gameKey: 'memory_match' | 'harvest_catch' | 'love_quiz') => Promise<{
+    ok: boolean;
+    sessionId?: string;
+    cardCount?: number;
+    rewardPlaysRemaining?: number;
+    error?: string;
+  }>;
+  flipMemoryPair: (sessionId: string, firstIndex: number, secondIndex: number) => Promise<{
+    ok: boolean;
+    matched?: boolean;
+    firstIcon?: string;
+    secondIcon?: string;
+    movesCount?: number;
+    matchedIndices?: number[];
+    completed?: boolean;
+    score?: number;
+    coinsAwarded?: number;
+    error?: string;
+  }>;
 
   // Couple Space direct RLS actions
   setMood: (moodKey: MoodKey, note: string) => Promise<boolean>;
@@ -615,10 +638,21 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }
   },
 
-  signOut: async () => {
+  getPendingOfflineCount: () => {
+    const uid = get().user?.id;
+    return get().offlineQueue.filter((m) => !uid || !m.ownerUserId || m.ownerUserId === uid).length;
+  },
+
+  signOut: async (options) => {
     const sb = getSupabase();
+    const uid = get().user?.id;
     get().unsubscribeRealtime();
-    await resetLocalCache().catch(() => {});
+    // Preserve unsynced offlineQueue by default so users never lose offline work on logout or account switch!
+    await clearSnapshotsAndMeta().catch(() => {});
+    if (options?.clearQueue && uid) {
+      await clearOfflineQueueForUser(uid).catch(() => {});
+    }
+    const remainingQueue = await getOfflineQueue().catch(() => get().offlineQueue);
     if (sb) await sb.auth.signOut().catch(() => {});
     set({
       session: null,
@@ -647,7 +681,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       diaries: [],
       questionAnswers: [],
       notifications: [],
-      offlineQueue: [],
+      offlineQueue: remainingQueue,
       syncStatus: 'idle',
     });
   },
@@ -1047,6 +1081,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           labelVi: options.labelVi,
           createdAt: Date.now(),
           retries: 0,
+          ownerUserId: get().user?.id,
+          coupleId: get().couple?.id,
         };
         await enqueueOfflineMutation(mut);
         set((s) => ({ offlineQueue: [...s.offlineQueue, mut], syncStatus: 'offline' }));
@@ -1074,6 +1110,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
             labelVi: options.labelVi,
             createdAt: Date.now(),
             retries: 0,
+            ownerUserId: get().user?.id,
+            coupleId: get().couple?.id,
           };
           await enqueueOfflineMutation(mut);
           set((s) => ({ offlineQueue: [...s.offlineQueue, mut], syncStatus: 'offline' }));
@@ -1093,6 +1131,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
             labelVi: options.labelVi,
             createdAt: Date.now(),
             retries: 0,
+            ownerUserId: get().user?.id,
+            coupleId: get().couple?.id,
           };
           await enqueueOfflineMutation(mut);
           set((s) => ({ offlineQueue: [...s.offlineQueue, mut], syncStatus: 'offline' }));
@@ -1171,9 +1211,15 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
             : [...s.fishCollection, fe];
         }
         if (typeof payload.item_id === 'string' && typeof payload.item_qty === 'number') {
-          const inv = { ...s.inventories };
+          const inv = { ...(next.inventories ?? s.inventories) };
           if (payload.item_qty > 0) inv[payload.item_id] = payload.item_qty;
           else delete inv[payload.item_id];
+          next.inventories = inv;
+        }
+        if (typeof payload.refunded_item_id === 'string' && typeof payload.refunded_item_qty === 'number') {
+          const inv = { ...(next.inventories ?? s.inventories) };
+          if (payload.refunded_item_qty > 0) inv[payload.refunded_item_id] = payload.refunded_item_qty;
+          else delete inv[payload.refunded_item_id];
           next.inventories = inv;
         }
         return next;
@@ -1192,7 +1238,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   flushOfflineQueue: async () => {
     if (flushingQueue || !isOnline()) return;
     const sb = getSupabase();
-    if (!sb) return;
+    const currentUserId = get().user?.id;
+    if (!sb || !currentUserId) return;
     flushingQueue = true;
     try {
       const queue = await getOfflineQueue();
@@ -1200,6 +1247,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
       let synced = 0;
       for (const mut of queue) {
+        // Isolate queues on shared devices: never flush another account's pending mutations
+        if (mut.ownerUserId && mut.ownerUserId !== currentUserId) {
+          continue;
+        }
         try {
           const { error } = await sb.rpc(mut.rpcName, mut.args);
           if (!error) {
@@ -1504,19 +1555,54 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     return res.ok;
   },
 
-  recordFishCatch: async (fishId, sizeCm) => {
+  startFishingSession: async () => {
     const cid = get().couple?.id;
-    if (!cid) return false;
+    if (!cid) return { ok: false, error: 'Chưa có không gian cặp đôi.' };
     const res = await get().runRpc(
-      'record_fish_catch',
-      { p_couple_id: cid, p_fish_id: fishId, p_size_cm: sizeCm },
-      { labelVi: 'Ghi nhận cá câu được', pendingKey: `fish:${fishId}` }
+      'start_fishing_session',
+      { p_couple_id: cid },
+      { labelVi: 'Thả cần câu cá', pendingKey: 'fish:start' }
     );
-    if (res.ok) {
-      const coins = Number(res.data?.coins_earned ?? 0);
-      get().pushToast('success', `🎣 Đã lưu vào sổ cá chung (+${coins} xu)!`);
+    if (!res.ok || !res.data) return { ok: false, error: res.error };
+    const sessionId = String(res.data.session_id ?? '');
+    const biteAt = Date.parse(String(res.data.bite_ready_at ?? ''));
+    const srvNow = Date.parse(String(res.data.server_time ?? ''));
+    const biteDelayMs = Number.isFinite(biteAt) && Number.isFinite(srvNow) ? Math.max(1500, biteAt - srvNow) : 2800;
+    return { ok: true, sessionId, biteDelayMs };
+  },
+
+  reelFishingSession: async (sessionId) => {
+    const res = await get().runRpc(
+      'reel_fishing_session',
+      { p_session_id: sessionId },
+      { labelVi: 'Kéo cần câu cá', pendingKey: `fish:reel:${sessionId}` }
+    );
+    if (!res.ok || !res.data) return { ok: false, error: res.error };
+    if (res.data.missed) {
+      return { ok: true, missed: true };
     }
-    return res.ok;
+    const fishId = String(res.data.fish_id ?? '');
+    const fishDef = FISH_CATALOG.find((f) => f.id === fishId) ?? FISH_CATALOG[0]!;
+    const sizeCm = Number(res.data.size_cm ?? fishDef.minCm);
+    const coinsEarned = Number(res.data.coins_earned ?? 0);
+    const xpEarned = Number(res.data.xp_earned ?? 0);
+    get().pushToast('success', `🎣 Đã lưu vào sổ cá chung (+${coinsEarned} xu)!`);
+    return {
+      ok: true,
+      missed: false,
+      rolled: {
+        fish: fishDef,
+        sizeCm,
+        rewardCoins: coinsEarned,
+        rewardXp: xpEarned,
+      },
+    };
+  },
+
+  cancelFishingSession: async (sessionId) => {
+    const sb = getSupabase();
+    if (!sb || !isOnline() || get().demoMode) return;
+    await sb.rpc('cancel_fishing_session', { p_session_id: sessionId }).then(() => {}, () => {});
   },
 
   placeYardDecor: async (decorId, slotIndex) => {
@@ -1559,19 +1645,63 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     return res.ok;
   },
 
-  submitMinigame: async (gameKey, score) => {
+  startMinigameSession: async (gameKey) => {
     const cid = get().couple?.id;
-    if (!cid) return false;
+    if (!cid) return { ok: false, error: 'Chưa có không gian cặp đôi.' };
     const res = await get().runRpc(
-      'submit_minigame_score',
-      { p_couple_id: cid, p_game_key: gameKey, p_score: score },
-      { labelVi: 'Lưu điểm mini-game', pendingKey: `game:${gameKey}` }
+      'start_minigame_session',
+      { p_couple_id: cid, p_game_key: gameKey },
+      { labelVi: 'Bắt đầu mini-game', pendingKey: `game:start:${gameKey}` }
     );
-    if (res.ok) {
-      const coins = Number(res.data?.coins_awarded ?? 0);
-      get().pushToast('success', coins > 0 ? `Tuyệt vời! +${coins} xu thưởng 🎉` : 'Đã ghi nhận kỷ lục mới!');
+    if (!res.ok || !res.data) return { ok: false, error: res.error };
+    return {
+      ok: true,
+      sessionId: String(res.data.session_id ?? ''),
+      cardCount: Number(res.data.card_count ?? 12),
+      rewardPlaysRemaining: Number(res.data.reward_plays_remaining ?? 0),
+    };
+  },
+
+  flipMemoryPair: async (sessionId, firstIndex, secondIndex) => {
+    const sb = getSupabase();
+    if (!sb || !isOnline()) {
+      get().pushToast('error', 'Cần kết nối mạng để chơi mini-game nhận thưởng.');
+      return { ok: false, error: 'Offline' };
     }
-    return res.ok;
+    const { data, error } = await sb.rpc('flip_memory_pair', {
+      p_session_id: sessionId,
+      p_first_index: firstIndex,
+      p_second_index: secondIndex,
+    });
+    if (error) {
+      const msg = formatErrorVi(error);
+      get().pushToast('error', msg);
+      return { ok: false, error: msg };
+    }
+    const payload = (data ?? {}) as Record<string, unknown>;
+    if (typeof payload.server_time === 'string') syncServerTime(payload.server_time);
+    if (payload.couple) {
+      set({ couple: payload.couple as Couple });
+    }
+    const completed = Boolean(payload.completed);
+    const coinsAwarded = typeof payload.coins_awarded === 'number' ? payload.coins_awarded : undefined;
+    if (completed) {
+      get().pushToast(
+        'success',
+        coinsAwarded && coinsAwarded > 0 ? `Tuyệt vời! +${coinsAwarded} xu thưởng 🎉` : 'Đã ghi nhận kết quả!'
+      );
+    }
+    return {
+      ok: true,
+      matched: Boolean(payload.matched),
+      firstIcon: String(payload.first_icon ?? ''),
+      secondIcon: String(payload.second_icon ?? ''),
+      movesCount: Number(payload.moves_count ?? 0),
+      matchedIndices: Array.isArray(payload.matched_indices) ? (payload.matched_indices as number[]) : [],
+      completed,
+      score: typeof payload.score === 'number' ? payload.score : undefined,
+      coinsAwarded,
+    };
   },
 
   // --- Couple Space Direct RLS Actions ---

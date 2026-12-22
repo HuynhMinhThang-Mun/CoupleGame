@@ -16,6 +16,7 @@ import { PetEntity } from '../pets/PetEntity';
 import { buildHouseInteriorTexture } from '../world/TerrainGenerator';
 import { soundEngine } from '../audio/SoundEngine';
 import { computeDisplayPetStats } from '@/lib/serverTime';
+import { resolveFurniturePosition, resolvePetSpawnPosition } from '../core/worldPersistence';
 
 interface FurnitureVisual {
   def: WorldObjectDef;
@@ -36,6 +37,7 @@ export class HouseScene extends Phaser.Scene {
   private furnVisuals = new Map<string, FurnitureVisual>();
   private latestSnapshot: WorldSnapshotForEngine | null = null;
   private editMode = false;
+  private isDraggingFurniture = false;
   private lampWarm = true;
   private warmOverlay: Phaser.GameObjects.Rectangle | null = null;
   private partnerMarker: Phaser.GameObjects.Container | null = null;
@@ -151,6 +153,7 @@ export class HouseScene extends Phaser.Scene {
 
     sprite.on(Phaser.Input.Events.GAMEOBJECT_DRAG, (_p: Phaser.Input.Pointer, dragX: number, dragY: number) => {
       if (!this.editMode || def.category === 'door') return;
+      this.isDraggingFurniture = true;
       const cx = Phaser.Math.Clamp(dragX, 135, HOUSE_WIDTH - 135);
       const cy = Phaser.Math.Clamp(dragY, 255, HOUSE_HEIGHT - 105);
       sprite.setPosition(cx, cy).setDepth(cy);
@@ -159,6 +162,7 @@ export class HouseScene extends Phaser.Scene {
 
     sprite.on(Phaser.Input.Events.GAMEOBJECT_DRAG_END, () => {
       if (!this.editMode || def.category === 'door') return;
+      this.isDraggingFurniture = false;
       def.x = Math.round(sprite.x);
       def.y = Math.round(sprite.y);
       this.rebuildNavColliders();
@@ -331,13 +335,50 @@ export class HouseScene extends Phaser.Scene {
     );
   }
 
+  private hydrateFurniturePositions(snap: WorldSnapshotForEngine): void {
+    if (this.isDraggingFurniture || !snap.decorations?.length) return;
+    let moved = false;
+    for (const fv of this.furnVisuals.values()) {
+      const dbItemId = HOUSE_DB_ITEM_MAP[fv.def.id];
+      if (!dbItemId || fv.def.decorationSlot === undefined || !fv.def.room) continue;
+      const row = snap.decorations.find(
+        (d) =>
+          d.room === fv.def.room &&
+          d.slot_index === fv.def.decorationSlot &&
+          d.item_id === dbItemId
+      );
+      if (!row) continue;
+      const resolved = resolveFurniturePosition(row, fv.def.x, fv.def.y);
+      if (resolved.hydrated && (resolved.x !== fv.def.x || resolved.y !== fv.def.y || resolved.flipped !== fv.sprite.flipX)) {
+        fv.def.x = resolved.x;
+        fv.def.y = resolved.y;
+        fv.sprite.setPosition(resolved.x, resolved.y).setDepth(resolved.y).setFlipX(resolved.flipped);
+        if (fv.shadow) {
+          fv.shadow
+            .setPosition(resolved.x, resolved.y + (fv.def.shadow?.oy ?? 0))
+            .setDepth(resolved.y - 2);
+        }
+        moved = true;
+      }
+    }
+    if (moved) {
+      this.rebuildNavColliders();
+      const updatedDefs = Array.from(this.furnVisuals.values(), (fv) => fv.def);
+      for (const pet of this.pets.values()) {
+        pet.setWorldObjects(updatedDefs);
+      }
+    }
+  }
+
   private applySnapshot(snap: WorldSnapshotForEngine): void {
     if (!this.scene || !this.sys?.isActive()) return;
     soundEngine.setEnabled(snap.soundEnabled);
+    this.hydrateFurniturePositions(snap);
     const spawns: ReadonlyArray<[number, number]> = [
       [480, 560],
       [580, 540],
     ];
+    const currentDefs = Array.from(this.furnVisuals.values(), (fv) => fv.def);
     snap.pets.forEach((p, idx) => {
       const stats = computeDisplayPetStats(p);
       const existing = this.pets.get(p.id);
@@ -345,13 +386,14 @@ export class HouseScene extends Phaser.Scene {
         existing.syncStats({ name: p.name, ...stats });
         return;
       }
-      const [sx, sy] = spawns[idx % spawns.length]!;
+      const [fx, fy] = spawns[idx % spawns.length]!;
+      const spawn = resolvePetSpawnPosition(p, 'house', fx, fy);
       const entity = new PetEntity(this, {
         id: p.id,
         name: p.name,
         species: p.species,
-        x: sx,
-        y: sy,
+        x: spawn.x,
+        y: spawn.y,
         ...stats,
         navGrid: this.navGrid,
         onTap: (tappedPet) => {
@@ -376,7 +418,8 @@ export class HouseScene extends Phaser.Scene {
           });
         },
       });
-      entity.setWorldObjects(HOUSE_DEFAULT_FURNITURE);
+      entity.setFacing(spawn.facing);
+      entity.setWorldObjects(currentDefs);
       this.pets.set(p.id, entity);
     });
 

@@ -23,6 +23,7 @@ import {
   YARD_DECOR_SLOTS,
   rollRandomFish,
   type FactoryId,
+  type RolledCatch,
   type FactoryRuntimeState,
   type YardPlacedDecor,
 } from '../core/catalogV3';
@@ -31,6 +32,7 @@ import { PetEntity } from '../pets/PetEntity';
 import { buildYardTerrainTexture } from '../world/TerrainGenerator';
 import { soundEngine } from '../audio/SoundEngine';
 import { computeDisplayPetStats, getRemainingSeconds } from '@/lib/serverTime';
+import { resolvePetSpawnPosition } from '../core/worldPersistence';
 import type { FarmAnimal, FarmPlot } from '@/types/game';
 
 interface PlotVisual {
@@ -74,6 +76,9 @@ interface DecorSlotVisual {
 interface FishingState {
   phase: 'idle' | 'walking' | 'casting' | 'waiting' | 'bite' | 'reeling';
   petId: string | null;
+  sessionId: string | null;
+  awaitingServerSession: boolean;
+  serverBiteDelayMs: number | null;
   waitTimerMs: number;
   biteTimerMs: number;
   rodGraphics: Phaser.GameObjects.Graphics | null;
@@ -118,6 +123,9 @@ export class YardScene extends Phaser.Scene {
   private fishing: FishingState = {
     phase: 'idle',
     petId: null,
+    sessionId: null,
+    awaitingServerSession: false,
+    serverBiteDelayMs: null,
     waitTimerMs: 0,
     biteTimerMs: 0,
     rodGraphics: null,
@@ -821,6 +829,31 @@ export class YardScene extends Phaser.Scene {
       uiEvents.on('fishing:cancel', () => {
         this.cancelFishing();
       }),
+      uiEvents.on('fishing:sessionReady', ({ sessionId, biteDelayMs }) => {
+        if (this.fishing.phase === 'idle') return;
+        this.fishing.sessionId = sessionId;
+        this.fishing.awaitingServerSession = false;
+        this.fishing.serverBiteDelayMs = Math.max(1200, Math.min(8000, biteDelayMs));
+        if (this.fishing.phase === 'waiting' && this.fishing.waitTimerMs > 10000) {
+          this.fishing.waitTimerMs = this.fishing.serverBiteDelayMs;
+        }
+      }),
+      uiEvents.on('fishing:sessionFailed', ({ message }) => {
+        if (this.fishing.phase !== 'idle') {
+          this.cancelFishing(false);
+        }
+        if (message) {
+          engineEvents.emit('toast', { kind: 'error', text: message });
+        }
+      }),
+      uiEvents.on('fishing:serverResult', ({ missed, rolled }) => {
+        if (missed || !rolled) {
+          this.cancelFishing(false);
+          engineEvents.emit('toast', { kind: 'info', text: 'Cá tuột mất rồi — hãy thử thả cần lại nhé!' });
+          return;
+        }
+        this.playCaughtFishAnimation(rolled);
+      }),
       uiEvents.on('truck:deliver', () => {
         this.runTruckDeliveryAnimation();
       }),
@@ -936,12 +969,13 @@ export class YardScene extends Phaser.Scene {
         });
       } else {
         const [dx, dy] = defaultPositions[idx % defaultPositions.length]!;
+        const spawn = resolvePetSpawnPosition(p, 'yard', dx, dy);
         const entity = new PetEntity(this, {
           id: p.id,
           name: p.name,
           species: p.species,
-          x: dx,
-          y: dy,
+          x: spawn.x,
+          y: spawn.y,
           hunger: displayStats.hunger,
           happiness: displayStats.happiness,
           hygiene: displayStats.hygiene,
@@ -966,6 +1000,7 @@ export class YardScene extends Phaser.Scene {
             });
           },
         });
+        entity.setFacing(spawn.facing);
         entity.setWorldObjects(YARD_OBJECTS);
         this.pets.set(p.id, entity);
       }
@@ -1297,6 +1332,12 @@ export class YardScene extends Phaser.Scene {
     this.cleanupFishingVisuals();
     this.fishing.phase = 'walking';
     this.fishing.petId = pet.petId;
+    this.fishing.sessionId = null;
+    this.fishing.serverBiteDelayMs = null;
+    this.fishing.awaitingServerSession = Boolean(this.latestSnapshot && !this.latestSnapshot.isDemoMode);
+    if (this.fishing.awaitingServerSession) {
+      engineEvents.emit('fishing:sessionStartRequest', undefined);
+    }
     engineEvents.emit('fishing:state', { phase: 'walking' });
 
     const dist = Math.hypot(pet.x - FISHING_DOCK.petStandX, pet.y - FISHING_DOCK.petStandY);
@@ -1338,7 +1379,13 @@ export class YardScene extends Phaser.Scene {
       onComplete: () => {
         this.spawnWaterAt(FISHING_DOCK.bobberX, FISHING_DOCK.bobberY);
         this.fishing.phase = 'waiting';
-        this.fishing.waitTimerMs = 1900 + Math.random() * 2100;
+        if (this.latestSnapshot?.isDemoMode) {
+          this.fishing.waitTimerMs = 1900 + Math.random() * 2100;
+        } else if (this.fishing.serverBiteDelayMs !== null) {
+          this.fishing.waitTimerMs = this.fishing.serverBiteDelayMs;
+        } else {
+          this.fishing.waitTimerMs = 15000;
+        }
         engineEvents.emit('fishing:state', { phase: 'waiting' });
         if (this.fishing.bobber) {
           this.tweens.add({
@@ -1392,7 +1439,6 @@ export class YardScene extends Phaser.Scene {
   }
 
   private attemptReelFishing(): void {
-    const pet = this.fishing.petId ? this.pets.get(this.fishing.petId) : this.getActivePet();
     if (this.fishing.phase === 'waiting') {
       engineEvents.emit('toast', { kind: 'info', text: 'Chưa thấy cá cắn câu — chờ dấu "!" nhé!' });
       return;
@@ -1403,12 +1449,28 @@ export class YardScene extends Phaser.Scene {
     this.fishing.alertIcon?.destroy();
     this.fishing.alertIcon = null;
 
-    const rolled = rollRandomFish();
+    if (this.latestSnapshot?.isDemoMode) {
+      const rolled = rollRandomFish();
+      this.playCaughtFishAnimation(rolled);
+      return;
+    }
+
+    if (!this.fishing.sessionId) {
+      this.cancelFishing(false);
+      engineEvents.emit('toast', { kind: 'error', text: 'Phiên câu cá chưa sẵn sàng — thử thả cần lại nhé.' });
+      return;
+    }
+
+    engineEvents.emit('fishing:state', { phase: 'reeling' });
+    engineEvents.emit('fishing:reelRequest', { sessionId: this.fishing.sessionId });
+  }
+
+  private playCaughtFishAnimation(rolled: RolledCatch): void {
+    const pet = this.fishing.petId ? this.pets.get(this.fishing.petId) : this.getActivePet();
     soundEngine.playFishCatch();
     this.spawnWaterAt(FISHING_DOCK.bobberX, FISHING_DOCK.bobberY);
     this.spawnSparkleAt(FISHING_DOCK.bobberX, FISHING_DOCK.bobberY - 24);
 
-    // Leap caught fish sprite straight into the pet's paws!
     const leapingFish = this.add
       .image(FISHING_DOCK.bobberX, FISHING_DOCK.bobberY, rolled.fish.spriteKey)
       .setScale(1.1)
@@ -1437,6 +1499,9 @@ export class YardScene extends Phaser.Scene {
         }
         this.cleanupFishingVisuals();
         this.fishing.phase = 'idle';
+        this.fishing.sessionId = null;
+        this.fishing.awaitingServerSession = false;
+        this.fishing.serverBiteDelayMs = null;
         engineEvents.emit('fishing:state', {
           phase: 'caught',
           fishName: rolled.fish.nameVi,
@@ -1447,11 +1512,18 @@ export class YardScene extends Phaser.Scene {
     });
   }
 
-  private cancelFishing(): void {
+  private cancelFishing(notifyServer = true): void {
+    const prevSessionId = this.fishing.sessionId;
     const pet = this.fishing.petId ? this.pets.get(this.fishing.petId) : this.getActivePet();
     if (pet && pet.getAnimState() === 'fish') pet.playAnim('idle', true);
     this.cleanupFishingVisuals();
     this.fishing.phase = 'idle';
+    this.fishing.sessionId = null;
+    this.fishing.awaitingServerSession = false;
+    this.fishing.serverBiteDelayMs = null;
+    if (notifyServer && prevSessionId && !this.latestSnapshot?.isDemoMode) {
+      engineEvents.emit('fishing:cancelRequest', { sessionId: prevSessionId });
+    }
     engineEvents.emit('fishing:state', { phase: 'idle' });
   }
 

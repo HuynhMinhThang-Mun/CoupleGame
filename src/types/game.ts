@@ -57,6 +57,11 @@ export interface Pet {
   last_stat_sync_at: string;
   last_interacted_by: string | null;
   last_interacted_at: string | null;
+  world_scene?: 'yard' | 'house';
+  world_x?: number | null;
+  world_y?: number | null;
+  facing?: 'left' | 'right' | 'up' | 'down';
+  current_action?: string | null;
 }
 
 export interface Farm {
@@ -193,6 +198,10 @@ export interface Decoration {
   room: 'living_room' | 'pet_room' | 'garden';
   slot_index: number;
   placed_by: string | null;
+  pos_x?: number | null;
+  pos_y?: number | null;
+  rotation?: number | null;
+  flipped?: boolean | null;
 }
 
 export interface DailyMission {
@@ -372,6 +381,8 @@ export interface OfflineMutation {
   createdAt: number;
   retries: number;
   lastError?: string;
+  ownerUserId?: string;
+  coupleId?: string;
 }
 
 export interface ToastMessage {

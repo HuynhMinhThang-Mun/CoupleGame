@@ -13,7 +13,19 @@ export const CoupleLinkScreen: React.FC = () => {
   const joinByCode = useGameStore((s) => s.joinByInviteCode);
   const generateCode = useGameStore((s) => s.generateInviteCode);
   const confirmPartner = useGameStore((s) => s.confirmPartner);
+  const getPendingOfflineCount = useGameStore((s) => s.getPendingOfflineCount);
   const signOut = useGameStore((s) => s.signOut);
+
+  const handleSafeSignOut = () => {
+    const count = getPendingOfflineCount();
+    if (count > 0 && typeof window !== 'undefined') {
+      const ok = window.confirm(
+        `Còn ${count} thao tác ngoại tuyến chưa đồng bộ. Khi đăng xuất, ứng dụng sẽ GIỮ LẠI hàng đợi này cho tài khoản hiện tại. Bạn có muốn tiếp tục đăng xuất?`
+      );
+      if (!ok) return;
+    }
+    void signOut({ clearQueue: false });
+  };
 
   const [tab, setTab] = useState<'create' | 'join'>('create');
   const [spaceName, setSpaceName] = useState('Khu Vườn Của Hai Đứa');
@@ -68,7 +80,7 @@ export const CoupleLinkScreen: React.FC = () => {
               </div>
             </>
           )}
-          <button onClick={() => void signOut()} className="text-xs text-[var(--text-muted)] font-semibold">
+          <button onClick={handleSafeSignOut} className="text-xs text-[var(--text-muted)] font-semibold">
             Đăng xuất tài khoản
           </button>
         </div>
@@ -260,7 +272,7 @@ export const CoupleLinkScreen: React.FC = () => {
         )}
 
         <button
-          onClick={() => void signOut()}
+          onClick={handleSafeSignOut}
           className="w-full text-xs text-[var(--text-muted)] font-semibold inline-flex items-center justify-center gap-1 pt-1"
         >
           <LogOut className="w-3.5 h-3.5" />

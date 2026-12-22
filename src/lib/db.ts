@@ -111,6 +111,22 @@ export async function getMeta(key: string): Promise<string | null> {
   return rec?.value ?? null;
 }
 
+export async function clearSnapshotsAndMeta(): Promise<void> {
+  const dbp = getDb();
+  if (!dbp) return;
+  const db = await dbp;
+  await Promise.all([db.clear('snapshots'), db.clear('meta')]);
+}
+
+export async function clearOfflineQueueForUser(userId: string): Promise<void> {
+  const dbp = getDb();
+  if (!dbp) return;
+  const db = await dbp;
+  const all = await db.getAll('queue');
+  const toDelete = all.filter((m) => !m.ownerUserId || m.ownerUserId === userId);
+  await Promise.all(toDelete.map((m) => db.delete('queue', m.id)));
+}
+
 export async function resetLocalCache(): Promise<void> {
   const dbp = getDb();
   if (!dbp) return;
