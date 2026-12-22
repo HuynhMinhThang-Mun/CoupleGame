@@ -1,8 +1,23 @@
 # PROJECT STATUS — TOGETHER GARDEN
 
-Cập nhật lần cuối: `2026-12-22` (Phiên bản `0.2.0` — Phaser 4.3.0 2D World Transformation)
+Cập nhật lần cuối: `2026-12-23` (Phiên bản `0.4.0` — Hay Day-Inspired Cooperative Farm Core)
 
-## 1. Đã hoàn thành trong workspace
+## 1. Đã hoàn thành trong workspace (v0.4.0)
+
+- **Tài liệu nghiên cứu & audit**: `docs/HAYDAY_RESEARCH.md`, `docs/GAMEPLAY_ROADMAP.md`, `docs/PROJECT_AUDIT.md`.
+- **Database Migration Additive (`supabase/migrations/20261223000007_hayday_farm_core.sql`)**:
+  - **33 bảng / 33 bật RLS / 7 migrations** (giữ nguyên 100% 6 migration & dữ liệu cũ).
+  - Bổ sung cây trồng **Ngô, Đậu nành, Mía**, thành phẩm nhà máy, decor sân vườn.
+  - Thêm `farm_factories`, `factory_jobs` (queue đa slot UTC server), `fish_collection` + 6 RPC `SECURITY DEFINER` (`FOR UPDATE`, `idempotency_keys`).
+  - Bật Realtime cho `farm_factories`, `factory_jobs`, `fish_collection`, `orders`.
+- **Game World 2D Phaser (`YardScene` + `GameWorldScreen`)**:
+  - 9 sprite mới (`prop_order_board`, `prop_delivery_truck`, `crop_corn`, `crop_soybean`, `crop_sugarcane`, `crop_radish`, `crop_tomato`, `crop_tulip`, `crop_pumpkin`).
+  - **Bảng Đơn Hàng & Xe Tải Giao Hàng** có hoạt ảnh rời nông trại + còi xe.
+  - **Hàng đợi sản xuất đa slot (2–5 ô)** đồng bộ Supabase RPC & Realtime (sửa triệt để lỗi lưu localStorage của v0.3.0).
+  - Sửa bug stale closure `syncFarmAnimals`, hiển thị 11 loại cây theo % sinh trưởng, hỗ trợ camera **WASD / mũi tên**.
+  - Hợp nhất **Cửa hàng & Mở rộng** 6 tab (`Hạt giống`, `Bán hàng`, `Vật nuôi`, `Nhà máy`, `Decor`, `Sổ cá`), Seed Picker mua hạt nhanh, badge `Đối phương Online`.
+
+## 1b. Đã hoàn thành từ v0.2.0 – v0.3.0
 
 - **Game Engine 2D thực sự (Phaser 4.3.0)**:
   - `src/game/core/` — Kiến trúc lõi (`GameEngine.ts` singleton chống tạo canvas trùng, `eventBus.ts` tách biệt Phaser/React, `worldConfig.ts`, `demoWorld.ts`, `types.ts`).

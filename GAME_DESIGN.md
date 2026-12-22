@@ -4,7 +4,7 @@
 **Together Garden** là trò chơi mô phỏng 2D tương tác thực sự dành riêng cho hai người yêu nhau, kết hợp:
 - **Couple Simulation**: Không gian chung riêng tư (tối đa 2 tài khoản/couple), đếm ngày yêu, tâm trạng, hộp thư, nhật ký và hỏi đáp đôi.
 - **Pet Simulation**: Nuôi dưỡng thú cưng có sprite sheet 8 frame riêng (Mèo **Mochi**, Chó Shiba **Bơ**, mở rộng tới Thỏ/Gấu trúc/Cáo/Hamster), 11 trạng thái animation, AI hành vi tự nhiên (FSM) và đồng bộ 2 người.
-- **Cozy Farming**: 16 ô đất trồng trọt, tưới nước, bón phân, thu hoạch chống gian lận giờ máy chủ UTC, chuồng vật nuôi (gà, bò, cừu) tự di chuyển.
+- **Cozy Farming (Hay Day-Inspired)**: 16 ô đất trồng trọt (11 loại cây gồm **Ngô, Đậu nành, Mía**), tưới nước, bón phân, thu hoạch chống gian lận giờ máy chủ UTC, chuồng vật nuôi (gà, bò, cừu) tự di chuyển, **4 nhà máy chế biến đa slot (2–5 ô)**, **Bảng Đơn Hàng NPC & Xe Tải Giao Hàng có hoạt ảnh**, **8 ô decor sân vườn** và **hồ sen câu cá**.
 - **House Customization**: Scene nội thất ấm áp với phòng khách, phòng ngủ, bếp, đèn mặt trăng tương tác, và chế độ kéo-thả bài trí lưu bền vững trên máy chủ.
 
 ## 2. Công nghệ & Kiến trúc
@@ -26,7 +26,7 @@
 | :--- | :--- | :--- |
 | Gọi thú cưng di chuyển | Chạm mặt đất | Click trái mặt đất |
 | Mở menu tương tác | Chạm thú cưng / vật thể | Click trái thú cưng / vật thể |
-| Lia camera | Kéo 1 ngón trên vùng trống | Kéo chuột trái trên vùng trống |
+| Lia camera | Kéo 1 ngón trên vùng trống | Kéo chuột trái trên vùng trống hoặc phím **WASD / mũi tên** |
 | Phóng to / Thu nhỏ | Chụm/mở 2 ngón (Pinch) | Cuộn con lăn chuột hoặc nút +/- |
 | Sắp xếp nội thất | Bật **Bài trí** → kéo thả | Bật **Bài trí** → kéo thả |
 

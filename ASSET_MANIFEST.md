@@ -41,6 +41,19 @@ Tất cả tài nguyên đồ họa 2D đều có nền trong suốt RGBA (`PNG`
 - **Terrain (`tg_yard_terrain`, `tg_house_interior`)**: Sinh động tại runtime bằng Phaser CanvasTexture (`src/game/world/TerrainGenerator.ts`) — không có gap pixel khi camera di chuyển.
 - **Audio (`SoundEngine`)**: Tổng hợp âm thanh cozy nhẹ bằng **Web Audio API** (`src/game/audio/SoundEngine.ts`), 0 tải file mp3 ngoài, mở khóa ngay khi chạm màn hình đầu tiên.
 
-## 5. Scripts Tái tạo Assets
+## 6. Tài sản v0.4.0 — Hay Day Farm Core (Hand-Shaded Pipeline)
+*Sinh bằng script `scripts/generate-v4-farm-assets.mjs`, đồng bộ nét viền nâu ấm `#624030` và bảng màu pastel với toàn bộ tài sản AI.*
+
+| Tài sản | Đường dẫn | Kích thước | Vai trò | Scene |
+| :--- | :--- | :--- | :--- | :--- |
+| `prop_order_board` | `public/game-assets/sprites/prop_order_board.png` | 124×132 | Bảng đơn hàng NPC có mái che & ghim phiếu | YardScene |
+| `prop_delivery_truck` | `public/game-assets/sprites/prop_delivery_truck.png` | 180×116 | Xe tải giao hàng (animation chạy rời vườn khi giao đơn) | YardScene |
+| `crop_corn` | `public/game-assets/sprites/crop_corn.png` | 76×84 | Cây ngô vàng chín | YardScene |
+| `crop_soybean` | `public/game-assets/sprites/crop_soybean.png` | 76×70 | Cây đậu nành trĩu quả | YardScene |
+| `crop_sugarcane` | `public/game-assets/sprites/crop_sugarcane.png` | 76×86 | Khóm mía ngọt | YardScene |
+| `crop_radish` | `public/game-assets/sprites/crop_radish.png` | 72×70 | Củ cải trắng | YardScene |
+| `crop_tomato` | `public/game-assets/sprites/crop_tomato.png` | 74×72 | Cà chua chín đỏ | YardScene |
+| `crop_tulip` | `public/game-assets/sprites/crop_tulip.png` | 72×74 | Hoa tulip hồng | YardScene |
+| `crop_pumpkin` | `public/game-assets/sprites/crop_pumpkin.png` | 76×68 | Bí ngô mùa thu | YardScene |
 - `scripts/process-game-assets.mjs` — Cắt nền trắng flood-fill + anti-halo feathering + canh đáy bàn chân sprite sheet.
 - `scripts/generate-crafted-props.mjs` — Sinh đạo cụ, nội thất, cây trồng & VFX RGBA PNG.

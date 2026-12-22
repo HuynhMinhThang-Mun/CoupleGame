@@ -2,6 +2,32 @@
 
 Mọi thay đổi quan trọng của dự án đều được ghi nhận tại đây.
 
+## [0.4.0] - 2026-12-23 — Hay Day-Inspired Cooperative Farm Core
+
+### Nghiên cứu & Audit
+- Thêm [docs/HAYDAY_RESEARCH.md](docs/HAYDAY_RESEARCH.md), [docs/GAMEPLAY_ROADMAP.md](docs/GAMEPLAY_ROADMAP.md), và [docs/PROJECT_AUDIT.md](docs/PROJECT_AUDIT.md) sau khi nghiên cứu Hay Day chính thức & kiểm tra trực tiếp toàn bộ source code v0.3.0.
+
+### Đã sửa lỗi nghiêm trọng & nâng cấp
+- **Khắc phục lỗi lưu `localStorage` ở chế độ Live**: Nhà máy sản xuất (`farm_factories`), hàng đợi chế biến đa slot (`factory_jobs`), bộ sưu tập cá (`fish_collection`) và đồ trang trí sân vườn (`decorations` room `garden`) nay đi qua **Supabase PostgreSQL + 6 RPC `SECURITY DEFINER` + Realtime Sync** thay vì chỉ lưu tạm cục bộ.
+- **Migration additive an toàn `supabase/migrations/20261223000007_hayday_farm_core.sql`**:
+  - Giữ nguyên 100% 30 bảng, 6 migration cũ và dữ liệu người dùng.
+  - Thêm 3 cây trồng kinh điển Hay Day (**Ngô**, **Đậu nành**, **Mía**), thành phẩm nhà máy (`feed_poultry`, `feed_cattle`, `ing_flour`, `craft_sugar`, `craft_cheese`, `craft_butter`, `craft_carrot_juice`) và 5 đồ decor sân vườn.
+  - Thêm 3 bảng mới bật RLS 100%: `farm_factories`, `factory_jobs`, `fish_collection` (tổng **33 bảng / 33 RLS**).
+  - Thêm 6 RPC nguyên tử (`FOR UPDATE` + `idempotency_keys` + UTC server time): `build_factory`, `upgrade_factory_slots`, `start_factory_job`, `collect_factory_job`, `record_fish_catch`, `place_yard_decor`.
+  - Mở rộng `fulfill_order` (đơn hàng đa dạng hơn + tiến độ nhiệm vụ đôi) và `_ensure_missions` (`fulfill_order`, `craft_factory`, `fish_catch`).
+- **Thế giới 2D `YardScene` & Sprite mới**:
+  - Sinh thêm 9 sprite RGBA hand-shaded (`prop_order_board`, `prop_delivery_truck`, `crop_corn`, `crop_soybean`, `crop_sugarcane`, `crop_radish`, `crop_tomato`, `crop_tulip`, `crop_pumpkin`).
+  - Thêm **Bảng Đơn Hàng NPC & Xe Tải Giao Hàng có hoạt ảnh rời nông trại** + âm thanh còi xe (`playTruckDeliver`).
+  - Sửa bug stale closure trong `syncFarmAnimals` (luôn đọc trạng thái mới nhất từ `latestSnapshot`).
+  - Sửa `renderPlotState` hỗ trợ đủ 11 loại cây & giai đoạn sinh trưởng theo % thời gian thực.
+  - Hỗ trợ phím **WASD / mũi tên** di chuyển camera trên Desktop.
+- **HUD & Modals (`GameWorldScreen.tsx`)**:
+  - Thêm nút **Đơn hàng (Truck)** kèm badge số đơn sẵn sàng & badge **Đối phương Online/Offline**.
+  - Hợp nhất **Cửa hàng & Mở rộng** gồm 6 tab: `Hạt giống`, `Bán hàng`, `Vật nuôi`, `Nhà máy`, `Decor`, `Sổ cá`.
+  - Nâng cấp **Modal Nhà máy** hỗ trợ **hàng đợi đa slot (2–5 ô)**, mở thêm ô sản xuất, kiểm tra nguyên liệu thật cả ở Live & Demo.
+  - Nâng cấp **Seed Picker** có icon, tồn kho, thời gian lớn & nút mua hạt nhanh khi hết hạt.
+- **Kiểm thử**: `npm run verify` pass (33/33 RLS, 28/28 unit tests, production build 110 precache entries), cập nhật E2E `tests/e2e/pwa-and-responsive.spec.ts` kiểm thử cả vòng lặp nông trại 2D trên Desktop/Android/iOS.
+
 ## [0.2.0] - 2026-12-22 — Major 2D Game Transformation (Phaser 4.3.0)
 
 ### Đã nâng cấp & thêm mới
