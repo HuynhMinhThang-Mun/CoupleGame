@@ -38,6 +38,7 @@ const requiredTables = [
   'farm_factories',
   'factory_jobs',
   'fish_collection',
+  'shared_memories',
   'inventories',
   'inventory_transactions',
   'orders',
