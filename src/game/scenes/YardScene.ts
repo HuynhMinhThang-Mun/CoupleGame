@@ -92,6 +92,9 @@ export class YardScene extends Phaser.Scene {
   private decorSlotVisuals = new Map<number, DecorSlotVisual>();
   private partnerMarker: Phaser.GameObjects.Container | null = null;
   private partnerLabel: Phaser.GameObjects.Text | null = null;
+  private partnerTarget: { x: number; y: number } | null = null;
+  private lastPresenceEmitAt = 0;
+  private ambientMoteTimer = 0;
   private rippleGraphics: Phaser.GameObjects.Graphics | null = null;
   private fishShadowGraphics: Phaser.GameObjects.Graphics | null = null;
   private deliveryTruck: Phaser.GameObjects.Image | null = null;
@@ -760,6 +763,16 @@ export class YardScene extends Phaser.Scene {
           this.cancelFishing();
         }
         this.commandPetMoveTo(worldPt.x, worldPt.y);
+        // Broadcast player's latest world tap as live presence position (throttled)
+        const nowTs = Date.now();
+        if (nowTs - this.lastPresenceEmitAt > 650) {
+          this.lastPresenceEmitAt = nowTs;
+          engineEvents.emit('presence:update', {
+            scene: 'yard',
+            x: Math.round(worldPt.x),
+            y: Math.round(worldPt.y),
+          });
+        }
       }
     );
 
@@ -809,6 +822,24 @@ export class YardScene extends Phaser.Scene {
       }),
       uiEvents.on('truck:deliver', () => {
         this.runTruckDeliveryAnimation();
+      }),
+      uiEvents.on('coop:synergyBurst', ({ plotIndex }) => {
+        const coord = FARM_PLOT_COORDS[plotIndex];
+        if (!coord) return;
+        this.spawnSparkleAt(coord.x, coord.y - 24);
+        for (let i = 0; i < 5; i++) {
+          const h = this.add.image(coord.x + (Math.random() - 0.5) * 44, coord.y - 16, 'fx_heart').setDepth(coord.y + 140).setScale(0.95);
+          this.tweens.add({
+            targets: h,
+            y: coord.y - 68 - Math.random() * 24,
+            alpha: 0,
+            scale: 1.35,
+            duration: 950,
+            delay: i * 80,
+            ease: 'Sine.easeOut',
+            onComplete: () => h.destroy(),
+          });
+        }
       }),
       uiEvents.on('pet:command', ({ petId, command, itemId }) => {
         const pet = this.pets.get(petId) ?? this.getActivePet();
@@ -863,12 +894,16 @@ export class YardScene extends Phaser.Scene {
         }
       }),
       uiEvents.on('remote:presence', ({ partners }: { partners: RemotePresenceState[] }) => {
-        const p = partners.find((x) => x.scene === 'yard');
+        const p = partners.find((x) => x.scene === 'yard') ?? partners[0];
         if (!this.partnerMarker) return;
         if (p) {
-          this.partnerMarker.setVisible(true).setPosition(p.x, p.y);
+          if (!this.partnerMarker.visible) {
+            this.partnerMarker.setVisible(true).setPosition(p.x, p.y);
+          }
+          this.partnerTarget = { x: p.x, y: p.y };
           this.partnerLabel?.setText(p.displayName || 'Người yêu');
         } else {
+          this.partnerTarget = null;
           this.partnerMarker.setVisible(false);
         }
       })
@@ -1043,13 +1078,29 @@ export class YardScene extends Phaser.Scene {
         continue;
       }
 
-      const texKey =
-        a.species === 'cow' ? 'animal_cow' : a.species === 'sheep' ? 'animal_sheep' : 'animal_chicken';
+      const texMap: Record<FarmAnimal['species'], string> = {
+        chicken: 'animal_chicken',
+        duck: 'animal_duck',
+        cow: 'animal_cow',
+        pig: 'animal_pig',
+        sheep: 'animal_sheep',
+        goat: 'animal_goat',
+      };
+      const candidateTex = texMap[a.species] ?? 'animal_chicken';
+      const texKey = this.textures.exists(candidateTex) ? candidateTex : 'animal_chicken';
       const ax = ANIMAL_PEN_RECT.x + pad + (i % 4) * 150 + Math.random() * 24;
       const ay = ANIMAL_PEN_RECT.y + 85 + Math.floor(i / 4) * 76;
 
+      const scaleMap: Record<FarmAnimal['species'], number> = {
+        chicken: 0.8,
+        duck: 0.84,
+        cow: 0.78,
+        pig: 0.86,
+        sheep: 0.8,
+        goat: 0.82,
+      };
       const shadow = this.add.ellipse(ax, ay + 2, 46, 14, 0x3b2a1e, 0.2).setDepth(ay - 2);
-      const sprite = this.add.image(ax, ay, texKey).setOrigin(0.5, 0.92).setScale(a.species === 'cow' ? 0.78 : 0.8);
+      const sprite = this.add.image(ax, ay, texKey).setOrigin(0.5, 0.92).setScale(scaleMap[a.species] ?? 0.8);
       sprite.setDepth(ay);
       sprite.setInteractive({ useHandCursor: true });
 
@@ -1877,13 +1928,36 @@ export class YardScene extends Phaser.Scene {
       }
     }
 
-    // 6. Falling sakura petals
+    // 6. Falling sakura petals & cozy sunlit pollen fireflies
     if (!this.lowPerfMode) {
       this.petalTimer += delta;
       if (this.petalTimer > 1900) {
         this.petalTimer = 0;
         this.spawnSakuraBurst(960, 120, 1);
       }
+      this.ambientMoteTimer += delta;
+      if (this.ambientMoteTimer > 1400) {
+        this.ambientMoteTimer = 0;
+        const mx = 220 + Math.random() * (YARD_WIDTH - 440);
+        const my = 200 + Math.random() * (YARD_HEIGHT - 380);
+        const mote = this.add.circle(mx, my, 2.8 + Math.random() * 2, 0xfff5b8, 0.0).setDepth(1800);
+        this.tweens.add({
+          targets: mote,
+          y: my - 46,
+          x: mx + (Math.random() - 0.5) * 44,
+          alpha: { from: 0.72, to: 0 },
+          duration: 2800 + Math.random() * 1400,
+          ease: 'Sine.easeInOut',
+          onComplete: () => mote.destroy(),
+        });
+      }
+    }
+
+    // Smoothly glide partner's presence marker toward latest broadcasted point
+    if (this.partnerMarker && this.partnerMarker.visible && this.partnerTarget) {
+      const lerp = Math.min(1, delta / 180);
+      this.partnerMarker.x += (this.partnerTarget.x - this.partnerMarker.x) * lerp;
+      this.partnerMarker.y += (this.partnerTarget.y - this.partnerMarker.y) * lerp;
     }
 
     // 7. Refresh crop & factory countdown badges once per second

@@ -69,8 +69,11 @@ const SPRITE_ASSETS: ReadonlyArray<[string, string]> = [
 
   // Farm animals & crops
   ['animal_chicken', './game-assets/sprites/animal_chicken.png'],
+  ['animal_duck', './game-assets/sprites/animal_duck.png'],
   ['animal_cow', './game-assets/sprites/animal_cow.png'],
+  ['animal_pig', './game-assets/sprites/animal_pig.png'],
   ['animal_sheep', './game-assets/sprites/animal_sheep.png'],
+  ['animal_goat', './game-assets/sprites/animal_goat.png'],
   ['plot_dry', './game-assets/sprites/plot_dry.png'],
   ['plot_wet', './game-assets/sprites/plot_wet.png'],
   ['plot_locked', './game-assets/sprites/plot_locked.png'],

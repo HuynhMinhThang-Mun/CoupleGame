@@ -85,7 +85,12 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const farmFactories = useGameStore((s) => s.farmFactories);
   const factoryJobs = useGameStore((s) => s.factoryJobs);
   const fishCollectionRows = useGameStore((s) => s.fishCollection);
+  const sharedMemories = useGameStore((s) => s.sharedMemories);
+  const recentEvents = useGameStore((s) => s.recentEvents);
+  const missions = useGameStore((s) => s.missions);
+  const claimMission = useGameStore((s) => s.claimMission);
   const partnerOnline = useGameStore((s) => s.partnerOnline);
+  const broadcastPresence = useGameStore((s) => s.broadcastPresence);
   const orders = useGameStore((s) => s.orders);
   const inventories = useGameStore((s) => s.inventories);
   const decorations = useGameStore((s) => s.decorations);
@@ -161,6 +166,8 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const [caughtResult, setCaughtResult] = useState<RolledCatch | null>(null);
   const [openFactoryId, setOpenFactoryId] = useState<FactoryId | null>(null);
   const [showOrdersModal, setShowOrdersModal] = useState(false);
+  const [showCoopModal, setShowCoopModal] = useState(false);
+  const [coopTab, setCoopTab] = useState<'activity' | 'missions' | 'memories'>('activity');
   const [showShopModal, setShowShopModal] = useState(false);
   const [shopTab, setShopTab] = useState<'seeds' | 'sell' | 'animals' | 'decor' | 'factories' | 'fish'>('seeds');
   const [selectedDecorSlot, setSelectedDecorSlot] = useState<number>(0);
@@ -274,6 +281,22 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
     }
   }, [activeWorld, ready]);
 
+  // Always broadcast live Presence when active, switching scenes, returning from background, or on heartbeat!
+  useEffect(() => {
+    if (demoOnly || !couple?.id || !user?.id) return;
+    const ping = () => broadcastPresence(activeScene, 665, 575);
+    ping();
+    const onVis = () => {
+      if (document.visibilityState === 'visible') ping();
+    };
+    const hb = window.setInterval(ping, 25000);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearInterval(hb);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [demoOnly, couple?.id, user?.id, activeScene, isActive, broadcastPresence]);
+
   // Pause/Resume Phaser loop cleanly when switching between React tabs!
   useEffect(() => {
     if (!ready) return;
@@ -351,6 +374,10 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       engineEvents.on('factory:open', ({ factoryId }) => setOpenFactoryId(factoryId)),
       engineEvents.on('factory:collect', ({ factoryId }) => handleCollectFactory(factoryId)),
       engineEvents.on('orders:open', () => setShowOrdersModal(true)),
+      engineEvents.on('coop:open', () => setShowCoopModal(true)),
+      engineEvents.on('presence:update', ({ scene, x, y }) => {
+        if (!demoOnly) broadcastPresence(scene, x, y);
+      }),
       engineEvents.on('farmShop:open', ({ tab }) => {
         setShopTab(tab ?? 'seeds');
         setShowShopModal(true);
@@ -927,10 +954,39 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
             </>
           )}
           {!demoOnly && (
-            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[#fffaf5]/92 border border-[#f2dce2] text-[11px] font-extrabold text-[#442c38] shadow-sm backdrop-blur">
-              <span className={`w-2 h-2 rounded-full ${partnerOnline ? 'bg-[#4fb06d] animate-pulse' : 'bg-[#c9b4bc]'}`} />
-              <span>{partnerOnline ? 'Người yêu online' : 'Đợi người yêu'}</span>
-            </div>
+            <button
+              onClick={() => {
+                setCoopTab('activity');
+                setShowCoopModal(true);
+              }}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-[11px] font-extrabold shadow-sm backdrop-blur active:scale-95 transition-transform ${
+                partnerOnline
+                  ? 'bg-[#e6f8ed]/95 border-[#8fd4a7] text-[#286c40]'
+                  : 'bg-[#fffaf5]/92 border-[#f2dce2] text-[#442c38]'
+              }`}
+              title="Xem hoạt động đôi, nhiệm vụ & kỷ niệm chung"
+            >
+              <span className={`w-2 h-2 rounded-full ${partnerOnline ? 'bg-[#3db868] animate-pulse' : 'bg-[#c9b4bc]'}`} />
+              <span>
+                {partnerOnline
+                  ? `${activeWorld.partnerName ? activeWorld.partnerName : 'Người yêu'} online`
+                  : 'Đợi người yêu'}
+              </span>
+              {missions.some((m) => !m.claimed && m.progress >= m.target) && (
+                <span className="ml-0.5 w-2 h-2 rounded-full bg-[#e55e82]" />
+              )}
+            </button>
+          )}
+          {demoOnly && (
+            <button
+              onClick={() => {
+                setCoopTab('memories');
+                setShowCoopModal(true);
+              }}
+              className="px-2.5 py-1.5 rounded-full bg-[#fff0f4]/95 border border-[#f2c4d2] text-[11px] font-extrabold text-[#b83d62] shadow-sm backdrop-blur"
+            >
+              💞 Kỷ niệm đôi
+            </button>
           )}
           {fpsInfo && (
             <span className="hidden sm:inline-flex px-2 py-1 rounded-full bg-[#2a2026]/65 text-white text-[10px] font-bold">
@@ -1237,6 +1293,161 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       )}
 
       {/* Order Board & Delivery Truck Modal */}
+      {showCoopModal && (
+        <div className="fixed inset-0 z-50 bg-black/45 flex items-end sm:items-center justify-center p-3">
+          <div className="w-full max-w-md card-cozy p-4 space-y-3 anim-pop max-h-[85dvh] flex flex-col">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-black flex items-center gap-1.5">
+                <Heart className="w-4 h-4 text-[var(--accent-pink)] fill-current" />
+                Không Gian Hợp Tác Đôi Ta
+              </h2>
+              <button onClick={() => setShowCoopModal(false)} aria-label="Đóng">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 p-1 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)]">
+              {(
+                [
+                  { key: 'activity', label: 'Hoạt động' },
+                  { key: 'missions', label: `Nhiệm vụ (${missions.filter((m) => !m.claimed && m.progress >= m.target).length})` },
+                  { key: 'memories', label: 'Kỷ niệm' },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.key}
+                  onClick={() => setCoopTab(t.key)}
+                  className={`py-2 rounded-xl text-[11px] font-extrabold ${
+                    coopTab === t.key ? 'bg-[var(--bg-surface)] text-[var(--accent-pink)] shadow-sm' : 'text-[var(--text-muted)]'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="overflow-y-auto pr-1 space-y-2 flex-1">
+              {coopTab === 'activity' && (
+                <>
+                  <div className={`p-3 rounded-2xl border text-xs font-bold flex items-center gap-2 ${
+                    partnerOnline
+                      ? 'bg-[#e6f8ed] border-[#96dab0] text-[#286c40]'
+                      : 'bg-[var(--bg-surface-soft)] border-[var(--border-soft)] text-[var(--text-secondary)]'
+                  }`}>
+                    <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${partnerOnline ? 'bg-[#3db868] animate-pulse' : 'bg-[#c9b4bc]'}`} />
+                    <span>
+                      {demoOnly
+                        ? 'Chế độ Demo: Kết nối Supabase để thấy hoạt động Realtime của người yêu!'
+                        : partnerOnline
+                          ? `${activeWorld.partnerName ?? 'Người yêu'} đang cùng mở khu vườn với bạn! Tưới cây hộ nhau để nhận +2 tim & tăng tốc +25% 💞`
+                          : 'Người yêu chưa mở khu vườn. Mọi thao tác của bạn vẫn được lưu và sẽ hiện ngay khi người yêu vào!'}
+                    </span>
+                  </div>
+                  {recentEvents.length === 0 ? (
+                    <p className="text-xs text-center text-[var(--text-muted)] py-6">
+                      Chưa có hoạt động nào gần đây. Hãy gieo hạt, giao đơn hoặc chăm thú cưng nhé!
+                    </p>
+                  ) : (
+                    recentEvents.map((ev) => {
+                      const isMe = ev.actor_id === user?.id;
+                      const who = isMe ? 'Bạn' : activeWorld.partnerName ?? 'Người yêu';
+                      const labelMap: Record<string, string> = {
+                        crop_planted: '🌱 vừa gieo hạt mới',
+                        crop_harvested: '🌾 vừa thu hoạch nông sản',
+                        coop_water: '💞 vừa tưới cây đồng lòng (+2 tim!)',
+                        order_completed: '🚚 vừa giao đơn hàng xe tải',
+                        factory_built: '🏗️ vừa xây nhà máy chế biến mới',
+                        pet_feed: '🍪 vừa cho thú cưng ăn',
+                        pet_bathe: '🫧 vừa tắm bong bóng cho bé',
+                        pet_play: '🎾 vừa chơi đùa cùng thú cưng',
+                        pet_pet: '💖 vừa vuốt ve thú cưng',
+                        pet_adopted: '🐾 vừa đón thú cưng mới về nhà',
+                        message_sent: '💌 vừa gửi thư tình mới',
+                      };
+                      const desc = labelMap[ev.event_type] ?? `✨ ${ev.event_type}`;
+                      const timeStr = new Date(ev.created_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+                      return (
+                        <div key={ev.id} className="p-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] flex items-center justify-between gap-2">
+                          <p className="text-xs font-bold">
+                            <span className={isMe ? 'text-[var(--accent-pink)]' : 'text-[var(--accent-mint)]'}>{who}</span> {desc}
+                          </p>
+                          <span className="text-[10px] font-bold text-[var(--text-muted)] shrink-0">{timeStr}</span>
+                        </div>
+                      );
+                    })
+                  )}
+                </>
+              )}
+
+              {coopTab === 'missions' && (
+                demoOnly || missions.length === 0 ? (
+                  <p className="text-xs text-center text-[var(--text-muted)] py-6">
+                    Nhiệm vụ ngày / tuần / đôi mở khóa khi kết nối Supabase!
+                  </p>
+                ) : (
+                  missions.map((m) => {
+                    const done = m.progress >= m.target;
+                    const pct = Math.min(100, Math.round((m.progress / Math.max(1, m.target)) * 100));
+                    return (
+                      <div key={m.id} className="p-3 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-extrabold">{m.title_vi}</p>
+                          <span className="text-[10px] font-black text-[var(--accent-amber)] shrink-0">
+                            +{m.reward_coins} xu • +{m.reward_hearts} tim
+                          </span>
+                        </div>
+                        <div className="h-2 rounded-full bg-[var(--bg-surface)] overflow-hidden">
+                          <div className="h-full rounded-full bg-gradient-to-r from-[#f27c9c] to-[#5ca674] transition-all" style={{ width: `${pct}%` }} />
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] font-bold text-[var(--text-secondary)]">{m.progress}/{m.target}</span>
+                          {m.claimed ? (
+                            <span className="text-[10px] font-extrabold text-[var(--accent-mint)]">Đã nhận ✓</span>
+                          ) : done ? (
+                            <button onClick={() => void claimMission(m.id)} className="btn-primary px-3 py-1 text-[10px]">
+                              Nhận thưởng
+                            </button>
+                          ) : (
+                            <span className="text-[10px] font-bold text-[var(--text-muted)]">Đang làm...</span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                )
+              )}
+
+              {coopTab === 'memories' && (
+                (demoOnly ? [
+                  { id: 'dm-1', icon_emoji: '🌱', title_vi: 'Khởi Đầu Khu Vườn', description_vi: 'Chào mừng hai đứa tới nông trại chung!', unlocked_at: new Date().toISOString() },
+                  { id: 'dm-2', icon_emoji: '🚚', title_vi: 'Chuyến Xe Giao Hàng', description_vi: 'Thử giao một đơn hàng ngay để xem xe tải rời bến!', unlocked_at: new Date().toISOString() },
+                ] : sharedMemories).length === 0 ? (
+                  <p className="text-xs text-center text-[var(--text-muted)] py-6">
+                    Các cột mốc đáng nhớ (Mùa gặt đầu, Nhà máy đầu, Chuyến xe đầu, Cá huyền thoại...) sẽ tự động lưu tại đây!
+                  </p>
+                ) : (
+                  (demoOnly ? [
+                    { id: 'dm-1', icon_emoji: '🌱', title_vi: 'Khởi Đầu Khu Vườn', description_vi: 'Chào mừng hai đứa tới nông trại chung!', unlocked_at: new Date().toISOString() },
+                    { id: 'dm-2', icon_emoji: '🚚', title_vi: 'Chuyến Xe Giao Hàng', description_vi: 'Thử giao một đơn hàng ngay để xem xe tải rời bến!', unlocked_at: new Date().toISOString() },
+                  ] : sharedMemories).map((mem) => (
+                    <div key={mem.id} className="p-3 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] flex items-start gap-2.5">
+                      <span className="text-2xl shrink-0">{mem.icon_emoji}</span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-black">{mem.title_vi}</p>
+                        <p className="text-[11px] text-[var(--text-secondary)]">{mem.description_vi}</p>
+                        <p className="text-[10px] font-bold text-[var(--text-muted)] mt-0.5">
+                          {new Date(mem.unlocked_at).toLocaleDateString('vi-VN')}
+                        </p>
+                      </div>
+                    </div>
+                  ))
+                )
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {showOrdersModal && (
         <div className="fixed inset-0 z-50 bg-black/45 flex items-end sm:items-center justify-center p-3">
           <div className="w-full max-w-md card-cozy p-4 space-y-3 anim-pop max-h-[85dvh] flex flex-col">

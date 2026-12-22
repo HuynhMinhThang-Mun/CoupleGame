@@ -34,6 +34,7 @@ import type {
   FarmPlot,
   FactoryJobRow,
   FishCollectionRow,
+  GameEventRow,
   InventoryItem,
   ItemCatalog,
   LoveMessage,
@@ -47,6 +48,7 @@ import type {
   Profile,
   QuestionAnswer,
   RecipeCatalog,
+  SharedMemoryRow,
   ToastMessage,
 } from '@/types/game';
 import { uiEvents } from '@/game/core/eventBus';
@@ -85,6 +87,8 @@ interface GameStoreState {
   farmFactories: FarmFactoryRow[];
   factoryJobs: FactoryJobRow[];
   fishCollection: FishCollectionRow[];
+  sharedMemories: SharedMemoryRow[];
+  recentEvents: GameEventRow[];
   partnerOnline: boolean;
   inventories: Record<string, number>;
   orders: OrderItem[];
@@ -224,6 +228,8 @@ function applySnapshotToState(payload: BootstrapPayload) {
     farmFactories: payload.farm_factories ?? [],
     factoryJobs: payload.factory_jobs ?? [],
     fishCollection: payload.fish_collection ?? [],
+    sharedMemories: payload.shared_memories ?? [],
+    recentEvents: payload.recent_events ?? [],
     inventories: indexInventories(payload.inventories ?? []),
     orders: payload.orders ?? [],
     buildings: payload.buildings ?? [],
@@ -275,6 +281,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   farmFactories: [],
   factoryJobs: [],
   fishCollection: [],
+  sharedMemories: [],
+  recentEvents: [],
   partnerOnline: false,
   inventories: {},
   orders: [],
@@ -423,6 +431,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           farmFactories: [],
           factoryJobs: [],
           fishCollection: [],
+          sharedMemories: [],
+          recentEvents: [],
           partnerOnline: false,
           inventories: {},
           orders: [],
@@ -592,6 +602,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       farmFactories: [],
       factoryJobs: [],
       fishCollection: [],
+      sharedMemories: [],
+      recentEvents: [],
       partnerOnline: false,
       inventories: {},
       orders: [],
@@ -754,8 +766,14 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }
 
     const filter = `couple_id=eq.${coupleId}`;
+    const myKey = get().user?.id ?? `anon-${Math.random().toString(36).slice(2, 8)}`;
     const channel = sb
-      .channel(`couple-world:${coupleId}`)
+      .channel(`couple-world:${coupleId}`, {
+        config: {
+          presence: { key: myKey },
+          broadcast: { self: false },
+        },
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'couples', filter: `id=eq.${coupleId}` }, (p) => {
         if (p.new && typeof p.new === 'object') {
           set({ couple: p.new as Couple });
@@ -885,6 +903,23 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           get().pushToast('info', '💌 Người yêu vừa gửi cho bạn một lá thư mới!');
         }
       })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'shared_memories', filter }, (p) => {
+        const row = p.new as SharedMemoryRow;
+        if (!row?.id) return;
+        set((s) => {
+          if (s.sharedMemories.some((m) => m.id === row.id)) return s;
+          return { sharedMemories: [row, ...s.sharedMemories].slice(0, 30) };
+        });
+        get().pushToast('success', `${row.icon_emoji} Kỷ niệm mới: ${row.title_vi}!`);
+      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'game_events', filter }, (p) => {
+        const row = p.new as GameEventRow;
+        if (!row?.id) return;
+        set((s) => {
+          if (s.recentEvents.some((e) => e.id === row.id)) return s;
+          return { recentEvents: [row, ...s.recentEvents].slice(0, 20) };
+        });
+      })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter }, (p) => {
         const row = p.new as AppNotification;
         if (!row?.id || row.recipient_id !== get().user?.id) return;
@@ -907,9 +942,40 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         set({ partnerOnline: partners.length > 0 });
         uiEvents.emit('remote:presence', { partners });
       })
+      .on('presence', { event: 'join' }, ({ newPresences }) => {
+        const myId = get().user?.id;
+        const joinedPartner = (newPresences as unknown as RemotePresenceState[]).some(
+          (entry) => entry?.userId && entry.userId !== myId
+        );
+        if (joinedPartner) {
+          const state = channel.presenceState<RemotePresenceState>();
+          const partners: RemotePresenceState[] = [];
+          for (const list of Object.values(state)) {
+            for (const entry of list) {
+              if (entry?.userId && entry.userId !== myId) partners.push(entry);
+            }
+          }
+          set({ partnerOnline: true });
+          uiEvents.emit('remote:presence', { partners });
+        }
+      })
+      .on('presence', { event: 'leave' }, () => {
+        const state = channel.presenceState<RemotePresenceState>();
+        const myId = get().user?.id;
+        const partners: RemotePresenceState[] = [];
+        for (const list of Object.values(state)) {
+          for (const entry of list) {
+            if (entry?.userId && entry.userId !== myId) partners.push(entry);
+          }
+        }
+        set({ partnerOnline: partners.length > 0 });
+        uiEvents.emit('remote:presence', { partners });
+      })
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           set({ syncStatus: 'live' });
+          // Immediately announce presence so partner sees "Người yêu online" without waiting!
+          get().broadcastPresence('yard', 665, 575);
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
           set({ syncStatus: isOnline() ? 'error' : 'offline' });
         }
@@ -1186,7 +1252,16 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         queueIfOffline: true,
       }
     );
-    if (res.ok) get().pushToast('success', action === 'water' ? 'Đã tưới nước mát lành 💧' : 'Đã bón phân hữu cơ ✨');
+    if (res.ok) {
+      const isCoop = Boolean(res.data?.coop_bonus);
+      const plotRow = res.data?.plot as FarmPlot | undefined;
+      if (isCoop && plotRow) {
+        uiEvents.emit('coop:synergyBurst', { plotIndex: plotRow.plot_index });
+        get().pushToast('success', '💞 Đồng lòng tưới cây! +2 tim & tăng tốc +25%');
+      } else {
+        get().pushToast('success', action === 'water' ? 'Đã tưới nước mát lành 💧' : 'Đã bón phân hữu cơ ✨');
+      }
+    }
     return res.ok;
   },
 

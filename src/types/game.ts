@@ -310,6 +310,26 @@ export interface FishCollectionRow {
   last_caught_at: string;
 }
 
+export interface SharedMemoryRow {
+  id: string;
+  couple_id: string;
+  memory_key: string;
+  title_vi: string;
+  description_vi: string;
+  icon_emoji: string;
+  actor_id: string | null;
+  unlocked_at: string;
+}
+
+export interface GameEventRow {
+  id: string;
+  couple_id: string;
+  actor_id: string | null;
+  event_type: string;
+  payload: Record<string, unknown>;
+  created_at: string;
+}
+
 export interface BootstrapPayload {
   server_time: string;
   couple: Couple;
@@ -321,6 +341,8 @@ export interface BootstrapPayload {
   farm_factories?: FarmFactoryRow[];
   factory_jobs?: FactoryJobRow[];
   fish_collection?: FishCollectionRow[];
+  shared_memories?: SharedMemoryRow[];
+  recent_events?: GameEventRow[];
   inventories: InventoryItem[];
   orders: OrderItem[];
   buildings: Building[];

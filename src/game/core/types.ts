@@ -166,6 +166,8 @@ export interface EngineToUIEvents {
   'decor:slotTapped': { slotIndex: number };
   'orders:open': undefined;
   'farmShop:open': { tab?: 'seeds' | 'sell' | 'animals' | 'decor' | 'factories' | 'fish' };
+  'coop:open': undefined;
+  'presence:update': { scene: 'yard' | 'house'; x: number; y: number };
   'bath:started': { petId: string };
 }
 
@@ -178,6 +180,7 @@ export interface UIToEngineEvents {
   'fishing:reel': undefined;
   'fishing:cancel': undefined;
   'truck:deliver': { orderId?: string };
+  'coop:synergyBurst': { plotIndex: number };
   'plot:plantSelected': { plotId: string; cropId: string };
   'camera:zoom': { delta: number; absolute?: number };
   'camera:reset': undefined;

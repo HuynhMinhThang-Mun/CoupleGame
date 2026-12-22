@@ -2,6 +2,24 @@
 
 Mọi thay đổi quan trọng của dự án đều được ghi nhận tại đây.
 
+## [0.5.0] - 2026-12-23 — Presence Fix + Milestone 2 & 3 (Co-op Synergy, Memories & Full Pasture)
+
+### Đã sửa lỗi nghiêm trọng
+- **Sửa lỗi "Đợi người yêu" khi cả hai cùng mở tab Khu vườn**:
+  - Nguyên nhân gốc: `useGameStore.subscribeRealtime()` chưa bao giờ gọi `channel.track(...)` (`broadcastPresence`) sau khi `SUBSCRIBED`, chưa truyền `config: { presence: { key: userId } }`, và `GameWorldScreen` chưa gửi heartbeat presence.
+  - Khắc phục: Gọi `broadcastPresence` ngay khi `SUBSCRIBED`, đồng bộ đầy đủ sự kiện `sync`/`join`/`leave`, gửi cập nhật khi vào khu vườn / đổi scene / mở lại tab / heartbeat 25s và gửi tọa độ thao tác để con trỏ đối phương **trượt mượt Realtime** trên bản đồ.
+
+### Milestone 2 — Couple Cooperative World
+- **Migration additive an toàn `supabase/migrations/20261223000008_milestone_2_3.sql`** (**34 bảng / 34 RLS / 8 migrations**):
+  - Thêm bảng `public.shared_memories` (bật RLS, `SELECT`-only, Realtime) tự động ghi nhận cột mốc chung qua trigger nhẹ: *Khởi đầu khu vườn, Mùa gặt đầu tiên, Xưởng thủ công, Chuyến xe giao hàng đầu, Bạn nhỏ về nhà, Đồng lòng chăm vườn, Câu cá đầu tiên, Cá Rồng Anh Đào, Cấp 5, Cấp 10*.
+  - Nâng cấp `tend_plot`: **Thưởng Đồng Lòng (Couple Synergy)** — khi Người B tưới giúp ô cây do Người A gieo, nhận **+25% tốc độ mọc, +2 Tim & +8 XP** kèm hiệu ứng tim bay ngay trên ô đất (`coop:synergyBurst`).
+  - Mở rộng `get_couple_bootstrap` (additive): trả về `shared_memories` và `recent_events`.
+- **Modal Hợp Tác Đôi Ta trong thế giới 2D** (mở ngay khi chạm badge **`<Tên> online`**): 3 tab `Hoạt động` (timeline Realtime), `Nhiệm vụ` (nhận thưởng 1 chạm ngay trong game), `Kỷ niệm` (cột mốc chung).
+
+### Milestone 3 — Farm Pasture Expansion & Polish
+- Bổ sung 3 sprite động vật mới (`animal_duck.png`, `animal_pig.png`, `animal_goat.png`) vào `PreloadScene` & `YardScene` — toàn bộ 6 loài vật nuôi giờ có sprite riêng khi mua và dạo chơi trong bãi cỏ!
+- Bổ sung hạt sáng đom đóm / phấn hoa ấm áp lơ lửng trong `YardScene` (tự tắt khi bật chế độ tiết kiệm pin).
+
 ## [0.4.0] - 2026-12-23 — Hay Day-Inspired Cooperative Farm Core
 
 ### Nghiên cứu & Audit

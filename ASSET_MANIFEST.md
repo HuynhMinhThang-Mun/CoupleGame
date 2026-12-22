@@ -55,5 +55,14 @@ Tất cả tài nguyên đồ họa 2D đều có nền trong suốt RGBA (`PNG`
 | `crop_tomato` | `public/game-assets/sprites/crop_tomato.png` | 74×72 | Cà chua chín đỏ | YardScene |
 | `crop_tulip` | `public/game-assets/sprites/crop_tulip.png` | 72×74 | Hoa tulip hồng | YardScene |
 | `crop_pumpkin` | `public/game-assets/sprites/crop_pumpkin.png` | 76×68 | Bí ngô mùa thu | YardScene |
+
+## 7. Tài sản v0.5.0 — Milestone 3 Animal Pasture Expansion
+*Sinh bằng script `scripts/generate-v5-milestone-assets.mjs`, đồng bộ nét viền nâu ấm `#624030`.*
+
+| Tài sản | Đường dẫn | Kích thước | Vai trò | Scene |
+| :--- | :--- | :--- | :--- | :--- |
+| `animal_duck` | `public/game-assets/sprites/animal_duck.png` | 74×74 | Vịt trắng trong chuồng (tạo Trứng Vịt) | YardScene |
+| `animal_pig` | `public/game-assets/sprites/animal_pig.png` | 92×80 | Heo hồng (tạo Nấm Truffle) | YardScene |
+| `animal_goat` | `public/game-assets/sprites/animal_goat.png` | 94×88 | Dê mini có chuông vàng (tạo Sữa Dê) | YardScene |
 - `scripts/process-game-assets.mjs` — Cắt nền trắng flood-fill + anti-halo feathering + canh đáy bàn chân sprite sheet.
 - `scripts/generate-crafted-props.mjs` — Sinh đạo cụ, nội thất, cây trồng & VFX RGBA PNG.

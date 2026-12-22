@@ -2,7 +2,7 @@
 
 Database chạy trên **Supabase PostgreSQL**, được quản lý 100% bằng migration trong `supabase/migrations/`.
 
-## 1. Tổng quan các nhóm bảng (33 bảng — 100% bật RLS)
+## 1. Tổng quan các nhóm bảng (34 bảng — 100% bật RLS)
 
 | Nhóm | Bảng | Vai trò chính |
 | :--- | :--- | :--- |
@@ -29,3 +29,10 @@ Database chạy trên **Supabase PostgreSQL**, được quản lý 100% bằng m
 - Hoàn toàn **additive** (không DROP/TRUNCATE/RESET, không sửa 6 migration cũ).
 - Bổ sung 3 cây trồng (**Ngô**, **Đậu nành**, **Mía**), thành phẩm nhà máy (`feed_poultry`, `feed_cattle`, `ing_flour`, `craft_sugar`, `craft_cheese`, `craft_butter`, `craft_carrot_juice`) và 5 đồ decor sân vườn.
 - Bổ sung 6 RPC `SECURITY DEFINER` (`FOR UPDATE` + `idempotency_keys` + UTC server time): `build_factory`, `upgrade_factory_slots`, `start_factory_job`, `collect_factory_job`, `record_fish_catch`, `place_yard_decor`.
+
+## 4. Migration bổ sung v0.5.0 (`20261223000008_milestone_2_3.sql`)
+- Hoàn toàn **additive** (không DROP/TRUNCATE/RESET, không sửa 7 migration cũ).
+- Thêm bảng `public.shared_memories` (bật RLS `is_couple_member`, `SELECT`-only, bật Realtime).
+- Nâng cấp `tend_plot` với **Couple Synergy watering boost** (+25% tốc độ mọc, +2 Tim, +8 XP khi tưới giúp ô cây đối phương gieo).
+- Trigger tự động ghi nhận kỷ niệm chung từ `game_events`, `fish_collection`, và `couples.level`.
+- Mở rộng `get_couple_bootstrap` (additive): thêm `shared_memories` & `recent_events`.
