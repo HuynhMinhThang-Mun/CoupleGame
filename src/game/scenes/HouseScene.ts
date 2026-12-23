@@ -548,6 +548,15 @@ export class HouseScene extends Phaser.Scene {
         } else if (command === 'sleep') {
           this.sendPetToFurn(pet, 'pet_bed_house', 'sleep_pet');
         } else if (command === 'bathe') {
+          const bathUses = this.latestSnapshot?.couple?.bath_sponge_uses ?? 5;
+          if (bathUses <= 0) {
+            engineEvents.emit('toast', {
+              kind: 'error',
+              text: 'Đã hết lượt bông tắm! Hãy mua thêm Bông Tắm tại Cửa Hàng.',
+            });
+            engineEvents.emit('farmShop:open', { tab: 'care' });
+            return;
+          }
           pet.playAnim('bathe', true);
           pet.emitBurst('bubble', 8);
           soundEngine.playWater();

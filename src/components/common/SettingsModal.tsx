@@ -152,6 +152,7 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
   const signOut = useGameStore((s) => s.signOut);
 
   const [name, setName] = useState(profile?.display_name ?? '');
+  const [savingProfile, setSavingProfile] = useState(false);
   const [avatar, setAvatar] = useState(profile?.avatar_key ?? COUPLE_AVATARS[0]!.key);
   const [pushMsg, setPushMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pushBusy, setPushBusy] = useState(false);
@@ -259,11 +260,20 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
               ))}
             </div>
             <button
-              onClick={() => void updateProfile({ display_name: name.trim(), avatar_key: avatar })}
-              className="w-full btn-soft py-2 text-xs inline-flex items-center justify-center gap-1"
+              disabled={savingProfile || name.trim().length < 2}
+              onClick={async () => {
+                if (savingProfile || name.trim().length < 2) return;
+                setSavingProfile(true);
+                try {
+                  await updateProfile({ display_name: name.trim(), avatar_key: avatar });
+                } finally {
+                  setSavingProfile(false);
+                }
+              }}
+              className="w-full btn-soft py-2 text-xs inline-flex items-center justify-center gap-1 disabled:opacity-50"
             >
               <Check className="w-3.5 h-3.5" />
-              Lưu hồ sơ
+              {savingProfile ? 'Đang lưu...' : 'Lưu hồ sơ'}
             </button>
           </div>
 

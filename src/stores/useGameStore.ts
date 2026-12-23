@@ -81,6 +81,7 @@ interface GameStoreState {
   profile: Profile | null;
   authLoading: boolean;
   coupleLoading: boolean;
+  passwordRecovery: boolean;
 
   // World Snapshot
   couple: Couple | null;
@@ -147,6 +148,8 @@ interface GameStoreState {
     avatarKey: string
   ) => Promise<{ ok: boolean; error?: string; needsConfirm?: boolean }>;
   sendPasswordReset: (email: string) => Promise<{ ok: boolean; error?: string }>;
+  updatePassword: (newPassword: string) => Promise<{ ok: boolean; error?: string }>;
+  dismissPasswordRecovery: () => void;
   signOut: (options?: { clearQueue?: boolean }) => Promise<void>;
   getPendingOfflineCount: () => number;
   updateProfile: (patch: Partial<Pick<Profile, 'display_name' | 'avatar_key' | 'bio'>>) => Promise<boolean>;
@@ -321,6 +324,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   profile: null,
   authLoading: false,
   coupleLoading: false,
+  passwordRecovery: false,
 
   couple: null,
   members: [],
@@ -660,6 +664,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         return;
       }
 
+      if (event === 'PASSWORD_RECOVERY') {
+        set({ passwordRecovery: true });
+      }
+
       if (session) {
         set({ session, user: session.user });
         if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
@@ -684,11 +692,16 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
       set({ session, user: session.user });
 
-      // Step 1: Hydrate cached couple snapshot from IndexedDB for instant offline-first boot
-      const cachedCoupleId = await getMeta('last_couple_id').catch(() => null);
-      if (cachedCoupleId) {
+      // Step 1: Hydrate cached couple snapshot from IndexedDB ONLY if it belongs to this user
+      const [cachedCoupleId, cachedOwnerId] = await Promise.all([
+        getMeta('last_couple_id').catch(() => null),
+        getMeta('last_user_id').catch(() => null),
+      ]);
+      if (cachedCoupleId && (!cachedOwnerId || cachedOwnerId === session.user.id)) {
         const cached = await loadSnapshotCache(cachedCoupleId).catch(() => null);
-        if (cached) {
+        const belongsToUser =
+          cached?.payload?.members?.some((m) => m.user_id === session.user.id) ?? false;
+        if (cached && belongsToUser) {
           set({ ...applySnapshotToState(cached.payload), initialized: true });
         }
       }
@@ -710,7 +723,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           .maybeSingle();
 
         if (memberRow?.couple_id) {
-          await setMeta('last_couple_id', memberRow.couple_id);
+          await Promise.all([
+            setMeta('last_couple_id', memberRow.couple_id),
+            setMeta('last_user_id', session.user.id),
+          ]);
           await get().refreshBootstrap(memberRow.couple_id, true);
           get().subscribeRealtime(memberRow.couple_id);
           void get().flushOfflineQueue();
@@ -795,6 +811,26 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       set({ authLoading: false });
     }
   },
+
+  updatePassword: async (newPassword) => {
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: 'Chưa cấu hình Supabase.' };
+    if (newPassword.length < 6) return { ok: false, error: 'Mật khẩu cần tối thiểu 6 ký tự.' };
+    set({ authLoading: true });
+    try {
+      const { error } = await sb.auth.updateUser({ password: newPassword });
+      if (error) return { ok: false, error: formatErrorVi(error) };
+      set({ passwordRecovery: false });
+      get().pushToast('success', 'Đã cập nhật mật khẩu mới thành công! 🔐');
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: formatErrorVi(err) };
+    } finally {
+      set({ authLoading: false });
+    }
+  },
+
+  dismissPasswordRecovery: () => set({ passwordRecovery: false }),
 
   getPendingOfflineCount: () => {
     const uid = get().user?.id;
@@ -1025,6 +1061,12 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         }));
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'farm_animals', filter }, (p) => {
+        if (p.eventType === 'DELETE') {
+          const oldRow = p.old as Partial<FarmAnimal> | null;
+          if (!oldRow?.id) return;
+          set((s) => ({ farmAnimals: s.farmAnimals.filter((x) => x.id !== oldRow.id) }));
+          return;
+        }
         const row = p.new as FarmAnimal;
         if (!row?.id) return;
         set((s) => {
@@ -1047,6 +1089,12 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         });
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'decorations', filter }, (p) => {
+        if (p.eventType === 'DELETE') {
+          const oldRow = p.old as Partial<Decoration> | null;
+          if (!oldRow?.id) return;
+          set((s) => ({ decorations: s.decorations.filter((d) => d.id !== oldRow.id) }));
+          return;
+        }
         const row = p.new as Decoration;
         if (!row?.id) return;
         set((s) => {
@@ -1070,6 +1118,12 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         });
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'world_buildings', filter }, (p) => {
+        if (p.eventType === 'DELETE') {
+          const oldRow = p.old as Partial<WorldBuildingRow> | null;
+          if (!oldRow?.id) return;
+          set((s) => ({ worldBuildings: s.worldBuildings.filter((b) => b.id !== oldRow.id) }));
+          return;
+        }
         const row = p.new as WorldBuildingRow;
         if (!row?.id) return;
         set((s) => {
@@ -1143,6 +1197,42 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         if (row.sender_id !== get().user?.id) {
           get().pushToast('info', '💌 Người yêu vừa gửi cho bạn một lá thư mới!');
         }
+      })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter }, (p) => {
+        const row = p.new as LoveMessage;
+        if (!row?.id) return;
+        set((s) => ({
+          messages: s.messages.map((m) => (m.id === row.id ? { ...m, ...row } : m)),
+        }));
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'diaries', filter }, (p) => {
+        if (p.eventType === 'DELETE') {
+          const oldRow = p.old as Partial<DiaryEntry> | null;
+          if (!oldRow?.id) return;
+          set((s) => ({ diaries: s.diaries.filter((d) => d.id !== oldRow.id) }));
+          return;
+        }
+        const row = p.new as DiaryEntry;
+        if (!row?.id) return;
+        set((s) => {
+          const exists = s.diaries.some((d) => d.id === row.id);
+          const next = exists
+            ? s.diaries.map((d) => (d.id === row.id ? row : d))
+            : [row, ...s.diaries];
+          return { diaries: next };
+        });
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'couple_question_answers', filter }, (p) => {
+        const row = p.new as QuestionAnswer;
+        if (!row?.id) return;
+        set((s) => {
+          const exists = s.questionAnswers.some((a) => a.id === row.id);
+          return {
+            questionAnswers: exists
+              ? s.questionAnswers.map((a) => (a.id === row.id ? row : a))
+              : [...s.questionAnswers, row],
+          };
+        });
       })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'shared_memories', filter }, (p) => {
         const row = p.new as SharedMemoryRow;
@@ -1959,15 +2049,22 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const cid = get().couple?.id;
     const uid = get().user?.id;
     if (!sb || !cid || !uid) return;
-    await sb
+    const prevMessages = get().messages;
+    const hasUnread = prevMessages.some((m) => !m.is_read && m.sender_id !== uid);
+    if (!hasUnread) return;
+    set((s) => ({
+      messages: s.messages.map((m) => (m.sender_id !== uid ? { ...m, is_read: true } : m)),
+    }));
+    const { error } = await sb
       .from('messages')
       .update({ is_read: true, read_at: new Date().toISOString() })
       .eq('couple_id', cid)
       .neq('sender_id', uid)
       .eq('is_read', false);
-    set((s) => ({
-      messages: s.messages.map((m) => (m.sender_id !== uid ? { ...m, is_read: true } : m)),
-    }));
+    if (error) {
+      set({ messages: prevMessages });
+      if (!isNetworkError(error)) console.warn('[markMessagesRead]', error.message);
+    }
   },
 
   createDiary: async (entry) => {
@@ -2034,30 +2131,42 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   markNotificationRead: async (id) => {
     const sb = getSupabase();
     if (!sb) return;
-    set((s) => ({
-      notifications: s.notifications.map((n) => (n.id === id ? { ...n, is_read: true } : n)),
-    }));
+    const prev = get().notifications;
+    const target = prev.find((n) => n.id === id);
+    if (!target || target.is_read) return;
+    set({
+      notifications: prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)),
+    });
     const { error } = await sb.from('notifications').update({ is_read: true }).eq('id', id);
-    if (error && !isNetworkError(error)) {
-      console.warn('[markNotificationRead]', error.message);
+    if (error) {
+      set({ notifications: prev });
+      if (!isNetworkError(error)) {
+        console.warn('[markNotificationRead]', error.message);
+        get().pushToast('error', 'Không thể cập nhật trạng thái thông báo.');
+      }
     }
   },
 
   markAllNotificationsRead: async () => {
     const sb = getSupabase();
     const uid = get().user?.id;
-    const unreadIds = get().notifications.filter((n) => !n.is_read).map((n) => n.id);
+    const prev = get().notifications;
+    const unreadIds = prev.filter((n) => !n.is_read).map((n) => n.id);
     if (!sb || !uid || unreadIds.length === 0) return;
-    set((s) => ({
-      notifications: s.notifications.map((n) => ({ ...n, is_read: true })),
-    }));
+    set({
+      notifications: prev.map((n) => ({ ...n, is_read: true })),
+    });
     const { error } = await sb
       .from('notifications')
       .update({ is_read: true })
       .eq('recipient_id', uid)
       .eq('is_read', false);
-    if (error && !isNetworkError(error)) {
-      console.warn('[markAllNotificationsRead]', error.message);
+    if (error) {
+      set({ notifications: prev });
+      if (!isNetworkError(error)) {
+        console.warn('[markAllNotificationsRead]', error.message);
+        get().pushToast('error', 'Không thể đánh dấu tất cả thông báo đã đọc.');
+      }
     }
   },
 

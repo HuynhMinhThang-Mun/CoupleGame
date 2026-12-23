@@ -76,6 +76,8 @@ import {
   getPenById,
   getPenForSpecies,
   getStorageUpgradeCost,
+  getPlotUnlockCost,
+  ANIMAL_ECONOMY,
   type PenId,
 } from '@/game/core/economyConfig';
 import { ANIMAL_META, CROP_EMOJI, ITEM_EMOJI } from '@/components/illustrations/GameArt';
@@ -809,9 +811,14 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
             let xp = s.couple.xp;
             const plots = s.farmPlots.map((p) => {
               if (p.id !== req.plotId) return p;
-              if (req.action === 'unlock' && coins >= 90) {
-                coins -= 90;
-                return { ...p, is_unlocked: true };
+              if (req.action === 'unlock') {
+                const unlockCost = getPlotUnlockCost(p.plot_index);
+                if (coins >= unlockCost) {
+                  coins -= unlockCost;
+                  return { ...p, is_unlocked: true };
+                }
+                blockedMsg = `Cần ${unlockCost} xu để mở ô đất này!`;
+                return p;
               }
               if (req.action === 'plant' && req.cropId && !p.crop_id) {
                 const cropDef = s.crops.find((c) => c.id === req.cropId);
@@ -1270,23 +1277,20 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 
   const handleQuickBuyAnimal = async (species: AnimalSpecies, name: string) => {
     const meta = ANIMAL_META[species];
+    const econ = ANIMAL_ECONOMY[species];
     if (demoOnly) {
-      if (demoState.couple.coins < meta.cost) {
-        notify('error', `Cần ${meta.cost} xu để mua ${meta.label}!`);
+      if (demoState.farmAnimals.length >= 12) {
+        notify('error', 'Chuồng trại Demo đã đầy (tối đa 12 vật nuôi)!');
+        return;
+      }
+      if (demoState.couple.coins < econ.cost) {
+        notify('error', `Cần ${econ.cost} xu để mua ${meta.label}!`);
         return;
       }
       soundEngine.playFactoryBuild();
-      const prodMap: Record<AnimalSpecies, string> = {
-        chicken: 'prod_egg',
-        duck: 'prod_duck_egg',
-        cow: 'prod_milk',
-        pig: 'prod_pork',
-        sheep: 'prod_wool',
-        goat: 'prod_goat_milk',
-      };
       mutateDemo((s) => ({
         ...s,
-        couple: { ...s.couple, coins: s.couple.coins - meta.cost, xp: s.couple.xp + 25 },
+        couple: { ...s.couple, coins: s.couple.coins - econ.cost, xp: s.couple.xp + 25 },
         farmAnimals: [
           ...s.farmAnimals,
           {
@@ -1295,8 +1299,8 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
             farm_id: 'demo-farm-local',
             species,
             name: name.trim() || meta.label,
-            product_item_id: prodMap[species],
-            production_seconds: 35,
+            product_item_id: econ.productItemId,
+            production_seconds: econ.productionSecondsDemo,
             fed_at: null,
             product_ready_at: null,
             happiness: 85,

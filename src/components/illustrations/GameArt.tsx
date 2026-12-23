@@ -198,12 +198,12 @@ export const CROP_EMOJI: Record<string, string> = {
 };
 
 export const ANIMAL_META: Record<AnimalSpecies, { label: string; emoji: string; cost: number; productLabel: string }> = {
-  chicken: { label: 'Gà', emoji: '🐔', cost: 120, productLabel: 'Trứng Gà' },
-  duck: { label: 'Vịt', emoji: '🦆', cost: 190, productLabel: 'Trứng Vịt' },
-  cow: { label: 'Bò Sữa', emoji: '🐄', cost: 340, productLabel: 'Sữa Bò' },
-  pig: { label: 'Heo Hồng', emoji: '🐷', cost: 520, productLabel: 'Thịt Heo' },
-  sheep: { label: 'Cừu Bông', emoji: '🐑', cost: 420, productLabel: 'Len Cừu' },
-  goat: { label: 'Dê Trắng', emoji: '🐐', cost: 460, productLabel: 'Sữa Dê' },
+  chicken: { label: 'Gà', emoji: '🐔', cost: 140, productLabel: 'Trứng Gà' },
+  duck: { label: 'Vịt', emoji: '🦆', cost: 220, productLabel: 'Trứng Vịt' },
+  cow: { label: 'Bò Sữa', emoji: '🐄', cost: 390, productLabel: 'Sữa Bò' },
+  pig: { label: 'Heo Hồng', emoji: '🐷', cost: 600, productLabel: 'Thịt Heo' },
+  sheep: { label: 'Cừu Bông', emoji: '🐑', cost: 480, productLabel: 'Len Cừu' },
+  goat: { label: 'Dê Trắng', emoji: '🐐', cost: 520, productLabel: 'Sữa Dê' },
 };
 
 export const ITEM_EMOJI: Record<string, string> = {
@@ -273,6 +273,8 @@ export const ITEM_EMOJI: Record<string, string> = {
   craft_cheese: '🧀',
   craft_butter: '🧈',
   craft_carrot_juice: '🧃',
+  tool_fishing_rod: '🎣',
+  tool_bath_sponge: '🫧',
 };
 
 export const COUPLE_AVATARS = [

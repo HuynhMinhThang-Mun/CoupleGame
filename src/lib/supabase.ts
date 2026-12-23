@@ -93,19 +93,29 @@ export function formatErrorVi(err: unknown): string {
   if (!raw) return 'Có lỗi xảy ra, vui lòng thử lại.';
   if (isNetworkError(err)) return 'Mất kết nối mạng tạm thời. Dữ liệu vẫn an toàn trên máy.';
   if (isMissingRpcError(err)) {
-    return 'Máy chủ chưa có hàm RPC mới. Hãy áp dụng migration 20261223000010_audit_security_fixes.sql trên Supabase.';
+    return 'Máy chủ chưa có hàm RPC mới nhất. Hãy áp dụng đầy đủ migrations (20261223000010_audit_security_fixes.sql – 0015) trên Supabase.';
   }
 
   // Extract custom Vietnamese message after CODE: prefix
   const colonMatch = raw.match(/^[A-Z0-9_]+:\s*(.+)$/);
   if (colonMatch?.[1]) return colonMatch[1];
 
+  const code = String((err as { code?: string })?.code ?? '').toLowerCase();
   const lower = raw.toLowerCase();
   if (lower.includes('invalid login credentials')) return 'Email hoặc mật khẩu chưa chính xác.';
   if (lower.includes('user already registered')) return 'Email này đã được đăng ký rồi.';
   if (lower.includes('email not confirmed'))
     return 'Vui lòng xác nhận email trước khi đăng nhập (hoặc kiểm tra hộp thư spam).';
   if (lower.includes('password should be at least')) return 'Mật khẩu cần tối thiểu 6 ký tự.';
+  if (lower.includes('email rate limit'))
+    return 'Hệ thống gửi email đang tạm chạm giới hạn theo giờ của máy chủ. Vui lòng thử lại sau khoảng 1 giờ hoặc liên hệ quản trị viên cấu hình SMTP riêng.';
+  const waitMatch = lower.match(/only request this after\s+(\d+)\s+seconds?/);
+  if (waitMatch?.[1])
+    return `Bạn vừa yêu cầu gửi email xong, vui lòng đợi ${waitMatch[1]} giây rồi thử lại.`;
+  if (code === 'over_email_send_rate_limit')
+    return 'Hệ thống gửi email đang tạm chạm giới hạn. Vui lòng thử lại sau khoảng 1 giờ hoặc liên hệ quản trị viên.';
+  if (code === 'email_address_not_authorized' || lower.includes('email address not authorized'))
+    return 'Máy chủ email mặc định của Supabase chưa cho phép gửi tới địa chỉ này. Vui lòng cấu hình SMTP riêng.';
   if (lower.includes('rate limit')) return 'Thao tác quá nhanh, vui lòng đợi một chút.';
   if (lower.includes('jwt expired')) return 'Phiên đăng nhập đang tự làm mới, vui lòng thử lại.';
   if (lower.includes('invalid path specified in request url'))

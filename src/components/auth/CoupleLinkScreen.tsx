@@ -33,6 +33,7 @@ export const CoupleLinkScreen: React.FC = () => {
   const [codeInput, setCodeInput] = useState('');
   const [inviteInfo, setInviteInfo] = useState<{ code: string; expiresAt: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   const pendingMember = members.find((m) => m.status === 'pending_confirm');
@@ -66,16 +67,32 @@ export const CoupleLinkScreen: React.FC = () => {
               </p>
               <div className="grid grid-cols-2 gap-2.5">
                 <button
-                  onClick={() => void confirmPartner(false)}
-                  className="btn-soft py-3 text-sm"
+                  disabled={confirmBusy}
+                  onClick={async () => {
+                    setConfirmBusy(true);
+                    try {
+                      await confirmPartner(false);
+                    } finally {
+                      setConfirmBusy(false);
+                    }
+                  }}
+                  className="btn-soft py-3 text-sm disabled:opacity-50"
                 >
                   Từ chối
                 </button>
                 <button
-                  onClick={() => void confirmPartner(true)}
-                  className="btn-primary py-3 text-sm"
+                  disabled={confirmBusy}
+                  onClick={async () => {
+                    setConfirmBusy(true);
+                    try {
+                      await confirmPartner(true);
+                    } finally {
+                      setConfirmBusy(false);
+                    }
+                  }}
+                  className="btn-primary py-3 text-sm disabled:opacity-50"
                 >
-                  Xác nhận 💕
+                  {confirmBusy ? 'Đang xử lý...' : 'Xác nhận 💕'}
                 </button>
               </div>
             </>

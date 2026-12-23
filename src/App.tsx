@@ -72,6 +72,10 @@ export const App: React.FC = () => {
   const couple = useGameStore((s) => s.couple);
   const members = useGameStore((s) => s.members);
   const activeTab = useGameStore((s) => s.activeTab);
+  const passwordRecovery = useGameStore((s) => s.passwordRecovery);
+  const authLoading = useGameStore((s) => s.authLoading);
+  const updatePassword = useGameStore((s) => s.updatePassword);
+  const dismissPasswordRecovery = useGameStore((s) => s.dismissPasswordRecovery);
   const initialize = useGameStore((s) => s.initialize);
   const setOnline = useGameStore((s) => s.setOnline);
   const refreshBootstrap = useGameStore((s) => s.refreshBootstrap);
@@ -82,6 +86,9 @@ export const App: React.FC = () => {
   const [showSettings, setShowSettings] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
   const [worldMounted, setWorldMounted] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [recoveryError, setRecoveryError] = useState<string | null>(null);
 
   // Keep Phaser canvas mounted once visited so switching tabs is instant & never loses WebGL context
   useEffect(() => {
@@ -166,10 +173,89 @@ export const App: React.FC = () => {
     window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
   }, [couple, hasPendingConfirm]);
 
+  const handlePasswordRecoverySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRecoveryError(null);
+    if (newPassword.length < 6) {
+      setRecoveryError('Mật khẩu mới cần tối thiểu 6 ký tự.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setRecoveryError('Hai mật khẩu chưa khớp nhau.');
+      return;
+    }
+    const res = await updatePassword(newPassword);
+    if (!res.ok) {
+      setRecoveryError(res.error ?? 'Không thể đặt lại mật khẩu.');
+      return;
+    }
+    setNewPassword('');
+    setConfirmPassword('');
+  };
+
   return (
     <ErrorBoundary>
       <ToastStack />
       <PwaUpdateBanner />
+
+      {passwordRecovery && session && (
+        <div className="tg-modal-backdrop z-[60]">
+          <form
+            onSubmit={handlePasswordRecoverySubmit}
+            className="w-full max-w-sm card-cozy p-5 space-y-4 anim-pop"
+          >
+            <div className="space-y-1">
+              <h2 className="text-lg font-extrabold">Đặt lại mật khẩu mới</h2>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Hãy nhập mật khẩu mới cho tài khoản <strong>{session.user.email}</strong>.
+              </p>
+            </div>
+            <div className="space-y-2.5">
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Mật khẩu mới (tối thiểu 6 ký tự)"
+                autoComplete="new-password"
+                className="w-full px-3.5 py-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-sm"
+              />
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Nhập lại mật khẩu mới"
+                autoComplete="new-password"
+                className="w-full px-3.5 py-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-sm"
+              />
+            </div>
+            {recoveryError && (
+              <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-300">
+                {recoveryError}
+              </p>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={dismissPasswordRecovery}
+                className="btn-soft py-2.5 text-xs"
+              >
+                Để sau
+              </button>
+              <button
+                type="submit"
+                disabled={authLoading}
+                className="btn-primary py-2.5 text-xs disabled:opacity-60"
+              >
+                {authLoading ? 'Đang lưu...' : 'Lưu mật khẩu'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {!initialized ? (
         <div className="min-h-dvh bg-[var(--bg-page)] pt-6">

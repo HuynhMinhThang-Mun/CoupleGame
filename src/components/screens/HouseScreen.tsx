@@ -196,16 +196,21 @@ export const HouseScreen: React.FC = () => {
                     </div>
                     {owned > 0 ? (
                       <button
+                        disabled={Boolean(pendingKeys[`deco:${room}:${slotModal}`])}
                         onClick={async () => {
                           await placeDecoration(it.id, room, slotModal);
                           setSlotModal(null);
                         }}
-                        className="btn-primary px-3 py-1.5 text-xs"
+                        className="btn-primary px-3 py-1.5 text-xs disabled:opacity-50"
                       >
                         Đặt
                       </button>
                     ) : (
-                      <button onClick={() => void buyItem(it.id, 1)} className="btn-soft px-3 py-1.5 text-xs">
+                      <button
+                        disabled={Boolean(pendingKeys[`buy:${it.id}`])}
+                        onClick={() => void buyItem(it.id, 1)}
+                        className="btn-soft px-3 py-1.5 text-xs disabled:opacity-50"
+                      >
                         {it.buy_price} xu
                       </button>
                     )}
