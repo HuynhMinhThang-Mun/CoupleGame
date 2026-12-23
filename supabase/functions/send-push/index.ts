@@ -31,6 +31,8 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2.49.1';
 import webpush from 'npm:web-push@3.6.7';
+import { createECDH, createHash } from 'node:crypto';
+import { Buffer } from 'node:buffer';
 import {
   buildCorsHeaders,
   buildPushNotificationPayload,
@@ -61,6 +63,42 @@ function jsonResponse(body: Record<string, unknown>, status: number, headers: Re
     status,
     headers: { ...headers, 'Content-Type': 'application/json' },
   });
+}
+
+function sha12(value: string): string {
+  return createHash('sha256').update(value).digest('hex').slice(0, 12);
+}
+
+function inspectVapidKeyPair(vapidPublic: string, vapidPrivate: string, vapidSubject: string) {
+  let derivedPub: string | null = null;
+  let deriveError: string | null = null;
+  try {
+    const ecdh = createECDH('prime256v1');
+    const pad = '='.repeat((4 - (vapidPrivate.length % 4)) % 4);
+    const privBytes = Buffer.from((vapidPrivate + pad).replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+    ecdh.setPrivateKey(privBytes);
+    derivedPub = ecdh
+      .getPublicKey()
+      .toString('base64')
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '');
+  } catch (err) {
+    deriveError = err instanceof Error ? err.message : String(err);
+  }
+  return {
+    pub_len: vapidPublic.length,
+    pub_head: vapidPublic.slice(0, 12),
+    pub_tail: vapidPublic.slice(-8),
+    pub_sha12: sha12(vapidPublic),
+    priv_len: vapidPrivate.length,
+    derived_pub_head: derivedPub ? derivedPub.slice(0, 12) : null,
+    derived_pub_tail: derivedPub ? derivedPub.slice(-8) : null,
+    derived_pub_sha12: derivedPub ? sha12(derivedPub) : null,
+    pair_matches: derivedPub !== null && derivedPub === vapidPublic,
+    derive_error: deriveError,
+    subject_prefix: vapidSubject.slice(0, 10),
+  };
 }
 
 Deno.serve(async (req) => {
@@ -337,6 +375,15 @@ Deno.serve(async (req) => {
     } catch (err: unknown) {
       const classified = classifyPushError(err);
       lastError = classified.message;
+      if (classified.statusCode === 401 || classified.statusCode === 403) {
+        console.error(JSON.stringify({
+          event: 'vapid_auth_error',
+          mode: 'test_self',
+          status_code: classified.statusCode,
+          error: classified.message,
+          vapid_diag: inspectVapidKeyPair(vapidPublic, vapidPrivate, vapidSubject),
+        }));
+      }
       if (classified.isExpired) expired++;
       await admin.rpc('_record_push_subscription_result', {
         p_subscription_id: sub.id,
