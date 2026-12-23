@@ -29,6 +29,12 @@ import {
   type PenId,
 } from '../core/economyConfig';
 import {
+  computeIsoDepth,
+  DEPTH_LAYERS,
+  isEntityBehindOccluder,
+  type OccluderRect,
+} from '../core/isometricCoords';
+import {
   getBuildableDef,
   getRotatedFootprint,
   normalizeRotation,
@@ -158,6 +164,7 @@ export class YardScene extends Phaser.Scene {
   private dropVisuals = new Map<string, GroundDropVisual>();
   private buildingVisuals = new Map<string, PlacedBuildingVisual>();
   private gridOverlayGfx: Phaser.GameObjects.Graphics | null = null;
+  private occluders: Array<{ rect: OccluderRect; target: Phaser.GameObjects.Image }> = [];
   private placement: PlacementState | null = null;
   private buildEditMode = false;
 
@@ -247,17 +254,17 @@ export class YardScene extends Phaser.Scene {
 
     this.navGrid = new NavigationGrid(YARD_WIDTH, YARD_HEIGHT, 32);
 
-    // 1. Ground terrain layer
+    // 1. Ground terrain layer (2.5D Isometric painted meadow)
     const terrainKey = buildYardTerrainTexture(this);
-    this.add.image(0, 0, terrainKey).setOrigin(0, 0).setDepth(-100);
+    this.add.image(0, 0, terrainKey).setOrigin(0, 0).setDepth(DEPTH_LAYERS.TERRAIN_BASE);
 
-    // 1b. Subtle placement grid overlay (visible only in Build Edit / Placement mode)
-    this.gridOverlayGfx = this.add.graphics().setDepth(-70).setVisible(false);
+    // 1b. Subtle isometric diamond placement grid overlay (visible only in Build Edit / Placement mode)
+    this.gridOverlayGfx = this.add.graphics().setDepth(DEPTH_LAYERS.GRID_OVERLAY).setVisible(false);
     this.drawPlacementGrid();
 
     // 2. Animated water ripples & swimming fish shadows in pond
-    this.fishShadowGraphics = this.add.graphics().setDepth(-85);
-    this.rippleGraphics = this.add.graphics().setDepth(-80);
+    this.fishShadowGraphics = this.add.graphics().setDepth(DEPTH_LAYERS.WATER_FISH);
+    this.rippleGraphics = this.add.graphics().setDepth(DEPTH_LAYERS.WATER_RIPPLES);
 
     // 3. Spawn static interactive world objects (house, pond dock, bath, order board, market, trees)
     for (const def of YARD_OBJECTS) {
@@ -325,18 +332,22 @@ export class YardScene extends Phaser.Scene {
     const g = this.gridOverlayGfx;
     if (!g) return;
     g.clear();
-    g.lineStyle(1, 0xffffff, 0.24);
-    for (let x = 0; x <= YARD_WIDTH; x += PLACEMENT_GRID_SIZE * 2) {
-      g.beginPath();
-      g.moveTo(x, 0);
-      g.lineTo(x, YARD_HEIGHT);
-      g.strokePath();
-    }
-    for (let y = 0; y <= YARD_HEIGHT; y += PLACEMENT_GRID_SIZE * 2) {
-      g.beginPath();
-      g.moveTo(0, y);
-      g.lineTo(YARD_WIDTH, y);
-      g.strokePath();
+    // 2.5D Isometric diamond placement grid
+    const tileW = PLACEMENT_GRID_SIZE * 4;
+    const tileH = PLACEMENT_GRID_SIZE * 2;
+    g.lineStyle(1, 0xffffff, 0.28);
+    for (let row = -1; row <= Math.ceil(YARD_HEIGHT / tileH) + 1; row++) {
+      for (let col = -1; col <= Math.ceil(YARD_WIDTH / tileW) + 1; col++) {
+        const cx = col * tileW + (Math.abs(row) % 2 === 1 ? tileW * 0.5 : 0);
+        const cy = row * tileH;
+        g.beginPath();
+        g.moveTo(cx, cy - tileH * 0.5);
+        g.lineTo(cx + tileW * 0.5, cy);
+        g.lineTo(cx, cy + tileH * 0.5);
+        g.lineTo(cx - tileW * 0.5, cy);
+        g.closePath();
+        g.strokePath();
+      }
     }
   }
 
@@ -489,6 +500,21 @@ export class YardScene extends Phaser.Scene {
     );
 
     this.objectSprites.set(def.id, img);
+    // Register tall buildings & trees for 2.5D occlusion transparency when pets walk behind
+    if (
+      def.texture.startsWith('tree_') ||
+      def.id === 'house_main' ||
+      def.id === 'barn_storage' ||
+      def.id === 'market_stall' ||
+      def.id === 'order_board'
+    ) {
+      const halfW = def.id === 'house_main' ? 150 : def.texture.startsWith('tree_') ? 78 : 72;
+      const h = def.id === 'house_main' ? 280 : def.texture.startsWith('tree_') ? 210 : 150;
+      this.occluders.push({
+        rect: { id: def.id, anchorX: def.x, anchorY: def.y, halfWidth: halfW, height: h },
+        target: img,
+      });
+    }
   }
 
   // ============================================================
@@ -547,7 +573,7 @@ export class YardScene extends Phaser.Scene {
 
     let fenceGfx: Phaser.GameObjects.Graphics | undefined;
     if (isPen && penDef) {
-      fenceGfx = this.add.graphics().setDepth(-60);
+      fenceGfx = this.add.graphics().setDepth(DEPTH_LAYERS.PEN_HABITAT);
       this.drawPenHabitat(fenceGfx, item, penDef.groundColor, penDef.borderColor);
     }
 
@@ -982,9 +1008,9 @@ export class YardScene extends Phaser.Scene {
       .setDepth(DELIVERY_TRUCK_SPOT.y - 4);
     this.deliveryTruck = this.add
       .image(DELIVERY_TRUCK_SPOT.x, DELIVERY_TRUCK_SPOT.y, 'prop_delivery_truck')
-      .setOrigin(0.5, 0.92)
-      .setScale(0.86)
-      .setDepth(DELIVERY_TRUCK_SPOT.y);
+      .setOrigin(0.5, 0.9)
+      .setScale(0.84)
+      .setDepth(computeIsoDepth(DELIVERY_TRUCK_SPOT.x, DELIVERY_TRUCK_SPOT.y));
     this.deliveryTruck.setInteractive({ useHandCursor: true });
     this.deliveryTruck.on(
       Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
@@ -1043,7 +1069,8 @@ export class YardScene extends Phaser.Scene {
     for (const coord of FARM_PLOT_COORDS) {
       const soil = this.add.image(coord.x, coord.y, 'plot_dry');
       soil.setOrigin(0.5, 0.5);
-      soil.setDepth(coord.y - 45);
+      soil.setScale(0.96);
+      soil.setDepth(computeIsoDepth(coord.x, coord.y, -45));
       soil.setInteractive({ useHandCursor: true });
 
       const crop = this.add.image(coord.x, coord.y - 10, 'crop_sprout');
@@ -1454,6 +1481,9 @@ export class YardScene extends Phaser.Scene {
           this.cancelFishing();
         }
         this.commandPetMoveTo(worldPt.x, worldPt.y);
+        for (const pet of this.pets.values()) {
+          pet.setPlayerFocusPoint({ x: worldPt.x, y: worldPt.y });
+        }
         const nowTs = Date.now();
         if (nowTs - this.lastPresenceEmitAt > 650) {
           this.lastPresenceEmitAt = nowTs;
@@ -1775,6 +1805,8 @@ export class YardScene extends Phaser.Scene {
       if (existing) {
         existing.syncStats({
           name: p.name,
+          colorVariant: p.color_variant,
+          activeAccessory: p.active_accessory,
           hunger: displayStats.hunger,
           happiness: displayStats.happiness,
           hygiene: displayStats.hygiene,
@@ -1788,6 +1820,8 @@ export class YardScene extends Phaser.Scene {
           id: p.id,
           name: p.name,
           species: p.species,
+          colorVariant: p.color_variant,
+          activeAccessory: p.active_accessory,
           x: spawn.x,
           y: spawn.y,
           hunger: displayStats.hunger,
@@ -3065,6 +3099,22 @@ export class YardScene extends Phaser.Scene {
 
     for (const pet of this.pets.values()) {
       pet.update(time, delta);
+    }
+
+    // 2.5D Occlusion fade: gently soften tall trees/buildings when a pet stands behind them
+    for (const occ of this.occluders) {
+      let occluded = false;
+      for (const pet of this.pets.values()) {
+        if (isEntityBehindOccluder({ x: pet.x, y: pet.y }, occ.rect)) {
+          occluded = true;
+          break;
+        }
+      }
+      const targetAlpha = occluded ? 0.62 : 1.0;
+      const curAlpha = occ.target.alpha;
+      if (Math.abs(curAlpha - targetAlpha) > 0.01) {
+        occ.target.setAlpha(Phaser.Math.Linear(curAlpha, targetAlpha, Math.min(1, delta * 0.01)));
+      }
     }
 
     // Water ripples + swimming fish shadows
