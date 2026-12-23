@@ -227,14 +227,17 @@ describe('send-push Edge Function security & retry helpers', () => {
     expect(classifyPushError({ statusCode: 410, message: 'Gone' })).toMatchObject({
       isExpired: true,
       isRetryable: false,
+      message: 'http_410: Gone',
     });
     expect(classifyPushError({ statusCode: 404, message: 'Not Found' })).toMatchObject({
       isExpired: true,
       isRetryable: false,
+      message: 'http_404: Not Found',
     });
-    expect(classifyPushError({ statusCode: 403, message: 'Forbidden' })).toMatchObject({
+    expect(classifyPushError({ statusCode: 403, body: 'VapidPkHashMismatch', message: 'Received unexpected response code' })).toMatchObject({
       isExpired: false,
       isRetryable: false,
+      message: 'http_403: VapidPkHashMismatch',
     });
     expect(classifyPushError({ statusCode: 503, message: 'Unavailable' })).toMatchObject({
       isExpired: false,

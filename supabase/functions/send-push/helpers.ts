@@ -95,7 +95,8 @@ export function computeRetryBackoffSeconds(attempt: number): number {
 export function classifyPushError(err: unknown): { statusCode: number | null; isExpired: boolean; isRetryable: boolean; message: string } {
   const e = err as { statusCode?: number; body?: string; message?: string } | null;
   const statusCode = typeof e?.statusCode === 'number' ? e.statusCode : null;
-  const message = (e?.message || e?.body || String(err || 'unknown_error')).slice(0, 240);
+  const detail = (e?.body || e?.message || String(err || 'unknown_error')).replace(/\s+/g, ' ').trim();
+  const message = (statusCode !== null ? `http_${statusCode}: ${detail}` : detail).slice(0, 240);
 
   if (statusCode === 404 || statusCode === 410) {
     return { statusCode, isExpired: true, isRetryable: false, message };

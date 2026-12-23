@@ -97,7 +97,15 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: 'Invalid JSON body' }, 400, corsHeaders);
   }
 
-  webpush.setVapidDetails(vapidSubject, vapidPublic, vapidPrivate);
+  try {
+    webpush.setVapidDetails(vapidSubject, vapidPublic, vapidPrivate);
+  } catch (err) {
+    return jsonResponse(
+      { error: 'Invalid VAPID configuration', detail: err instanceof Error ? err.message.slice(0, 120) : String(err) },
+      503,
+      corsHeaders
+    );
+  }
   const admin = createClient(supabaseUrl, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
