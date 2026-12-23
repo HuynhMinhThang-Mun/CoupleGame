@@ -50,6 +50,12 @@ Hãy backup & test trên Staging trước, sau đó chạy theo thứ tự các 
 
 ## 4. Hạn chế chưa kiểm thử live
 
-- Chưa chạy SQL migration `0011` / `0012` trên PostgreSQL Staging/Production thật.
+- Chưa chạy SQL migration `0011` / `0012` / `0015` trên PostgreSQL Staging/Production thật.
 - Chưa kiểm thử đồng bộ Realtime thực tế trên 2 điện thoại vật lý (Android/iOS).
-- Push nền khi đóng hẳn ứng dụng yêu cầu cấu hình VAPID Web Push (không dùng dịch vụ trả phí).
+- Push nền khi đóng hẳn ứng dụng yêu cầu cấu hình VAPID Web Push, Supabase Vault secrets, extensions `pg_cron`/`pg_net`, và deploy `send-push` (xem `docs/NOTIFICATION_ENGINE.md`).
+
+## 5. Cập nhật branch `feat/notification-engine-background`
+
+- **Migration `0015` (`supabase/migrations/20261224000015_notification_engine_and_push.sql`)**: thêm bảng outbox `public.push_deliveries` (RLS server-only), trigger `AFTER INSERT ON public.notifications` tự enqueue & gọi `pg_net`, trigger chuẩn hóa metadata điều hướng & guard update (`is_read`-only), background engine không cần `auth.uid()` cho thú cưng (chu kỳ reset `hunger_cycle`/`hygiene_cycle`/`energy_cycle`), cây chín, vật nuôi có sản phẩm và nhà máy hoàn thành, kèm `pg_cron` có điều kiện và `REVOKE`/`GRANT` chặt chẽ.
+- **Edge Function `send-push` v2**: bỏ fallback `SUPABASE_ANON_KEY → SERVICE_ROLE_KEY`, xác thực nội bộ bằng `x-push-webhook-secret` (constant-time), CORS giới hạn theo `ALLOWED_ORIGINS`, retry exponential backoff, tự vô hiệu hóa subscription HTTP `404`/`410`, và mode `test_self` chỉ gửi tới thiết bị của chính người gọi.
+- **Notification Center, SW & Push Settings**: `src/lib/notifications.ts`, `src/lib/push.ts`, `src/sw.ts`, `SettingsModal.tsx`, `useGameStore.ts`, `App.tsx`, `CoupleScreen.tsx`, `GameWorldScreen.tsx`, `YardScene.ts` — hỗ trợ Android PWA & iOS 16.4+ Home Screen PWA, đồng bộ Realtime `INSERT`/`UPDATE`, hủy đăng ký, gửi thử, và điều hướng sâu tới hộp thư / thú cưng / ô đất / chuồng trại / nhà máy / đơn hàng.

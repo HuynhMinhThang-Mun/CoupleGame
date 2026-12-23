@@ -1,25 +1,108 @@
 import { getSupabase } from '@/lib/supabase';
-import { isIOS, isStandalonePWA } from '@/platform/adapter';
+import { detectPlatform, isIOS, isStandalonePWA, type PlatformKind } from '@/platform/adapter';
 
 const vapidPublicKey = (import.meta.env.VITE_VAPID_PUBLIC_KEY ?? '').trim();
 
 export type PushSupportState =
   | 'supported'
   | 'needs-ios-install'
+  | 'ios-version-too-old'
   | 'missing-vapid'
+  | 'permission-denied'
+  | 'sw-unavailable'
   | 'unsupported';
 
-export function getPushSupportState(): PushSupportState {
-  if (typeof window === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window)) {
-    if (isIOS() && !isStandalonePWA()) return 'needs-ios-install';
-    return 'unsupported';
+export interface PushDiagnostics {
+  platform: PlatformKind;
+  isIOS: boolean;
+  isAndroid: boolean;
+  isStandalone: boolean;
+  iosVersion: string | null;
+  supportState: PushSupportState;
+  permission: NotificationPermission | 'unsupported';
+  swReady: boolean;
+  vapidConfigured: boolean;
+  hasLocalSubscription: boolean;
+  backendSynced: boolean;
+  endpoint: string | null;
+  guidanceVi: string;
+}
+
+export function parseIOSVersion(userAgent: string): number | null {
+  const m = userAgent.match(/OS (\d+)[_.](\d+)/i);
+  if (!m) return null;
+  return Number(`${m[1]}.${m[2]}`);
+}
+
+export function getIOSVersionString(userAgent: string): string | null {
+  const m = userAgent.match(/OS (\d+)[_.](\d+)/i);
+  if (!m) return null;
+  return `${m[1]}.${m[2]}`;
+}
+
+export function isAndroidUA(userAgent: string): boolean {
+  return /android/i.test(userAgent);
+}
+
+export function getPushSupportState(override?: {
+  vapidKey?: string;
+  ios?: boolean;
+  standalone?: boolean;
+  userAgent?: string;
+  hasSW?: boolean;
+  hasPushManager?: boolean;
+  hasNotification?: boolean;
+  permission?: NotificationPermission;
+}): PushSupportState {
+  const ua = override?.userAgent ?? (typeof navigator !== 'undefined' ? navigator.userAgent : '');
+  const ios = override?.ios ?? isIOS();
+  const standalone = override?.standalone ?? isStandalonePWA();
+  const key = (override?.vapidKey ?? vapidPublicKey).trim();
+  const hasSW = override?.hasSW ?? (typeof navigator !== 'undefined' && 'serviceWorker' in navigator);
+  const hasPushManager = override?.hasPushManager ?? (typeof window !== 'undefined' && 'PushManager' in window);
+  const hasNotification = override?.hasNotification ?? (typeof window !== 'undefined' && 'Notification' in window);
+
+  if (ios) {
+    const iosVer = parseIOSVersion(ua);
+    if (iosVer !== null && iosVer < 16.4) {
+      return 'ios-version-too-old';
+    }
+    if (!standalone) {
+      return 'needs-ios-install';
+    }
   }
-  if (isIOS() && !isStandalonePWA()) return 'needs-ios-install';
-  if (!vapidPublicKey) return 'missing-vapid';
+
+  if (!hasSW) return 'sw-unavailable';
+  if (!hasPushManager || !hasNotification) return 'unsupported';
+
+  const permission = override?.permission ?? Notification.permission;
+  if (permission === 'denied') return 'permission-denied';
+  if (!key) return 'missing-vapid';
   return 'supported';
 }
 
-function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
+export function getPushGuidanceVi(state: PushSupportState, isIosDevice: boolean): string {
+  switch (state) {
+    case 'needs-ios-install':
+      return 'Trên iPhone/iPad (iOS 16.4+), hãy mở bằng Safari → bấm Chia sẻ → Thêm vào Màn hình chính, sau đó mở app từ biểu tượng ngoài màn hình chính để bật thông báo.';
+    case 'ios-version-too-old':
+      return 'Thiết bị iOS đang dưới phiên bản 16.4 nên chưa hỗ trợ Web Push cho ứng dụng web. Hãy cập nhật iOS hoặc sử dụng thông báo trực tuyến trong app.';
+    case 'missing-vapid':
+      return 'Máy chủ chưa cấu hình khóa công khai VAPID (VITE_VAPID_PUBLIC_KEY). Thông báo trong ứng dụng vẫn hoạt động bình thường.';
+    case 'permission-denied':
+      return isIosDevice
+        ? 'Quyền thông báo đang bị tắt. Vào Cài đặt iPhone → Thông báo → TogetherGarden → bật Cho phép thông báo, rồi quay lại bấm đồng bộ.'
+        : 'Quyền thông báo đang bị chặn. Vào biểu tượng khóa/cài đặt trên thanh địa chỉ Chrome hoặc Cài đặt Android → Ứng dụng → TogetherGarden → Thông báo để bật lại.';
+    case 'sw-unavailable':
+      return 'Trình duyệt chưa hỗ trợ Service Worker (cần HTTPS và trình duyệt hiện đại).';
+    case 'unsupported':
+      return 'Thiết bị hoặc trình duyệt này chưa hỗ trợ Web Push nền. Bạn vẫn nhận đầy đủ thông báo khi mở app.';
+    case 'supported':
+      return 'Nhận thông báo đẩy ngay cả khi đóng hoàn toàn app (thư tình, thú cưng đói/bẩn/buồn ngủ, cây chín, chuồng trại, nhà máy).';
+  }
+}
+
+export function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
   const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
   const raw = window.atob(base64);
@@ -29,7 +112,7 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-function arrayBufferToBase64Url(buf: ArrayBuffer | null): string {
+export function arrayBufferToBase64Url(buf: ArrayBuffer | null): string {
   if (!buf) return '';
   const bytes = new Uint8Array(buf);
   let binary = '';
@@ -37,74 +120,268 @@ function arrayBufferToBase64Url(buf: ArrayBuffer | null): string {
   return window.btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+export async function getPushDiagnostics(userId?: string): Promise<PushDiagnostics> {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const ios = isIOS();
+  const android = isAndroidUA(ua);
+  const standalone = isStandalonePWA();
+  const platform = detectPlatform();
+  const iosVersion = ios ? getIOSVersionString(ua) : null;
+  const permission: NotificationPermission | 'unsupported' =
+    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported';
+  const supportState = getPushSupportState();
+  const vapidConfigured = Boolean(vapidPublicKey);
+
+  let swReady = false;
+  let hasLocalSubscription = false;
+  let endpoint: string | null = null;
+  let backendSynced = false;
+
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      swReady = Boolean(reg?.active);
+      if (reg?.pushManager) {
+        const sub = await reg.pushManager.getSubscription();
+        if (sub?.endpoint) {
+          hasLocalSubscription = true;
+          endpoint = sub.endpoint;
+        }
+      }
+    } catch {
+      swReady = false;
+    }
+  }
+
+  if (endpoint && userId) {
+    const sb = getSupabase();
+    if (sb) {
+      try {
+        const { data, error } = await sb
+          .from('push_subscriptions')
+          .select('id, active')
+          .eq('user_id', userId)
+          .eq('endpoint', endpoint)
+          .maybeSingle();
+        if (!error && data?.active === true) {
+          backendSynced = true;
+        }
+      } catch {
+        backendSynced = false;
+      }
+    }
+  }
+
+  return {
+    platform,
+    isIOS: ios,
+    isAndroid: android,
+    isStandalone: standalone,
+    iosVersion,
+    supportState,
+    permission,
+    swReady,
+    vapidConfigured,
+    hasLocalSubscription,
+    backendSynced,
+    endpoint,
+    guidanceVi: getPushGuidanceVi(supportState, ios),
+  };
+}
+
 export async function subscribeWebPush(
   userId: string,
   coupleId: string
-): Promise<{ ok: boolean; message: string }> {
+): Promise<{ ok: boolean; message: string; endpoint?: string; backendSynced: boolean }> {
+  const ios = isIOS();
   const state = getPushSupportState();
-  if (state === 'needs-ios-install') {
-    return {
-      ok: false,
-      message: 'Trên iPhone, hãy chọn Chia sẻ → Thêm vào Màn hình chính trước để bật thông báo.',
-    };
-  }
-  if (state === 'missing-vapid') {
-    return {
-      ok: false,
-      message: 'Chưa cấu hình VITE_VAPID_PUBLIC_KEY cho Web Push (xem hướng dẫn triển khai).',
-    };
-  }
   if (state !== 'supported') {
-    return { ok: false, message: 'Trình duyệt này chưa hỗ trợ thông báo đẩy.' };
+    return { ok: false, message: getPushGuidanceVi(state, ios), backendSynced: false };
   }
 
-  const perm = await Notification.requestPermission();
+  // CRITICAL (iOS Safari): requestPermission must execute directly from the user gesture.
+  let perm: NotificationPermission = Notification.permission;
+  if (perm === 'default') {
+    perm = await Notification.requestPermission();
+  }
   if (perm !== 'granted') {
-    return { ok: false, message: 'Bạn đã từ chối quyền thông báo. Có thể bật lại trong cài đặt máy.' };
+    return {
+      ok: false,
+      message: getPushGuidanceVi('permission-denied', ios),
+      backendSynced: false,
+    };
   }
 
-  const reg = await navigator.serviceWorker.ready;
-  let sub = await reg.pushManager.getSubscription();
-  if (!sub) {
-    sub = await reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
-    });
+  let reg: ServiceWorkerRegistration;
+  try {
+    reg = await navigator.serviceWorker.ready;
+  } catch {
+    return {
+      ok: false,
+      message: 'Service Worker chưa sẵn sàng. Hãy tải lại ứng dụng rồi thử lại.',
+      backendSynced: false,
+    };
+  }
+
+  let sub: PushSubscription;
+  try {
+    const existing = await reg.pushManager.getSubscription();
+    if (existing) {
+      // Reuse existing subscription to avoid duplicate endpoints
+      sub = existing;
+    } else {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
+      });
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return {
+      ok: false,
+      message: `Không thể đăng ký kênh Web Push trên trình duyệt (${msg.slice(0, 80)}).`,
+      backendSynced: false,
+    };
+  }
+
+  const p256dh = arrayBufferToBase64Url(sub.getKey('p256dh'));
+  const authKey = arrayBufferToBase64Url(sub.getKey('auth'));
+  if (!sub.endpoint || !p256dh || !authKey) {
+    return {
+      ok: false,
+      message: 'Trình duyệt trả về khóa đăng ký Push không hợp lệ.',
+      backendSynced: false,
+    };
   }
 
   const sb = getSupabase();
-  if (!sb) return { ok: false, message: 'Chưa kết nối Supabase.' };
+  if (!sb) {
+    return {
+      ok: false,
+      message: 'Chưa kết nối Supabase nên chưa lưu được đăng ký thông báo.',
+      backendSynced: false,
+    };
+  }
 
   const { error } = await sb.from('push_subscriptions').upsert(
     {
       user_id: userId,
       couple_id: coupleId,
       endpoint: sub.endpoint,
-      p256dh: arrayBufferToBase64Url(sub.getKey('p256dh')),
-      auth_key: arrayBufferToBase64Url(sub.getKey('auth')),
+      p256dh,
+      auth_key: authKey,
+      platform: detectPlatform(),
       user_agent: navigator.userAgent.slice(0, 180),
       active: true,
+      failure_count: 0,
+      last_error: null,
+      disabled_at: null,
+      disabled_reason: null,
     },
     { onConflict: 'endpoint' }
   );
 
-  if (error) return { ok: false, message: 'Không thể lưu đăng ký thông báo. Hãy thử lại sau.' };
-  return { ok: true, message: 'Đã bật thông báo đẩy thành công!' };
+  // NEVER report success unless backend actually persisted the subscription!
+  if (error) {
+    return {
+      ok: false,
+      message: `Không thể lưu đăng ký thông báo lên máy chủ (${error.message.slice(0, 90)}).`,
+      backendSynced: false,
+    };
+  }
+
+  return {
+    ok: true,
+    message: 'Đã bật & lưu đăng ký thông báo đẩy thành công!',
+    endpoint: sub.endpoint,
+    backendSynced: true,
+  };
 }
 
-export async function notifyPartnerPush(
-  coupleId: string,
-  title: string,
-  body: string,
-  dedupeKey?: string
-): Promise<void> {
+export async function unsubscribeWebPush(userId: string): Promise<{ ok: boolean; message: string }> {
+  let endpoint: string | null = null;
+  let browserUnsubscribed = false;
+
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      const sub = await reg?.pushManager?.getSubscription();
+      if (sub) {
+        endpoint = sub.endpoint;
+        browserUnsubscribed = await sub.unsubscribe();
+      }
+    } catch {
+      browserUnsubscribed = false;
+    }
+  }
+
   const sb = getSupabase();
-  if (!sb) return;
+  let backendUpdated = false;
+  if (sb && endpoint) {
+    const { error } = await sb
+      .from('push_subscriptions')
+      .update({
+        active: false,
+        disabled_at: new Date().toISOString(),
+        disabled_reason: 'user_disabled',
+      })
+      .eq('user_id', userId)
+      .eq('endpoint', endpoint);
+    backendUpdated = !error;
+  }
+
+  if (!endpoint) {
+    return { ok: true, message: 'Thiết bị này hiện không có đăng ký thông báo đẩy nào.' };
+  }
+  if (backendUpdated && browserUnsubscribed) {
+    return { ok: true, message: 'Đã tắt thông báo đẩy trên thiết bị này.' };
+  }
+  if (backendUpdated) {
+    return { ok: true, message: 'Đã vô hiệu hóa thiết bị trên máy chủ (có thể còn cache trên trình duyệt).' };
+  }
+  return {
+    ok: false,
+    message: 'Không thể cập nhật trạng thái tắt thông báo trên máy chủ. Hãy kiểm tra mạng và thử lại.',
+  };
+}
+
+export async function sendTestPushToSelf(
+  endpoint?: string | null
+): Promise<{ ok: boolean; message: string }> {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, message: 'Chưa kết nối Supabase.' };
+
   try {
-    await sb.functions.invoke('send-push', {
-      body: { couple_id: coupleId, title, body, url: './', dedupe_key: dedupeKey },
+    const { data, error } = await sb.functions.invoke('send-push', {
+      body: { action: 'test_self', endpoint: endpoint ?? undefined },
     });
-  } catch {
-    // Non-blocking: push edge function may not be deployed yet
+    if (error) {
+      return {
+        ok: false,
+        message: `Chưa gửi được Push thử (${error.message.slice(0, 100)}). Kiểm tra xem Edge Function send-push và VAPID secrets đã deploy chưa.`,
+      };
+    }
+    const res = data as { ok?: boolean; sent?: number; reason?: string; error?: string } | null;
+    if (res?.ok && (res.sent ?? 0) > 0) {
+      return {
+        ok: true,
+        message: `Đã gửi thông báo thử tới ${res.sent} thiết bị của bạn! Kiểm tra thanh thông báo nhé.`,
+      };
+    }
+    if (res?.reason === 'no_active_subscription') {
+      return {
+        ok: false,
+        message: 'Chưa tìm thấy đăng ký Push đang hoạt động của bạn trên máy chủ. Hãy bấm bật thông báo trước.',
+      };
+    }
+    return {
+      ok: false,
+      message: res?.error || 'Không thể gửi thông báo thử. Kiểm tra cấu hình VAPID trên server.',
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      message: `Lỗi kết nối send-push: ${err instanceof Error ? err.message : String(err)}`,
+    };
   }
 }

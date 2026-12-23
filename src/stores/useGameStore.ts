@@ -16,6 +16,7 @@ import {
 import { createIdempotencyKey } from '@/lib/idempotency';
 import { syncServerTime } from '@/lib/serverTime';
 import { isOnline, safeStorageGet, safeStorageSet, triggerHaptic } from '@/platform/adapter';
+import { resolveNotificationTarget, type ResolvedNotificationTarget } from '@/lib/notifications';
 import type {
   Achievement,
   AppNotification,
@@ -33,6 +34,7 @@ import type {
   FarmAnimal,
   FarmFactoryRow,
   FarmPlot,
+  NotificationNavigationRequest,
   FactoryJobRow,
   FishCollectionRow,
   GameEventRow,
@@ -106,6 +108,7 @@ interface GameStoreState {
   questionAnswers: QuestionAnswer[];
   notifications: AppNotification[];
   focusPetRequest: { petId: string; careAction?: 'feed' | 'bathe' | 'sleep'; ts: number } | null;
+  notificationNavRequest: NotificationNavigationRequest | null;
 
   // Catalog
   itemsById: Record<string, ItemCatalog>;
@@ -221,12 +224,16 @@ interface GameStoreState {
   deleteDiary: (id: string) => Promise<boolean>;
   answerQuestion: (questionId: string, answer: string) => Promise<boolean>;
   markNotificationRead: (id: string) => Promise<void>;
+  markAllNotificationsRead: () => Promise<void>;
   buyFishingRod: () => Promise<boolean>;
   buyBathSponge: () => Promise<boolean>;
   upgradeStorage: (storageType: 'silo' | 'barn') => Promise<boolean>;
   syncPetCareAlerts: () => Promise<void>;
   requestFocusPet: (petId: string, careAction?: 'feed' | 'bathe' | 'sleep') => void;
   clearFocusPetRequest: () => void;
+  applyResolvedNotificationTarget: (target: ResolvedNotificationTarget) => void;
+  navigateFromNotification: (notif: AppNotification) => void;
+  clearNotificationNavRequest: () => void;
 }
 
 const THEME_KEY = 'tg-theme-mode';
@@ -340,6 +347,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   questionAnswers: [],
   notifications: [],
   focusPetRequest: null,
+  notificationNavRequest: null,
 
   itemsById: {},
   items: [],
@@ -1156,7 +1164,25 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter }, (p) => {
         const row = p.new as AppNotification;
         if (!row?.id || row.recipient_id !== get().user?.id) return;
-        set((s) => ({ notifications: [row, ...s.notifications].slice(0, 30) }));
+        let isNew = false;
+        set((s) => {
+          if (s.notifications.some((n) => n.id === row.id)) return s;
+          isNew = true;
+          const next = [row, ...s.notifications].sort(
+            (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)
+          );
+          return { notifications: next.slice(0, 40) };
+        });
+        if (isNew && row.kind !== 'message_sent' && typeof document !== 'undefined' && document.visibilityState === 'visible') {
+          get().pushToast('info', `${row.title_vi}`);
+        }
+      })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'notifications', filter }, (p) => {
+        const row = p.new as AppNotification;
+        if (!row?.id || row.recipient_id !== get().user?.id) return;
+        set((s) => ({
+          notifications: s.notifications.map((n) => (n.id === row.id ? { ...n, ...row } : n)),
+        }));
       })
       .on('broadcast', { event: 'pet_move' }, (msg) => {
         const payload = msg.payload as RemotePetEvent | undefined;
@@ -2008,10 +2034,31 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   markNotificationRead: async (id) => {
     const sb = getSupabase();
     if (!sb) return;
-    await sb.from('notifications').update({ is_read: true }).eq('id', id);
     set((s) => ({
       notifications: s.notifications.map((n) => (n.id === id ? { ...n, is_read: true } : n)),
     }));
+    const { error } = await sb.from('notifications').update({ is_read: true }).eq('id', id);
+    if (error && !isNetworkError(error)) {
+      console.warn('[markNotificationRead]', error.message);
+    }
+  },
+
+  markAllNotificationsRead: async () => {
+    const sb = getSupabase();
+    const uid = get().user?.id;
+    const unreadIds = get().notifications.filter((n) => !n.is_read).map((n) => n.id);
+    if (!sb || !uid || unreadIds.length === 0) return;
+    set((s) => ({
+      notifications: s.notifications.map((n) => ({ ...n, is_read: true })),
+    }));
+    const { error } = await sb
+      .from('notifications')
+      .update({ is_read: true })
+      .eq('recipient_id', uid)
+      .eq('is_read', false);
+    if (error && !isNetworkError(error)) {
+      console.warn('[markAllNotificationsRead]', error.message);
+    }
   },
 
   buyFishingRod: async () => {
@@ -2084,5 +2131,42 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
   clearFocusPetRequest: () => {
     set({ focusPetRequest: null });
+  },
+
+  applyResolvedNotificationTarget: (target) => {
+    const req: NotificationNavigationRequest = {
+      ts: Date.now(),
+      route: target.route,
+      tab: target.tab,
+      subTab: target.subTab,
+      petId: target.petId,
+      careAction: target.careAction,
+      plotId: target.plotId,
+      plotIndex: target.plotIndex,
+      penId: target.penId,
+      animalId: target.animalId,
+      factoryId: target.factoryId,
+      jobId: target.jobId,
+      messageId: target.messageId,
+      openOrders: target.openOrders,
+    };
+    set({
+      activeTab: target.tab,
+      notificationNavRequest: req,
+      focusPetRequest:
+        target.route === 'pet' && target.petId
+          ? { petId: target.petId, careAction: target.careAction, ts: req.ts }
+          : get().focusPetRequest,
+    });
+  },
+
+  navigateFromNotification: (notif) => {
+    void get().markNotificationRead(notif.id);
+    const target = resolveNotificationTarget(notif);
+    get().applyResolvedNotificationTarget(target);
+  },
+
+  clearNotificationNavRequest: () => {
+    set({ notificationNavRequest: null });
   },
 }));

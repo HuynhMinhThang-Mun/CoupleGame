@@ -53,18 +53,33 @@ npm run preview
    - **Site URL**: điền link Cloudflare Pages của bạn (`https://...pages.dev`)
    - **Redirect URLs**: thêm `https://...pages.dev/**`
 
-## Bước 5 — (Tùy chọn) Bật thông báo đẩy Web Push nền
+## Bước 5 — (Khuyến nghị) Bật thông báo đẩy Web Push & Background Engine
 
-1. Sinh cặp khóa VAPID miễn phí:
+> Xem hướng dẫn đầy đủ và sơ đồ kiến trúc tại [docs/NOTIFICATION_ENGINE.md](NOTIFICATION_ENGINE.md).
+
+1. Bật extensions trong Supabase Dashboard (**Database → Extensions**): `pg_cron`, `pg_net`, `supabase_vault`.
+2. Chạy migration `supabase/migrations/20261224000015_notification_engine_and_push.sql` (sau các migration `0001`–`0014`).
+3. Sinh cặp khóa VAPID miễn phí và webhook secret nội bộ:
    ```bash
    npx web-push generate-vapid-keys
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    ```
-2. Lưu private key **chỉ trên server Supabase** qua Supabase CLI:
+4. Lưu URL + webhook secret vào **Supabase Vault** (SQL Editor, thay bằng giá trị thật, không commit vào Git):
+   ```sql
+   select vault.create_secret('https://<PROJECT_REF>.supabase.co', 'tg_supabase_url');
+   select vault.create_secret('<PUSH_WEBHOOK_SECRET>', 'tg_push_webhook_secret');
+   ```
+5. Lưu secrets trên server Supabase & deploy Edge Function:
    ```bash
-   supabase secrets set VAPID_PUBLIC_KEY=<public> VAPID_PRIVATE_KEY=<private> VAPID_SUBJECT=mailto:ban@email.com
-   supabase functions deploy send-push
+   supabase secrets set \
+     VAPID_PUBLIC_KEY=<public> \
+     VAPID_PRIVATE_KEY=<private> \
+     VAPID_SUBJECT=mailto:ban@email.com \
+     PUSH_WEBHOOK_SECRET=<SAME_PUSH_WEBHOOK_SECRET> \
+     ALLOWED_ORIGINS=https://<your-app>.pages.dev,http://localhost:5173
+   supabase functions deploy send-push --no-verify-jwt
    ```
-3. Điền `VITE_VAPID_PUBLIC_KEY=<public>` vào Cloudflare Pages và redeploy.
+6. Điền `VITE_VAPID_PUBLIC_KEY=<public>` vào Cloudflare Pages và redeploy.
 
 ## Bước 6 — Sao lưu & Khôi phục Database
 

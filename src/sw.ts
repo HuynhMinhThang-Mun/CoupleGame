@@ -42,23 +42,63 @@ self.addEventListener('message', (event) => {
   }
 });
 
-// Web Push notification handler (Android PWA + iOS Home Screen PWA)
-self.addEventListener('push', (event) => {
-  if (!event.data) return;
-  let data: { title?: string; body?: string; url?: string; tag?: string } = {};
+interface PushPayloadData {
+  title?: string;
+  body?: string;
+  url?: string;
+  tag?: string;
+  notification_id?: string;
+  kind?: string;
+  route?: string;
+  metadata?: Record<string, unknown>;
+  timestamp?: number;
+}
+
+function toSafeSameOriginUrl(rawUrl: string | undefined): string {
+  const fallback = './';
+  if (!rawUrl || typeof rawUrl !== 'string') return fallback;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || /^(javascript|data|vbscript):/i.test(trimmed)) return fallback;
   try {
-    data = event.data.json();
+    const resolved = new URL(trimmed, self.location.origin + '/');
+    if (resolved.origin !== self.location.origin) return fallback;
+    if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') return fallback;
+    return `${resolved.pathname}${resolved.search}${resolved.hash}`;
   } catch {
-    data = { title: 'Together Garden', body: event.data.text() };
+    return fallback;
+  }
+}
+
+// Web Push notification handler (Android PWA + iOS Home Screen PWA 16.4+)
+// IMPORTANT: Always display a visible notification on iOS Safari to prevent push revocation.
+self.addEventListener('push', (event) => {
+  let data: PushPayloadData = {};
+  if (event.data) {
+    try {
+      data = event.data.json() as PushPayloadData;
+    } catch {
+      data = { title: 'Together Garden 💕', body: event.data.text() };
+    }
   }
 
-  const title = data.title ?? 'Together Garden 💕';
-  const options: NotificationOptions = {
-    body: data.body ?? 'Có hoạt động mới trong khu vườn của hai đứa!',
+  const title = (data.title ?? 'Together Garden 💕').slice(0, 80);
+  const safeUrl = toSafeSameOriginUrl(data.url);
+  const tag = (data.tag ?? (data.kind ? `${data.kind}` : 'together-garden')).slice(0, 80);
+
+  const options: NotificationOptions & { renotify?: boolean; timestamp?: number } = {
+    body: (data.body ?? 'Có hoạt động mới trong khu vườn của hai đứa!').slice(0, 180),
     icon: './icons/icon-192.png',
     badge: './icons/icon-192.png',
-    tag: data.tag ?? 'together-garden',
-    data: { url: data.url ?? './' },
+    tag,
+    renotify: Boolean(data.notification_id || data.kind === 'message_sent'),
+    timestamp: typeof data.timestamp === 'number' ? data.timestamp : Date.now(),
+    data: {
+      url: safeUrl,
+      notification_id: data.notification_id,
+      kind: data.kind,
+      route: data.route,
+      metadata: data.metadata ?? {},
+    },
   };
 
   event.waitUntil(self.registration.showNotification(title, options));
@@ -66,14 +106,39 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = (event.notification.data as { url?: string })?.url ?? './';
+  const payload = (event.notification.data ?? {}) as {
+    url?: string;
+    notification_id?: string;
+    kind?: string;
+    route?: string;
+    metadata?: Record<string, unknown>;
+  };
+  const safePath = toSafeSameOriginUrl(payload.url);
+  const absoluteTarget = new URL(safePath, self.location.origin).href;
 
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clients) => {
       for (const client of clients) {
-        if ('focus' in client) return client.focus();
+        try {
+          if (new URL(client.url).origin === self.location.origin) {
+            client.postMessage({
+              type: 'NOTIFICATION_NAVIGATE',
+              payload: {
+                url: safePath,
+                notification_id: payload.notification_id,
+                kind: payload.kind,
+                route: payload.route,
+                metadata: payload.metadata ?? {},
+              },
+            });
+            if ('focus' in client) return await client.focus();
+            return;
+          }
+        } catch {
+          // Ignore malformed client URLs
+        }
       }
-      return self.clients.openWindow(targetUrl);
+      return self.clients.openWindow(absoluteTarget);
     })
   );
 });

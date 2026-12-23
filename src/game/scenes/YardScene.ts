@@ -1539,6 +1539,48 @@ export class YardScene extends Phaser.Scene {
           else if (careAction === 'sleep') this.sendPetToObjectAndRun(pet, 'pet_bed_yard', 'sleep_pet');
         }
       }),
+      uiEvents.on('farm:focusPlot', ({ plotId, plotIndex }) => {
+        let targetIdx = plotIndex;
+        if (targetIdx === undefined && plotId) {
+          const matched = this.latestSnapshot?.farmPlots?.find((p) => p.id === plotId);
+          targetIdx = matched?.plot_index;
+        }
+        const coord =
+          targetIdx !== undefined ? FARM_PLOT_COORDS[targetIdx] : FARM_PLOT_COORDS[0];
+        if (!coord) return;
+        this.cameras.main.pan(coord.x, coord.y - 20, 380, 'Sine.easeOut', true);
+        this.spawnSparkleAt(coord.x, coord.y - 30);
+      }),
+      uiEvents.on('pen:focus', ({ penId, animalId }) => {
+        let targetPenId = penId;
+        if (!targetPenId && animalId) {
+          const animal = this.latestSnapshot?.farmAnimals?.find((a) => a.id === animalId);
+          if (animal) targetPenId = getPenForSpecies(animal.species).id;
+        }
+        if (targetPenId) {
+          for (const bv of this.buildingVisuals.values()) {
+            if (bv.item.buildingKey === targetPenId) {
+              this.cameras.main.pan(bv.item.worldX, bv.item.worldY - 20, 380, 'Sine.easeOut', true);
+              this.spawnSparkleAt(bv.item.worldX, bv.item.worldY - 36);
+              return;
+            }
+          }
+          const def = getPenById(targetPenId);
+          if (def) {
+            this.cameras.main.pan(def.defaultX, def.defaultY - 20, 380, 'Sine.easeOut', true);
+            this.spawnSparkleAt(def.defaultX, def.defaultY - 36);
+          }
+        }
+      }),
+      uiEvents.on('factory:focus', ({ factoryId }) => {
+        for (const bv of this.buildingVisuals.values()) {
+          if (bv.item.buildingKey === factoryId) {
+            this.cameras.main.pan(bv.item.worldX, bv.item.worldY - 20, 380, 'Sine.easeOut', true);
+            this.spawnSparkleAt(bv.item.worldX, bv.item.worldY - 40);
+            return;
+          }
+        }
+      }),
       uiEvents.on('world:toggleBuildEdit', ({ enabled }) => {
         this.buildEditMode = enabled;
         this.activeTool = enabled ? 'build_edit' : 'select';
