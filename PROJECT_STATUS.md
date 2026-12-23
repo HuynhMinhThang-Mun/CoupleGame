@@ -1,57 +1,55 @@
 # PROJECT STATUS — TOGETHER GARDEN
 
-Cập nhật lần cuối: `2026-12-23` (Phiên bản `0.4.0` — Hay Day-Inspired Cooperative Farm Core)
+Cập nhật lần cuối: `2026-12-23` (Phiên bản `0.7.0` — Gameplay Refinement & **DEVELOPMENT PAUSE**)
 
-## 1. Đã hoàn thành trong workspace (v0.4.0)
+> **Trạng thái:** Tạm dừng phát triển (Development Pause) ở trạng thái ổn định để chạy SQL migration, kiểm thử Live trên 2 điện thoại thật và đánh giá gameplay.
 
-- **Tài liệu nghiên cứu & audit**: `docs/HAYDAY_RESEARCH.md`, `docs/GAMEPLAY_ROADMAP.md`, `docs/PROJECT_AUDIT.md`.
-- **Database Migration Additive (`supabase/migrations/20261223000007_hayday_farm_core.sql`)**:
-  - **33 bảng / 33 bật RLS / 7 migrations** (giữ nguyên 100% 6 migration & dữ liệu cũ).
-  - Bổ sung cây trồng **Ngô, Đậu nành, Mía**, thành phẩm nhà máy, decor sân vườn.
-  - Thêm `farm_factories`, `factory_jobs` (queue đa slot UTC server), `fish_collection` + 6 RPC `SECURITY DEFINER` (`FOR UPDATE`, `idempotency_keys`).
-  - Bật Realtime cho `farm_factories`, `factory_jobs`, `fish_collection`, `orders`.
-- **Game World 2D Phaser (`YardScene` + `GameWorldScreen`)**:
-  - 9 sprite mới (`prop_order_board`, `prop_delivery_truck`, `crop_corn`, `crop_soybean`, `crop_sugarcane`, `crop_radish`, `crop_tomato`, `crop_tulip`, `crop_pumpkin`).
-  - **Bảng Đơn Hàng & Xe Tải Giao Hàng** có hoạt ảnh rời nông trại + còi xe.
-  - **Hàng đợi sản xuất đa slot (2–5 ô)** đồng bộ Supabase RPC & Realtime (sửa triệt để lỗi lưu localStorage của v0.3.0).
-  - Sửa bug stale closure `syncFarmAnimals`, hiển thị 11 loại cây theo % sinh trưởng, hỗ trợ camera **WASD / mũi tên**.
-  - Hợp nhất **Cửa hàng & Mở rộng** 6 tab (`Hạt giống`, `Bán hàng`, `Vật nuôi`, `Nhà máy`, `Decor`, `Sổ cá`), Seed Picker mua hạt nhanh, badge `Đối phương Online`.
+## 1. Đã hoàn thành trong v0.7.0 (Branch `feat/v0.6-hayday-overhaul`)
 
-## 1b. Đã hoàn thành từ v0.2.0 – v0.3.0
+1. **Tăng độ khó & Cân bằng kinh tế (`src/game/core/economyConfig.ts`, `src/lib/serverTime.ts`, SQL `0012`)**:
+   - **Thời gian cây trồng Live Mode (UTC server):** Lúa mì 2 phút, Ngô 5 phút, Cà rốt 8 phút, Củ cải 10 phút, Đậu nành 12 phút, Dâu tây 20 phút, Mía 30 phút, Cà chua 40 phút, Hướng dương 60 phút, Tulip 90 phút, Bí ngô 120 phút.
+   - **Thời gian vật nuôi Live Mode:** Gà 15 phút, Vịt 20 phút, Bò 30 phút, Cừu 40 phút, Dê 45 phút, Heo 55 phút.
+   - **Chống vòng lặp kiếm tiền dễ:** `harvest_plot` chỉ hoàn **đúng 1 hạt giống** (không nhân đôi hạt, không kẹt ở 0 xu) và bỏ thưởng xu miễn phí khi thu hoạch. Giảm giá bán nông sản thô, cân bằng giá mua công trình/vật nuôi/hạt giống/cám fallback.
+   - **Chuẩn hóa hiển thị thời gian:** `formatCountdown()` thống nhất trên toàn app (`45 giây`, `2 phút 15 giây`, `1 giờ 15 phút`, `2 giờ 30 phút`).
+   - Đã chạy mô phỏng 24 giờ Early/Mid/Late trong `tests/unit/economySimulation.test.ts`.
+2. **Cần câu cá có giới hạn lượt dùng (Shared Couple Fishing Rod)**:
+   - Thêm `couples.fishing_rod_uses` (mặc định 5, tối đa 20), RPC `buy_fishing_rod` (60 Xu / +5 lượt), kiểm tra & trừ atomic phía server trong `start_fishing_session` dưới advisory lock `tg:fish_couple:<couple_id>`.
+   - Hết lượt chặn bắt đầu phiên câu cả ở client lẫn server (`NO_FISHING_ROD`).
+   - Đã thả cần dù cá chạy mất vẫn trừ lượt; hủy trước khi server tạo session hoặc lỗi mạng không trừ lượt.
+   - Hiển thị số lượt rõ ràng trên nút `🎣 Câu cá (X)` và tab `Sổ cá` trong Cửa hàng.
+3. **Thiết kế lại UX chuồng trại, nông trại & Kho Nông Trại (Barn Storage)**:
+   - **Procedural pastel 2D assets (`src/game/core/v07Textures.ts`)** (0 chi phí trả phí): `drop_egg`, `drop_duck_egg`, `drop_milk`, `drop_goat_milk`, `drop_wool`, `drop_pork`, `prop_barn_storage`, `prop_care_station`, `prop_farm_tool_station`.
+   - **Trạm Chăm Sóc Chuồng Trại (`Animal Care Station`)**: đặt ngay cổng mỗi chuồng, mở khay dụng cụ nổi gọn gàng (kệ thức ăn + dụng cụ thu hoạch dùng nhiều lần: Giỏ trứng, Xô sữa, Kéo cắt len, Khay thu hoạch).
+   - **Vật phẩm rơi trực tiếp trên sàn chuồng**: trứng/sữa/len/thịt heo có tọa độ **ổn định theo hash `animal.id + product_ready_at`**, chống chồng lấn, đồng bộ 2 máy, reload không mất/không nhân đôi, thu hoạch bay về Kho Nông Trại.
+   - **Trạm Dụng Cụ Nông Trại (`Farm Tool Station`)**: kệ hạt giống, liềm thu hoạch, bình tưới tích hợp `FarmToolMode`, pill trạng thái công cụ chuyển lên `top-center` (`z-30`) không đè nút zoom hay mục tiêu kéo thả trên Mobile.
+   - **Kho Nông Trại (`Barn Storage`) & Silo**: công trình 2D riêng trong sân vườn, modal quản lý dung lượng + danh sách vật phẩm + nâng cấp bằng Xu (`upgrade_storage`). Kiểm tra sức chứa phía server (`SILO_FULL`, `BARN_FULL_STORAGE`) **trước khi** xóa cây/sản phẩm/job — kho đầy thì trứng & nông sản vẫn nằm nguyên!
+4. **Thông báo tình trạng thú cưng chống spam (`sync_pet_care_alerts`)**:
+   - Ngưỡng: Đói ≤ 25, Bẩn ≤ 25, Buồn ngủ ≤ 20 (reset cờ khi hồi phục > ngưỡng + 10).
+   - Gửi cho **cả hai thành viên** qua bảng `notifications` kèm `dedupe_key` và `metadata` (`pet_id`, `care_action`).
+   - Chạm thông báo trong `NotificationsModal` tự chuyển sang `YardScene`, focus camera vào thú cưng và thực hiện hành động chăm sóc tương ứng.
+   - Phân biệt rõ thông báo trong app (Realtime) và Web Push nền khi đóng hẳn ứng dụng.
+5. **Nâng cấp đơn hàng NPC đa điều kiện**:
+   - **Early (Lv 1–3):** 2 loại | **Mid (Lv 4–7):** 2–4 loại | **Late (Lv 8+):** 3–5 loại.
+   - Chỉ chọn vật phẩm đã mở khóa có thật trong catalog, không trùng `item_id`, không chọn `feed_`/`ing_`, thưởng tính server-side theo tổng `sell_price * qty` × hệ số độ phức tạp.
 
-- **Game Engine 2D thực sự (Phaser 4.3.0)**:
-  - `src/game/core/` — Kiến trúc lõi (`GameEngine.ts` singleton chống tạo canvas trùng, `eventBus.ts` tách biệt Phaser/React, `worldConfig.ts`, `demoWorld.ts`, `types.ts`).
-  - `src/game/scenes/` — `BootScene`, `PreloadScene`, `YardScene` (`1600×1120`), `HouseScene` (`1040×760`).
-  - `src/game/pets/` — `PetEntity.ts` (11 trạng thái animation, sprite sheet 8 frame, shadow squash/stretch, particles, throttled broadcast) + `PetStateMachine.ts` (AI FSM tự nhiên).
-  - `src/game/pathfinding/` — `NavigationGrid.ts` (A* 8 hướng, chống cắt góc, né elip/chữ nhật, line-of-sight smoothing).
-  - `src/game/world/TerrainGenerator.ts` — Địa hình cỏ, đường cong liền mạch, ao nước hoa sen, nền gỗ/gạch nội thất.
-  - `src/game/audio/SoundEngine.ts` — Âm thanh cozy Web Audio API.
-  - `src/game/ui/GameWorldScreen.tsx` — React HUD nổi gọn, Interaction Wheel, chọn hạt giống/thức ăn, chuyển scene, chế độ Bài trí, âm thanh, chế độ tiết kiệm pin, zoom +/-.
-- **Tài nguyên đồ họa 2D (`public/game-assets/`)**: 43 file PNG RGBA trong suốt (17 sprite AI hand-painted + 26 sprite đạo cụ/nội thất/cây trồng/VFX), ghi đầy đủ tại `ASSET_MANIFEST.md`.
-- **Database & Backend (Supabase PostgreSQL)**:
-  - Bảo toàn 100% 4 migration cũ (30 bảng, 30/30 RLS, 23 RPC `SECURITY DEFINER`, `idempotency_keys`, UTC server time).
-  - Thêm migration bổ sung an toàn `supabase/migrations/20261222000005_world_persistence.sql` (cột `world_scene`, `world_x`, `world_y`, `facing`, `current_action` cho `pets`; `pos_x`, `pos_y`, `rotation`, `flipped` cho `decorations`; 2 RPC `save_pet_world_position`, `save_decoration_layout`).
-- **Tài liệu mới & cập nhật**: `GAME_DESIGN.md`, `ASSET_MANIFEST.md`, `TEST_REPORT.md`, `CHANGELOG.md`, `README.md`, `PROJECT_STATUS.md`.
-- **Bảo toàn ứng dụng cũ**: Toàn bộ màn hình Auth, Couple Link, Tổng quan, Thú cưng, Nông trại, Đôi ta, Nhà chung, Offline Queue, PWA Service Worker vẫn hoạt động nguyên vẹn.
+## 2. Đã kiểm thử tự động thành công (Demo Mode & Static)
 
-## 2. Đã kiểm thử tự động thành công
+- `npm.cmd run typecheck`: **PASS (0 lỗi)**.
+- `npm.cmd run test:sql`: **PASS (`37 tables, 37 RLS-enabled, 12 migrations, 0 secret leaks`)**.
+- `npm.cmd run test`: **PASS (`10 test files / 59/59 tests`)**.
+- `npm.cmd run build`: **PASS (`113 precache entries / 5795.91 KiB`)**.
+- `npx.cmd playwright test --workers=3`: **PASS (`12/12 tests` trên Desktop Chrome, Mobile Android, Mobile iOS — 0 lỗi console, 0 lỗi asset 404)**.
 
-- `npm run typecheck`: **0 lỗi**.
-- `npm run test:sql`: **30 bảng, 30/30 bật RLS, 5 migrations, 0 rò rỉ secret**.
-- `npm run test`: **5 test files / 22 tests passed**.
-- `npm run build`: **Pass** (71 precache entries / 4089.55 KiB).
-- `node scripts/qa-screenshot.mjs`: **Pass** (Desktop `1280×720`, HouseScene, Edit Mode, Mobile Portrait `390×844`, Mobile Landscape `844×390` — 0 lỗi console, ~78–80 FPS WebGL).
+## 3. SQL cần chạy thủ công (KHÔNG tự chạy trên Production)
 
-## 3. Cần tài khoản hoặc thao tác thủ công của bạn
+Hãy backup & test trên Staging trước, sau đó chạy theo thứ tự các migration còn thiếu trên Supabase SQL Editor:
+1. `supabase/migrations/20261223000009_audit_stabilization.sql` (nếu chưa chạy)
+2. `supabase/migrations/20261223000010_audit_security_fixes.sql` (nếu chưa chạy)
+3. `supabase/migrations/20261223000011_hayday_overhaul_freebuild.sql` (nếu chưa chạy)
+4. **`supabase/migrations/20261224000012_v07_gameplay_refinement.sql`** (mới trong v0.7.0 — 100% additive, không DROP/TRUNCATE)
 
-- Tạo 1 dự án **Supabase Free** (chạy 4 file SQL migration, lấy `VITE_SUPABASE_URL` & `VITE_SUPABASE_ANON_KEY`).
-- Tạo 1 project **Cloudflare Pages Free** (kết nối repo Git hoặc upload thư mục `dist/` sau khi điền 2 biến môi trường trên) để nhận link HTTPS công khai.
-- (Tùy chọn) Tạo cặp khóa VAPID miễn phí để bật thông báo đẩy nền Web Push (`supabase secrets set` + `supabase functions deploy send-push`).
+## 4. Hạn chế chưa kiểm thử live
 
-## 4. Chưa hoàn thành / Hạn chế hiện tại
-
-- **Chưa triển khai URL live công khai** do chưa có tài khoản/khóa Supabase và Cloudflare của bạn.
-- **Kiểm thử E2E hai tài khoản thật trên PostgreSQL thật** (chơi đồng thời, RLS cross-couple live, reconnect mạng 4G/Wi-Fi trên thiết bị vật lý, iOS Home Screen push thực tế) chỉ thực hiện được sau khi bạn gắn dự án Supabase thật.
-- **Upload ảnh nhật ký** (Storage bucket `couple-media` + RLS đã cấu hình trong SQL, chưa mở nút chọn ảnh trên UI để giữ dung lượng bản v0.1 gọn nhẹ).
-- **Mini-game thứ 2 & 3** (`harvest_catch`, `love_quiz`) đã hỗ trợ ở backend RPC, hiện UI đã triển khai trước **Lật Thẻ Khu Vườn (`memory_match`)**.
-- **Đóng gói APK/IPA bằng Capacitor**: đã chuẩn bị sẵn `capacitor.config.ts` và adapter layer, chưa sinh project native Android/iOS theo đúng yêu cầu giai đoạn đầu.
+- Chưa chạy SQL migration `0011` / `0012` trên PostgreSQL Staging/Production thật.
+- Chưa kiểm thử đồng bộ Realtime thực tế trên 2 điện thoại vật lý (Android/iOS).
+- Push nền khi đóng hẳn ứng dụng yêu cầu cấu hình VAPID Web Push (không dùng dịch vụ trả phí).

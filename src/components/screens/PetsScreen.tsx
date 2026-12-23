@@ -10,6 +10,7 @@ import {
   PetAvatar,
 } from '@/components/illustrations/GameArt';
 import type { PetSpecies } from '@/types/game';
+import { BATH_SPONGE_COST, BATH_SPONGE_MAX_USES, BATH_SPONGE_USES_PER_BUY } from '@/game/core/economyConfig';
 
 const STAT_BARS = [
   { key: 'hunger' as const, label: 'Độ no', color: '#f29559', emoji: '🍖' },
@@ -22,6 +23,7 @@ type PetStageAction = 'idle' | 'pet' | 'feed' | 'bathe' | 'play' | 'sleep';
 
 export const PetsScreen: React.FC = () => {
   const pets = useGameStore((s) => s.pets);
+  const couple = useGameStore((s) => s.couple);
   const inventories = useGameStore((s) => s.inventories);
   const items = useGameStore((s) => s.items);
   const pendingKeys = useGameStore((s) => s.pendingKeys);
@@ -29,6 +31,9 @@ export const PetsScreen: React.FC = () => {
   const petAction = useGameStore((s) => s.petAction);
   const stylePet = useGameStore((s) => s.stylePet);
   const buyItem = useGameStore((s) => s.buyItem);
+  const buyBathSponge = useGameStore((s) => s.buyBathSponge);
+  const pushToast = useGameStore((s) => s.pushToast);
+  const bathUses = couple?.bath_sponge_uses ?? 5;
 
   const [selectedPetId, setSelectedPetId] = useState<string | null>(null);
   const [showAdopt, setShowAdopt] = useState(false);
@@ -159,6 +164,10 @@ export const PetsScreen: React.FC = () => {
 
   const handleBathe = async () => {
     if (!activePet) return;
+    if (bathUses <= 0) {
+      pushToast('error', `Đã hết lượt bông tắm! Hãy mua thêm Bông Tắm (${BATH_SPONGE_COST} xu / +${BATH_SPONGE_USES_PER_BUY} lượt).`);
+      return;
+    }
     soundEngine.unlock();
     soundEngine.playWater();
     clearActionTimers();
@@ -553,11 +562,11 @@ export const PetsScreen: React.FC = () => {
               onClick={() => void handleBathe()}
               disabled={Boolean(pendingKeys[`pet:${activePet.id}:bathe`])}
               className={`card-cozy p-3 flex flex-col items-center gap-1 active:scale-95 transition-transform ${
-                stageAction === 'bathe' ? 'ring-2 ring-[#5ca9d6]' : ''
+                stageAction === 'bathe' ? 'ring-2 ring-[#5ca9d6]' : bathUses <= 0 ? 'opacity-65' : ''
               }`}
             >
               <Bath className="w-5 h-5 text-[#5ca9d6]" />
-              <span className="text-[11px] font-extrabold">Tắm</span>
+              <span className="text-[11px] font-extrabold">Tắm ({bathUses})</span>
             </button>
 
             <button
@@ -586,6 +595,16 @@ export const PetsScreen: React.FC = () => {
               <span className="text-[11px] font-extrabold">{stats.isSleeping ? 'Gọi dậy' : 'Đi ngủ'}</span>
             </button>
           </section>
+
+          {bathUses <= 0 && (
+            <button
+              onClick={() => void buyBathSponge()}
+              disabled={bathUses + BATH_SPONGE_USES_PER_BUY > BATH_SPONGE_MAX_USES}
+              className="w-full btn-primary py-2.5 text-xs flex items-center justify-center gap-1.5"
+            >
+              🫧 Mua Bông Tắm Bong Bóng (+{BATH_SPONGE_USES_PER_BUY} lượt • {BATH_SPONGE_COST} xu)
+            </button>
+          )}
 
           {/* Feed Food Picker */}
           {showFeedPicker && (

@@ -1,12 +1,14 @@
 import Phaser from 'phaser';
-import { engineEvents, getLatestWorldSnapshot, uiEvents } from '../core/eventBus';
+import { engineEvents, getLatestWorldSnapshot, setLatestWorldSnapshot, uiEvents } from '../core/eventBus';
 import type {
+  PetAnimState,
   RemotePetEvent,
   RemotePresenceState,
   WorldObjectDef,
   WorldSnapshotForEngine,
 } from '../core/types';
 import {
+  HOUSE_DB_ITEM_MAP,
   HOUSE_DEFAULT_FURNITURE,
   HOUSE_HEIGHT,
   HOUSE_WIDTH,
@@ -16,25 +18,34 @@ import { PetEntity } from '../pets/PetEntity';
 import { buildHouseInteriorTexture } from '../world/TerrainGenerator';
 import { soundEngine } from '../audio/SoundEngine';
 import { computeDisplayPetStats } from '@/lib/serverTime';
-import { resolveFurniturePosition, resolvePetSpawnPosition } from '../core/worldPersistence';
+import {
+  HOUSE_FURNITURE_BOUNDS,
+  resolveFurniturePosition,
+  resolvePetSpawnPosition,
+} from '../core/worldPersistence';
 
 interface FurnitureVisual {
   def: WorldObjectDef;
+  defaultX: number;
+  defaultY: number;
   sprite: Phaser.GameObjects.Image;
   shadow?: Phaser.GameObjects.Ellipse;
+  rotation: number;
+  pendingSave?: {
+    requestId: string;
+    prevX: number;
+    prevY: number;
+    prevFlipped: boolean;
+    prevRotation: number;
+  };
 }
-
-const HOUSE_DB_ITEM_MAP: Record<string, string> = {
-  furn_sofa: 'deco_sofa_cloud',
-  furn_lamp: 'deco_lamp_moon',
-  pet_bed_house: 'deco_pet_bed',
-};
 
 export class HouseScene extends Phaser.Scene {
   private navGrid!: NavigationGrid;
   private pets = new Map<string, PetEntity>();
   private selectedPetId: string | null = null;
   private furnVisuals = new Map<string, FurnitureVisual>();
+  private selectedFurnId: string | null = null;
   private latestSnapshot: WorldSnapshotForEngine | null = null;
   private editMode = false;
   private isDraggingFurniture = false;
@@ -43,6 +54,7 @@ export class HouseScene extends Phaser.Scene {
   private partnerMarker: Phaser.GameObjects.Container | null = null;
   private unsubs: Array<() => void> = [];
   private isTransitioning = false;
+  private isShuttingDown = false;
   private minZoom = 0.65;
   private maxZoom = 1.9;
   private isDraggingCam = false;
@@ -50,15 +62,26 @@ export class HouseScene extends Phaser.Scene {
   private dragStartY = 0;
   private camStartScrollX = 0;
   private camStartScrollY = 0;
+  private checkpointTimer = 0;
+  private lastCheckpointSigs = new Map<string, string>();
+  private saveSeq = 0;
+  private onPageHideBound: (() => void) | null = null;
 
   constructor() {
     super('HouseScene');
   }
 
-  create(data?: { snapshot?: WorldSnapshotForEngine | null }): void {
+  create(data?: { snapshot?: WorldSnapshotForEngine | null; enteringPetId?: string }): void {
     this.isTransitioning = false;
+    this.isShuttingDown = false;
     this.editMode = false;
+    this.isDraggingFurniture = false;
+    this.selectedFurnId = null;
+    this.lastCheckpointSigs.clear();
     this.latestSnapshot = data?.snapshot ?? getLatestWorldSnapshot() ?? this.latestSnapshot;
+
+    // Slight drag threshold so tapping furniture never accidentally triggers a drag
+    this.input.dragDistanceThreshold = 6;
 
     this.navGrid = new NavigationGrid(HOUSE_WIDTH, HOUSE_HEIGHT, 28);
 
@@ -89,6 +112,10 @@ export class HouseScene extends Phaser.Scene {
       .setOrigin(0.5, 0.5)
       .setDepth(900);
 
+    // Hydrate saved furniture layout BEFORE initial collider rebuild so pets spawn cleanly!
+    if (this.latestSnapshot) {
+      this.hydrateFurniturePositions(this.latestSnapshot);
+    }
     this.rebuildNavColliders();
 
     // 4. Camera setup — center room cleanly on wide screens, clamp on small mobile screens
@@ -98,7 +125,7 @@ export class HouseScene extends Phaser.Scene {
     cam.setZoom(this.getIdealZoom());
     this.applyCameraBounds();
     cam.centerOn(HOUSE_WIDTH / 2, HOUSE_HEIGHT / 2 + 8);
-    cam.fadeIn(360, 255, 248, 242);
+    cam.fadeIn(320, 255, 248, 242);
 
     // 5. Partner cursor
     const ring = this.add.circle(0, 0, 12, 0xf27c9c, 0.3).setStrokeStyle(2, 0xe55e82);
@@ -109,7 +136,19 @@ export class HouseScene extends Phaser.Scene {
     this.wireUIEvents();
 
     if (this.latestSnapshot) {
+      if (data?.enteringPetId) {
+        this.selectedPetId = data.enteringPetId;
+      }
       this.applySnapshot(this.latestSnapshot);
+      // Persist checkpoint immediately if user entered from yard with a pet
+      if (data?.enteringPetId) {
+        this.emitPetCheckpoints(true);
+      }
+    }
+
+    this.onPageHideBound = () => this.emitPetCheckpoints(true);
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', this.onPageHideBound);
     }
 
     engineEvents.emit('scene:changed', { scene: 'house' });
@@ -139,23 +178,52 @@ export class HouseScene extends Phaser.Scene {
     sprite.setInteractive({ useHandCursor: true, draggable: true });
     sprite.setData('defId', def.id);
 
+    const fv: FurnitureVisual = {
+      def,
+      defaultX: def.x,
+      defaultY: def.y,
+      sprite,
+      shadow,
+      rotation: 0,
+    };
+
     sprite.on(
       Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
       (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
-        if (this.isPointerOverHud(pointer) || this.editMode) return;
+        if (this.isPointerOverHud(pointer)) return;
         if (pointer.getDistance() > 14) return;
         event.stopPropagation();
         soundEngine.unlock();
         soundEngine.playTap();
+        if (this.editMode) {
+          if (def.category !== 'door') this.selectFurniture(def.id);
+          return;
+        }
         this.onFurnitureTapped(def);
       }
     );
 
+    sprite.on(Phaser.Input.Events.GAMEOBJECT_DRAG_START, () => {
+      if (!this.editMode || def.category === 'door') return;
+      this.isDraggingFurniture = true;
+      this.isDraggingCam = false;
+      this.selectFurniture(def.id);
+      if (!fv.pendingSave) {
+        fv.pendingSave = {
+          requestId: '',
+          prevX: def.x,
+          prevY: def.y,
+          prevFlipped: sprite.flipX,
+          prevRotation: fv.rotation,
+        };
+      }
+    });
+
     sprite.on(Phaser.Input.Events.GAMEOBJECT_DRAG, (_p: Phaser.Input.Pointer, dragX: number, dragY: number) => {
       if (!this.editMode || def.category === 'door') return;
       this.isDraggingFurniture = true;
-      const cx = Phaser.Math.Clamp(dragX, 135, HOUSE_WIDTH - 135);
-      const cy = Phaser.Math.Clamp(dragY, 255, HOUSE_HEIGHT - 105);
+      const cx = Phaser.Math.Clamp(dragX, HOUSE_FURNITURE_BOUNDS.minX, HOUSE_FURNITURE_BOUNDS.maxX);
+      const cy = Phaser.Math.Clamp(dragY, HOUSE_FURNITURE_BOUNDS.minY, HOUSE_FURNITURE_BOUNDS.maxY);
       sprite.setPosition(cx, cy).setDepth(cy);
       if (shadow) shadow.setPosition(cx, cy + (def.shadow?.oy ?? 0)).setDepth(cy - 2);
     });
@@ -163,30 +231,135 @@ export class HouseScene extends Phaser.Scene {
     sprite.on(Phaser.Input.Events.GAMEOBJECT_DRAG_END, () => {
       if (!this.editMode || def.category === 'door') return;
       this.isDraggingFurniture = false;
-      def.x = Math.round(sprite.x);
-      def.y = Math.round(sprite.y);
-      this.rebuildNavColliders();
-      soundEngine.playPlace();
-      const dbItemId = HOUSE_DB_ITEM_MAP[def.id];
-      if (dbItemId && def.decorationSlot !== undefined && def.room) {
-        engineEvents.emit('decoration:moved', {
-          room: def.room,
-          itemId: dbItemId,
-          slotIndex: def.decorationSlot,
-          x: def.x,
-          y: def.y,
-          flipped: sprite.flipX,
-        });
-        // Success/error toast is emitted by saveDecorationLayout after server responds
-      } else {
-        engineEvents.emit('toast', {
-          kind: 'info',
-          text: `Đã di chuyển "${def.label}" trong phiên này.`,
-        });
-      }
+      const nextX = Math.round(Phaser.Math.Clamp(sprite.x, HOUSE_FURNITURE_BOUNDS.minX, HOUSE_FURNITURE_BOUNDS.maxX));
+      const nextY = Math.round(Phaser.Math.Clamp(sprite.y, HOUSE_FURNITURE_BOUNDS.minY, HOUSE_FURNITURE_BOUNDS.maxY));
+      const prev = fv.pendingSave ?? {
+        requestId: '',
+        prevX: def.x,
+        prevY: def.y,
+        prevFlipped: sprite.flipX,
+        prevRotation: fv.rotation,
+      };
+      this.commitFurnitureTransform(fv, nextX, nextY, sprite.flipX, fv.rotation, prev);
     });
 
-    this.furnVisuals.set(def.id, { def, sprite, shadow });
+    this.furnVisuals.set(def.id, fv);
+  }
+
+  private selectFurniture(furnId: string | null): void {
+    this.selectedFurnId = furnId;
+    for (const [id, fv] of this.furnVisuals) {
+      if (fv.def.category === 'door') continue;
+      if (!this.editMode) {
+        fv.sprite.clearTint();
+      } else if (id === furnId) {
+        fv.sprite.setTint(0xffdf99);
+      } else {
+        fv.sprite.setTint(0xfff4d8);
+      }
+    }
+    if (furnId && this.editMode) {
+      const fv = this.furnVisuals.get(furnId);
+      if (fv) {
+        engineEvents.emit('house:selectedFurniture', {
+          furnId,
+          label: fv.def.label,
+          flipped: fv.sprite.flipX,
+          rotation: fv.rotation,
+        });
+        return;
+      }
+    }
+    engineEvents.emit('house:selectedFurniture', null);
+  }
+
+  private commitFurnitureTransform(
+    fv: FurnitureVisual,
+    nextX: number,
+    nextY: number,
+    nextFlipped: boolean,
+    nextRotation: number,
+    prev: { prevX: number; prevY: number; prevFlipped: boolean; prevRotation: number }
+  ): void {
+    const dbItemId = HOUSE_DB_ITEM_MAP[fv.def.id];
+    const normRot = ((Math.round(nextRotation / 90) * 90) % 360 + 360) % 360;
+
+    fv.def.x = nextX;
+    fv.def.y = nextY;
+    fv.rotation = normRot;
+    fv.sprite
+      .setPosition(nextX, nextY)
+      .setDepth(nextY)
+      .setFlipX(nextFlipped)
+      .setAngle(normRot);
+    if (fv.shadow) {
+      fv.shadow.setPosition(nextX, nextY + (fv.def.shadow?.oy ?? 0)).setDepth(nextY - 2);
+    }
+
+    this.rebuildNavColliders();
+    const updatedDefs = Array.from(this.furnVisuals.values(), (x) => x.def);
+    for (const pet of this.pets.values()) {
+      pet.setWorldObjects(updatedDefs);
+    }
+    soundEngine.playPlace();
+
+    if (dbItemId && fv.def.decorationSlot !== undefined && fv.def.room) {
+      const requestId = `furn-${++this.saveSeq}-${Date.now()}`;
+      fv.pendingSave = { requestId, ...prev };
+      engineEvents.emit('decoration:moved', {
+        requestId,
+        room: fv.def.room,
+        itemId: dbItemId,
+        slotIndex: fv.def.decorationSlot,
+        x: nextX,
+        y: nextY,
+        flipped: nextFlipped,
+        rotation: normRot,
+      });
+      if (this.selectedFurnId === fv.def.id) {
+        engineEvents.emit('house:selectedFurniture', {
+          furnId: fv.def.id,
+          label: fv.def.label,
+          flipped: nextFlipped,
+          rotation: normRot,
+        });
+      }
+      // NOTE: Success toast is emitted ONLY after server confirms via saveDecorationLayout!
+    } else {
+      fv.pendingSave = undefined;
+    }
+  }
+
+  private applySaveResult(payload: {
+    requestId: string;
+    ok: boolean;
+    error?: string;
+  }): void {
+    for (const fv of this.furnVisuals.values()) {
+      if (!fv.pendingSave || fv.pendingSave.requestId !== payload.requestId) continue;
+      if (!payload.ok) {
+        // Roll back cleanly when server rejects or offline
+        const { prevX, prevY, prevFlipped, prevRotation } = fv.pendingSave;
+        fv.def.x = prevX;
+        fv.def.y = prevY;
+        fv.rotation = prevRotation;
+        fv.sprite.setPosition(prevX, prevY).setDepth(prevY).setFlipX(prevFlipped).setAngle(prevRotation);
+        if (fv.shadow) {
+          fv.shadow.setPosition(prevX, prevY + (fv.def.shadow?.oy ?? 0)).setDepth(prevY - 2);
+        }
+        this.rebuildNavColliders();
+        if (this.selectedFurnId === fv.def.id) {
+          engineEvents.emit('house:selectedFurniture', {
+            furnId: fv.def.id,
+            label: fv.def.label,
+            flipped: prevFlipped,
+            rotation: prevRotation,
+          });
+        }
+      }
+      fv.pendingSave = undefined;
+      break;
+    }
   }
 
   private rebuildNavColliders(): void {
@@ -200,12 +373,15 @@ export class HouseScene extends Phaser.Scene {
 
     for (const fv of this.furnVisuals.values()) {
       if (fv.def.collider) {
+        const swap = fv.rotation === 90 || fv.rotation === 270;
+        const w = swap ? fv.def.collider.h : fv.def.collider.w;
+        const h = swap ? fv.def.collider.w : fv.def.collider.h;
         cols.push({
           id: fv.def.id,
-          x: fv.def.x + fv.def.collider.ox,
-          y: fv.def.y + fv.def.collider.oy,
-          w: fv.def.collider.w,
-          h: fv.def.collider.h,
+          x: fv.def.x - w * 0.5,
+          y: fv.def.y - h * 0.85,
+          w,
+          h,
           kind: fv.def.collider.kind,
         });
       }
@@ -225,7 +401,7 @@ export class HouseScene extends Phaser.Scene {
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
       if (this.isPointerOverHud(pointer)) return;
       soundEngine.unlock();
-      if (!this.editMode) {
+      if (!this.editMode && !this.isDraggingFurniture) {
         this.isDraggingCam = true;
         this.dragStartX = pointer.x;
         this.dragStartY = pointer.y;
@@ -235,7 +411,7 @@ export class HouseScene extends Phaser.Scene {
     });
 
     this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => {
-      if (this.editMode || !this.isDraggingCam || !pointer.isDown) return;
+      if (this.editMode || this.isDraggingFurniture || !this.isDraggingCam || !pointer.isDown) return;
       const cam = this.cameras.main;
       const dx = (pointer.x - this.dragStartX) / cam.zoom;
       const dy = (pointer.y - this.dragStartY) / cam.zoom;
@@ -247,7 +423,11 @@ export class HouseScene extends Phaser.Scene {
       (pointer: Phaser.Input.Pointer, currentlyOver: Phaser.GameObjects.GameObject[]) => {
         this.isDraggingCam = false;
         if (this.isPointerOverHud(pointer)) return;
-        if (this.editMode || currentlyOver.length > 0 || pointer.getDistance() > 14) return;
+        if (currentlyOver.length > 0 || pointer.getDistance() > 14) return;
+        if (this.editMode) {
+          this.selectFurniture(null);
+          return;
+        }
         engineEvents.emit('wheel:close', undefined);
         const worldPt = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
         const pet = this.getActivePet();
@@ -273,19 +453,46 @@ export class HouseScene extends Phaser.Scene {
       uiEvents.on('world:switchScene', ({ scene }) => {
         if (scene === 'yard') this.exitToYard();
       }),
+      uiEvents.on('pet:select', ({ petId }) => {
+        if (this.pets.has(petId)) {
+          this.selectedPetId = petId;
+          for (const [id, ent] of this.pets) ent.setSelectedHighlight(id === petId);
+        }
+      }),
       uiEvents.on('house:toggleEditMode', ({ enabled }) => {
         this.editMode = enabled;
-        for (const fv of this.furnVisuals.values()) {
-          if (fv.def.category === 'door') continue;
-          if (enabled) fv.sprite.setTint(0xfff1cc);
-          else fv.sprite.clearTint();
+        if (!enabled) {
+          this.selectFurniture(null);
+        } else {
+          this.selectFurniture(null);
         }
         engineEvents.emit('toast', {
           kind: 'info',
           text: enabled
-            ? 'Chế độ bài trí: kéo thả tự do đồ nội thất để sắp xếp!'
+            ? 'Chế độ bài trí: kéo thả, lật hoặc xoay mọi nội thất!'
             : 'Đã khóa bố cục phòng.',
         });
+      }),
+      uiEvents.on('house:transformSelected', ({ flip, rotateDelta, reset }) => {
+        if (!this.editMode || !this.selectedFurnId) return;
+        const fv = this.furnVisuals.get(this.selectedFurnId);
+        if (!fv || fv.def.category === 'door') return;
+        const prev = {
+          prevX: fv.def.x,
+          prevY: fv.def.y,
+          prevFlipped: fv.sprite.flipX,
+          prevRotation: fv.rotation,
+        };
+        if (reset) {
+          this.commitFurnitureTransform(fv, fv.defaultX, fv.defaultY, false, 0, prev);
+          return;
+        }
+        const nextFlip = flip ? !fv.sprite.flipX : fv.sprite.flipX;
+        const nextRot = rotateDelta ? fv.rotation + rotateDelta : fv.rotation;
+        this.commitFurnitureTransform(fv, fv.def.x, fv.def.y, nextFlip, nextRot, prev);
+      }),
+      uiEvents.on('decoration:saveResult', (res) => {
+        this.applySaveResult(res);
       }),
       uiEvents.on('camera:zoom', ({ delta, absolute }) => {
         const cam = this.cameras.main;
@@ -323,6 +530,10 @@ export class HouseScene extends Phaser.Scene {
         if (!pet) return;
         if (evt.targetX !== undefined && evt.targetY !== undefined) {
           pet.walkTo(evt.targetX, evt.targetY, { fromNetwork: true, playerControlled: true });
+        } else {
+          if (Math.hypot(pet.x - evt.x, pet.y - evt.y) > 90) pet.setPosition(evt.x, evt.y);
+          pet.setFacing(evt.facing);
+          if (evt.anim !== 'walk' && evt.anim !== 'run') pet.playAnim(evt.anim);
         }
       }),
       uiEvents.on('remote:presence', ({ partners }: { partners: RemotePresenceState[] }) => {
@@ -341,6 +552,7 @@ export class HouseScene extends Phaser.Scene {
     if (this.isDraggingFurniture || !snap.decorations?.length) return;
     let moved = false;
     for (const fv of this.furnVisuals.values()) {
+      if (fv.pendingSave) continue; // don't overwrite an in-flight drag before server replies
       const dbItemId = HOUSE_DB_ITEM_MAP[fv.def.id];
       if (!dbItemId || fv.def.decorationSlot === undefined || !fv.def.room) continue;
       const row = snap.decorations.find(
@@ -350,11 +562,22 @@ export class HouseScene extends Phaser.Scene {
           d.item_id === dbItemId
       );
       if (!row) continue;
-      const resolved = resolveFurniturePosition(row, fv.def.x, fv.def.y);
-      if (resolved.hydrated && (resolved.x !== fv.def.x || resolved.y !== fv.def.y || resolved.flipped !== fv.sprite.flipX)) {
+      const resolved = resolveFurniturePosition(row, fv.defaultX, fv.defaultY);
+      if (
+        resolved.hydrated &&
+        (resolved.x !== fv.def.x ||
+          resolved.y !== fv.def.y ||
+          resolved.flipped !== fv.sprite.flipX ||
+          resolved.rotation !== fv.rotation)
+      ) {
         fv.def.x = resolved.x;
         fv.def.y = resolved.y;
-        fv.sprite.setPosition(resolved.x, resolved.y).setDepth(resolved.y).setFlipX(resolved.flipped);
+        fv.rotation = resolved.rotation;
+        fv.sprite
+          .setPosition(resolved.x, resolved.y)
+          .setDepth(resolved.y)
+          .setFlipX(resolved.flipped)
+          .setAngle(resolved.rotation);
         if (fv.shadow) {
           fv.shadow
             .setPosition(resolved.x, resolved.y + (fv.def.shadow?.oy ?? 0))
@@ -373,15 +596,31 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private applySnapshot(snap: WorldSnapshotForEngine): void {
-    if (!this.scene || !this.sys?.isActive()) return;
+    if (!this.scene || this.isShuttingDown || this.isTransitioning) return;
     soundEngine.setEnabled(snap.soundEnabled);
     this.hydrateFurniturePositions(snap);
+
     const spawns: ReadonlyArray<[number, number]> = [
       [480, 560],
       [580, 540],
+      [640, 560],
     ];
     const currentDefs = Array.from(this.furnVisuals.values(), (fv) => fv.def);
-    snap.pets.forEach((p, idx) => {
+
+    // Strictly render ONLY pets belonging to 'house' so no pet is duplicated across scenes!
+    // (Fallback: if user entered house while all pets were tagged 'yard', keep active pet visible inside.)
+    const housePets = snap.pets.filter((p) => (p.world_scene ?? 'yard') === 'house');
+    const petsToShow = housePets.length > 0 ? housePets : snap.pets.slice(0, 1);
+    const aliveIds = new Set(petsToShow.map((p) => p.id));
+
+    for (const [id, ent] of this.pets) {
+      if (!aliveIds.has(id)) {
+        ent.destroy();
+        this.pets.delete(id);
+      }
+    }
+
+    petsToShow.forEach((p, idx) => {
       const stats = computeDisplayPetStats(p);
       const existing = this.pets.get(p.id);
       if (existing) {
@@ -421,11 +660,59 @@ export class HouseScene extends Phaser.Scene {
         },
       });
       entity.setFacing(spawn.facing);
+      if (!stats.isSleeping && spawn.action !== 'idle') {
+        entity.playAnim(spawn.action, true);
+      }
       entity.setWorldObjects(currentDefs);
       this.pets.set(p.id, entity);
     });
 
-    if (!this.selectedPetId && snap.pets[0]) this.selectedPetId = snap.pets[0].id;
+    if (!this.selectedPetId || !this.pets.has(this.selectedPetId)) {
+      const first = this.pets.keys().next().value;
+      this.selectedPetId = first ?? null;
+    }
+    for (const [id, ent] of this.pets) {
+      ent.setSelectedHighlight(id === this.selectedPetId);
+    }
+  }
+
+  private emitPetCheckpoints(force = false): void {
+    if (!this.latestSnapshot) return;
+    const nextPets = [...this.latestSnapshot.pets];
+    let changedSnap = false;
+    for (const pet of this.pets.values()) {
+      const px = Math.round(pet.x);
+      const py = Math.round(pet.y);
+      const facing = pet.getFacing();
+      const action = pet.getAnimState() as PetAnimState;
+      const sig = `${pet.petId}|house|${Math.round(px / 8)}|${Math.round(py / 8)}|${facing}|${action}`;
+      if (!force && sig === this.lastCheckpointSigs.get(pet.petId)) continue;
+      this.lastCheckpointSigs.set(pet.petId, sig);
+      engineEvents.emit('pet:positionCheckpoint', {
+        petId: pet.petId,
+        scene: 'house',
+        x: px,
+        y: py,
+        facing,
+        action,
+      });
+      const idx = nextPets.findIndex((x) => x.id === pet.petId);
+      if (idx >= 0) {
+        nextPets[idx] = {
+          ...nextPets[idx]!,
+          world_scene: 'house',
+          world_x: px,
+          world_y: py,
+          facing,
+          current_action: action,
+        };
+        changedSnap = true;
+      }
+    }
+    if (changedSnap) {
+      this.latestSnapshot = { ...this.latestSnapshot, pets: nextPets };
+      setLatestWorldSnapshot(this.latestSnapshot);
+    }
   }
 
   private getActivePet(): PetEntity | undefined {
@@ -514,10 +801,46 @@ export class HouseScene extends Phaser.Scene {
   private exitToYard(): void {
     if (this.isTransitioning) return;
     this.isTransitioning = true;
+    engineEvents.emit('house:selectedFurniture', null);
+
+    // Persist returning pets to 'yard' right BEFORE leaving HouseScene!
+    const yardExitX = 590;
+    const yardExitY = 470;
+    let updatedSnap = this.latestSnapshot;
+    const exitingIds = Array.from(this.pets.keys());
+    if (updatedSnap) {
+      const nextPets = updatedSnap.pets.map((p) => {
+        if (!exitingIds.includes(p.id)) return p;
+        const entity = this.pets.get(p.id);
+        const facing = entity?.getFacing() ?? p.facing ?? 'down';
+        const action = (entity?.getAnimState() ?? p.current_action ?? 'idle') as PetAnimState;
+        const targetX = yardExitX + (exitingIds.indexOf(p.id) % 3) * 44;
+        engineEvents.emit('pet:positionCheckpoint', {
+          petId: p.id,
+          scene: 'yard',
+          x: targetX,
+          y: yardExitY,
+          facing,
+          action,
+        });
+        return {
+          ...p,
+          world_scene: 'yard' as const,
+          world_x: targetX,
+          world_y: yardExitY,
+          facing,
+          current_action: action,
+        };
+      });
+      updatedSnap = { ...updatedSnap, pets: nextPets };
+      this.latestSnapshot = updatedSnap;
+      setLatestWorldSnapshot(updatedSnap);
+    }
+
     const cam = this.cameras.main;
-    cam.fadeOut(340, 255, 248, 242);
+    cam.fadeOut(300, 255, 248, 242);
     cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
-      this.scene.start('YardScene', { fromHouse: true });
+      this.scene.start('YardScene', { fromHouse: true, snapshot: updatedSnap });
     });
   }
 
@@ -558,9 +881,25 @@ export class HouseScene extends Phaser.Scene {
     for (const pet of this.pets.values()) {
       pet.update(time, delta);
     }
+
+    // Periodic pet position checkpoint while inside the house (fixes reload bug!)
+    this.checkpointTimer += delta;
+    if (this.checkpointTimer >= 5000) {
+      this.checkpointTimer = 0;
+      this.emitPetCheckpoints(false);
+    }
   }
 
   private onShutdown(): void {
+    this.isShuttingDown = true;
+    if (!this.isTransitioning) {
+      this.emitPetCheckpoints(true);
+    }
+    if (this.onPageHideBound && typeof window !== 'undefined') {
+      window.removeEventListener('pagehide', this.onPageHideBound);
+      this.onPageHideBound = null;
+    }
+    engineEvents.emit('house:selectedFurniture', null);
     this.events.off(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
     this.events.off(Phaser.Scenes.Events.DESTROY, this.onShutdown, this);
     this.scale?.off(Phaser.Scale.Events.RESIZE, this.onResize, this);

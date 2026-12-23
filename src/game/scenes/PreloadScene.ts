@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
-import { engineEvents } from '../core/eventBus';
+import { engineEvents, getLatestWorldSnapshot } from '../core/eventBus';
 import { registerPetAnimations } from '../pets/PetEntity';
+import { resolveInitialWorldScene } from '../core/worldPersistence';
+import { registerV07ProceduralTextures } from '../core/v07Textures';
 
 const SPRITE_ASSETS: ReadonlyArray<[string, string]> = [
   // Core house & nature
@@ -132,11 +134,15 @@ export class PreloadScene extends Phaser.Scene {
   }
 
   create(): void {
+    registerV07ProceduralTextures(this);
     for (const [key] of PET_SHEETS) {
       registerPetAnimations(this, key);
     }
-    // Start YardScene first, then notify ready so YardScene receives snapshot cleanly
-    this.scene.start('YardScene');
+    // Resume directly into the persisted scene (YardScene or HouseScene) on reload!
+    const snap = getLatestWorldSnapshot();
+    const initial = snap ? resolveInitialWorldScene(snap.pets) : 'yard';
+    const sceneKey = initial === 'house' ? 'HouseScene' : 'YardScene';
+    this.scene.start(sceneKey, { snapshot: snap });
     engineEvents.emit('load:ready', { ready: true });
   }
 }

@@ -1,6 +1,5 @@
 import Phaser from 'phaser';
 import {
-  ANIMAL_PEN_RECT,
   FACTORY_PLAZA_RECT,
   FARM_PLOT_COORDS,
   HOUSE_HEIGHT,
@@ -176,41 +175,18 @@ export function buildYardTerrainTexture(scene: Phaser.Scene): string {
     ctx.beginPath(); ctx.ellipse(sx - 3, sy - 2, rx * 0.45, ry * 0.4, 0, 0, Math.PI * 2); ctx.fill();
   }
 
-  // 4. Animal Pasture warm meadow enclosure (strictly south of barn & coop roofs)
+  // 4. Subtle buildable meadow highlight (pens & factories are now freely movable!)
   ctx.save();
-  ctx.fillStyle = '#c4df90';
-  roundRect(ctx, ANIMAL_PEN_RECT.x, ANIMAL_PEN_RECT.y, ANIMAL_PEN_RECT.w, ANIMAL_PEN_RECT.h, 30);
+  ctx.fillStyle = 'rgba(182, 224, 134, 0.24)';
+  roundRect(ctx, 1110, 150, 810, 440, 36);
   ctx.fill();
-  ctx.strokeStyle = '#92b361';
-  ctx.lineWidth = 4;
-  ctx.stroke();
-  // Hay patches
-  ctx.fillStyle = 'rgba(235, 205, 118, 0.48)';
-  ctx.beginPath(); ctx.ellipse(ANIMAL_PEN_RECT.x + 120, ANIMAL_PEN_RECT.y + 110, 56, 28, 0.15, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(ANIMAL_PEN_RECT.x + 540, ANIMAL_PEN_RECT.y + 135, 64, 30, -0.1, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 
-  // 5. Artisan Factory Brick Plaza (Hay Day-style production lane!)
+  // 5. Soft sunlit artisan walkway (under starter factories, unobtrusive when rearranged)
   ctx.save();
-  ctx.fillStyle = '#d5b99a';
-  roundRect(ctx, FACTORY_PLAZA_RECT.x - 6, FACTORY_PLAZA_RECT.y - 6, FACTORY_PLAZA_RECT.w + 12, FACTORY_PLAZA_RECT.h + 12, 28);
+  ctx.fillStyle = 'rgba(239, 224, 203, 0.48)';
+  roundRect(ctx, FACTORY_PLAZA_RECT.x, FACTORY_PLAZA_RECT.y, FACTORY_PLAZA_RECT.w, FACTORY_PLAZA_RECT.h, 28);
   ctx.fill();
-  ctx.fillStyle = '#efe0cb';
-  roundRect(ctx, FACTORY_PLAZA_RECT.x, FACTORY_PLAZA_RECT.y, FACTORY_PLAZA_RECT.w, FACTORY_PLAZA_RECT.h, 24);
-  ctx.fill();
-  // Subtle brick paving grid lines
-  ctx.strokeStyle = 'rgba(155, 120, 88, 0.18)';
-  ctx.lineWidth = 2;
-  for (let py = FACTORY_PLAZA_RECT.y + 28; py < FACTORY_PLAZA_RECT.y + FACTORY_PLAZA_RECT.h; py += 28) {
-    ctx.beginPath();
-    ctx.moveTo(FACTORY_PLAZA_RECT.x + 14, py);
-    ctx.lineTo(FACTORY_PLAZA_RECT.x + FACTORY_PLAZA_RECT.w - 14, py);
-    ctx.stroke();
-  }
-  ctx.strokeStyle = 'rgba(130, 96, 68, 0.35)';
-  ctx.lineWidth = 3;
-  roundRect(ctx, FACTORY_PLAZA_RECT.x, FACTORY_PLAZA_RECT.y, FACTORY_PLAZA_RECT.w, FACTORY_PLAZA_RECT.h, 24);
-  ctx.stroke();
   ctx.restore();
 
   // 6. Farm garden bed border + rich soil surround (wide 4x4 grid!)

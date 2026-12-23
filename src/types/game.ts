@@ -18,6 +18,8 @@ export interface Couple {
   streak_count: number;
   last_streak_date: string | null;
   house_theme: string;
+  fishing_rod_uses?: number;
+  bath_sponge_uses?: number;
   created_by: string;
   created_at: string;
   updated_at: string;
@@ -62,6 +64,11 @@ export interface Pet {
   world_y?: number | null;
   facing?: 'left' | 'right' | 'up' | 'down';
   current_action?: string | null;
+  alert_state?: {
+    hunger_alerted?: boolean;
+    hygiene_alerted?: boolean;
+    energy_alerted?: boolean;
+  };
 }
 
 export interface Farm {
@@ -71,6 +78,8 @@ export interface Farm {
   level: number;
   unlocked_plots: number;
   barn_capacity: number;
+  silo_level?: number;
+  storage_barn_level?: number;
   total_harvests: number;
 }
 
@@ -278,6 +287,7 @@ export interface AppNotification {
   title_vi: string;
   body_vi: string;
   is_read: boolean;
+  metadata?: Record<string, unknown>;
   created_at: string;
 }
 
@@ -339,6 +349,24 @@ export interface GameEventRow {
   created_at: string;
 }
 
+export interface WorldBuildingRow {
+  id: string;
+  couple_id: string;
+  building_key: string;
+  category: 'factory' | 'pen' | 'decor';
+  status: 'placed' | 'inventory';
+  world_x: number;
+  world_y: number;
+  footprint_w: number;
+  footprint_h: number;
+  rotation: number;
+  flipped: boolean;
+  level: number;
+  essential: boolean;
+  placed_by: string | null;
+  updated_at: string;
+}
+
 export interface BootstrapPayload {
   server_time: string;
   couple: Couple;
@@ -352,6 +380,7 @@ export interface BootstrapPayload {
   fish_collection?: FishCollectionRow[];
   shared_memories?: SharedMemoryRow[];
   recent_events?: GameEventRow[];
+  world_buildings?: WorldBuildingRow[];
   inventories: InventoryItem[];
   orders: OrderItem[];
   buildings: Building[];

@@ -88,13 +88,14 @@ beforeEach(async () => {
 describe('Remediation v0.5.1 — Persistence, Queue Isolation & RPC Behavior', () => {
   it('hydrates saved furniture coordinates and clamps out-of-bounds values', () => {
     const saved = resolveFurniturePosition({ pos_x: 420, pos_y: 380, flipped: true }, 320, 410);
-    expect(saved).toEqual({ x: 420, y: 380, flipped: true, hydrated: true });
+    expect(saved).toEqual({ x: 420, y: 380, flipped: true, rotation: 0, hydrated: true });
 
     const outOfBounds = resolveFurniturePosition({ pos_x: 9999, pos_y: -50, flipped: false }, 320, 410);
     expect(outOfBounds).toEqual({
       x: HOUSE_FURNITURE_BOUNDS.maxX,
       y: HOUSE_FURNITURE_BOUNDS.minY,
       flipped: false,
+      rotation: 0,
       hydrated: true,
     });
   });
@@ -104,12 +105,14 @@ describe('Remediation v0.5.1 — Persistence, Queue Isolation & RPC Behavior', (
       x: 320,
       y: 410,
       flipped: false,
+      rotation: 0,
       hydrated: false,
     });
     expect(resolveFurniturePosition({ pos_x: null, pos_y: Number.NaN }, 320, 410)).toEqual({
       x: 320,
       y: 410,
       flipped: false,
+      rotation: 0,
       hydrated: false,
     });
   });
@@ -122,7 +125,7 @@ describe('Remediation v0.5.1 — Persistence, Queue Isolation & RPC Behavior', (
         480,
         560
       )
-    ).toEqual({ x: 600, y: 450, facing: 'left', hydrated: true });
+    ).toEqual({ x: 600, y: 450, facing: 'left', action: 'idle', hydrated: true });
 
     expect(
       resolvePetSpawnPosition(
@@ -131,7 +134,7 @@ describe('Remediation v0.5.1 — Persistence, Queue Isolation & RPC Behavior', (
         480,
         560
       )
-    ).toEqual({ x: 480, y: 560, facing: 'up', hydrated: false });
+    ).toEqual({ x: 480, y: 560, facing: 'up', action: 'idle', hydrated: false });
 
     expect(
       resolvePetSpawnPosition(
@@ -144,6 +147,7 @@ describe('Remediation v0.5.1 — Persistence, Queue Isolation & RPC Behavior', (
       x: YARD_PET_BOUNDS.minX,
       y: YARD_PET_BOUNDS.maxY,
       facing: 'down',
+      action: 'idle',
       hydrated: true,
     });
 
@@ -158,6 +162,7 @@ describe('Remediation v0.5.1 — Persistence, Queue Isolation & RPC Behavior', (
       x: HOUSE_PET_BOUNDS.maxX,
       y: HOUSE_PET_BOUNDS.minY,
       facing: 'right',
+      action: 'idle',
       hydrated: true,
     });
   });
@@ -364,20 +369,25 @@ describe('Remediation v0.5.1 — Persistence, Queue Isolation & RPC Behavior', (
     expect(useGameStore.getState().couple?.coins).toBe(285);
   });
 
-  it('keeps client fishing catalog weights & rewards aligned with migration 0010', () => {
+  it('keeps client fishing catalog weights & rewards aligned with latest migration (0012)', () => {
     const mig0010 = fs.readFileSync(
       path.resolve('supabase/migrations/20261223000010_audit_security_fixes.sql'),
       'utf8'
     );
+    const mig0012 = fs.readFileSync(
+      path.resolve('supabase/migrations/20261224000012_v07_gameplay_refinement.sql'),
+      'utf8'
+    );
     const totalWeightX10 = FISH_CATALOG.reduce((sum, f) => sum + Math.round(f.weight * 10), 0);
     expect(totalWeightX10).toBe(1013);
-    expect(mig0010).toContain('public._csprng_unit() * 1013.0');
+    expect(mig0012).toContain('public._csprng_unit() * 1013.0');
     expect(mig0010).not.toMatch(/\b(drop table|truncate|delete from|drop column)\b/i);
+    expect(mig0012).not.toMatch(/\b(drop table|truncate|delete from|drop column)\b/i);
 
     for (const fish of FISH_CATALOG) {
-      expect(mig0010).toContain(`v_fish_id := '${fish.id}';`);
-      expect(mig0010).toContain(`v_base_coins := ${fish.sellPrice};`);
-      expect(mig0010).toContain(`v_base_xp := ${fish.xpReward};`);
+      expect(mig0012).toContain(`v_fish_id := '${fish.id}';`);
+      expect(mig0012).toContain(`v_base_coins := ${fish.sellPrice};`);
+      expect(mig0012).toContain(`v_base_xp := ${fish.xpReward};`);
     }
   });
 });

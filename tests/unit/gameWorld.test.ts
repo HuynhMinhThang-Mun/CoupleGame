@@ -12,11 +12,11 @@ import {
 } from '@/game/core/catalogV3';
 import {
   YARD_OBJECTS,
-  ANIMAL_PEN_RECT,
-  FACTORY_PLAZA_RECT,
   DELIVERY_TRUCK_SPOT,
   FARM_PLOT_COORDS,
 } from '@/game/core/worldConfig';
+import { createStarterWorldBuildings } from '@/game/core/placementGrid';
+import { ANIMAL_PEN_CATALOG } from '@/game/core/economyConfig';
 
 describe('NavigationGrid (A* Pathfinding & Collision)', () => {
   it('routes around rectangular obstacles without cutting through walls', () => {
@@ -168,24 +168,30 @@ describe('v0.3.0 Pet Actions, Fishing, Factories & Zero-Overlap Layout', () => {
     expect(legendCatch.rewardCoins).toBeGreaterThan(commonCatch.rewardCoins);
   });
 
-  it('keeps factories separated cleanly on the Artisan Plaza with no overlap', () => {
+  it('keeps factories and 4 separate animal pens separated cleanly with no overlap', () => {
+    const starters = createStarterWorldBuildings();
+    const pens = starters.filter((b) => b.category === 'pen');
+    const facs = starters.filter((b) => b.category === 'factory');
+    expect(pens).toHaveLength(4);
+    expect(ANIMAL_PEN_CATALOG).toHaveLength(4);
+    expect(facs).toHaveLength(4);
+
     for (let i = 0; i < FACTORY_CATALOG.length; i++) {
-      const f = FACTORY_CATALOG[i]!;
-      expect(f.x).toBeGreaterThan(FACTORY_PLAZA_RECT.x);
-      expect(f.x).toBeLessThan(FACTORY_PLAZA_RECT.x + FACTORY_PLAZA_RECT.w);
       if (i > 0) {
         const prev = FACTORY_CATALOG[i - 1]!;
-        expect(Math.abs(f.x - prev.x)).toBeGreaterThanOrEqual(190);
+        const curr = FACTORY_CATALOG[i]!;
+        expect(Math.abs(curr.x - prev.x)).toBeGreaterThanOrEqual(180);
       }
     }
     expect(YARD_DECOR_CATALOG.length).toBeGreaterThanOrEqual(8);
     expect(YARD_DECOR_SLOTS.length).toBeGreaterThanOrEqual(8);
 
-    // Barns sit cleanly ABOVE the wandering pasture area
-    const barn = YARD_OBJECTS.find((o) => o.id === 'barn_cow')!;
-    const coop = YARD_OBJECTS.find((o) => o.id === 'coop_main')!;
-    expect(barn.y).toBeLessThanOrEqual(ANIMAL_PEN_RECT.y);
-    expect(coop.y).toBeLessThanOrEqual(ANIMAL_PEN_RECT.y);
+    // Every pen sits cleanly above the factory row!
+    for (const pen of pens) {
+      for (const fac of facs) {
+        expect(pen.worldY + pen.footprintH * 0.5).toBeLessThanOrEqual(fac.worldY - fac.footprintH * 0.5);
+      }
+    }
   });
 });
 

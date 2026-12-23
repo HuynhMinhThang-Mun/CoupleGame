@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { getBuildingUpgradeCost } from '@/game/core/economyConfig';
 import { ArrowUpCircle, Box, Home, Sparkles, X } from 'lucide-react';
 import { useGameStore } from '@/stores/useGameStore';
 import { ITEM_EMOJI } from '@/components/illustrations/GameArt';
@@ -120,7 +121,7 @@ export const HouseScreen: React.FC = () => {
         <section className="space-y-2.5">
           {buildings.map((b) => {
             const meta = BUILDING_META[b.building_type];
-            const cost = 150 * b.level;
+            const cost = getBuildingUpgradeCost(b.level);
             const icon = meta.emoji;
             return (
               <div key={b.id} className="card-cozy p-4 flex items-center justify-between gap-3">

@@ -199,11 +199,11 @@ export const CROP_EMOJI: Record<string, string> = {
 
 export const ANIMAL_META: Record<AnimalSpecies, { label: string; emoji: string; cost: number; productLabel: string }> = {
   chicken: { label: 'Gà', emoji: '🐔', cost: 120, productLabel: 'Trứng Gà' },
-  duck: { label: 'Vịt', emoji: '🦆', cost: 160, productLabel: 'Trứng Vịt' },
-  cow: { label: 'Bò Sữa', emoji: '🐄', cost: 320, productLabel: 'Sữa Bò' },
-  pig: { label: 'Heo Hồng', emoji: '🐷', cost: 280, productLabel: 'Nấm Truffle' },
-  sheep: { label: 'Cừu Bông', emoji: '🐑', cost: 300, productLabel: 'Len Cừu' },
-  goat: { label: 'Dê Trắng', emoji: '🐐', cost: 260, productLabel: 'Sữa Dê' },
+  duck: { label: 'Vịt', emoji: '🦆', cost: 190, productLabel: 'Trứng Vịt' },
+  cow: { label: 'Bò Sữa', emoji: '🐄', cost: 340, productLabel: 'Sữa Bò' },
+  pig: { label: 'Heo Hồng', emoji: '🐷', cost: 520, productLabel: 'Thịt Heo' },
+  sheep: { label: 'Cừu Bông', emoji: '🐑', cost: 420, productLabel: 'Len Cừu' },
+  goat: { label: 'Dê Trắng', emoji: '🐐', cost: 460, productLabel: 'Sữa Dê' },
 };
 
 export const ITEM_EMOJI: Record<string, string> = {
@@ -232,6 +232,7 @@ export const ITEM_EMOJI: Record<string, string> = {
   prod_egg: '🥚',
   prod_duck_egg: '🥚',
   prod_milk: '🥛',
+  prod_pork: '🥩',
   prod_truffle: '🍄',
   prod_wool: '🧶',
   prod_goat_milk: '🥛',
@@ -248,7 +249,13 @@ export const ITEM_EMOJI: Record<string, string> = {
   acc_scarf_mint: '🧣',
   acc_crown_gold: '👑',
   deco_sofa_cloud: '🛋️',
+  deco_table_wood: '🪑',
   deco_lamp_moon: '🌙',
+  deco_bed_cozy: '🛏️',
+  deco_wardrobe_wood: '🚪',
+  deco_kitchen_mini: '🍳',
+  deco_food_bowl: '🥣',
+  deco_pet_ball: '⚽',
   deco_rug_heart: '💗',
   deco_plant_monstera: '🪴',
   deco_pet_bed: '🛏️',

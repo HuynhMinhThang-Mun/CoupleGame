@@ -1,6 +1,6 @@
 # GAMEPLAY ROADMAP — COUPLEGAME (Hay Day-Inspired Couple Farm Simulator)
 
-> Phiên bản mục tiêu: **v0.4.0 — Playable Cooperative Farm Core**
+> Phiên bản hiện tại: **v0.6.0 — Hay Day Gameplay Overhaul & Free Building Placement** (hoàn thành các mục Milestone 1–3 + P0–P3 trên branch `feat/v0.6-hayday-overhaul`).
 > Nguyên tắc: Ưu tiên **1 vòng gameplay nông trại hoàn chỉnh, thật sự lưu server & đồng bộ 2 người** thay vì nhiều UI placeholder.
 
 ---

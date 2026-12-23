@@ -37,9 +37,9 @@ export function formatCountdown(seconds: number): string {
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
   const sec = s % 60;
-  if (h > 0) return `${h}g ${m}p`;
-  if (m > 0) return `${m}p ${sec.toString().padStart(2, '0')}s`;
-  return `${sec}s`;
+  if (h > 0) return m > 0 ? `${h} giờ ${m} phút` : `${h} giờ`;
+  if (m > 0) return sec > 0 ? `${m} phút ${sec} giây` : `${m} phút`;
+  return `${sec} giây`;
 }
 
 /**
