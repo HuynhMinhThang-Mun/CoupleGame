@@ -21,6 +21,8 @@ const SPRITE_ASSETS: ReadonlyArray<[string, string]> = [
   ['prop_market_stall', './game-assets/sprites/prop_market_stall.png'],
   ['prop_order_board', './game-assets/sprites/prop_order_board.png'],
   ['prop_delivery_truck', './game-assets/sprites/prop_delivery_truck.png'],
+  ['prop_barn_storage', './game-assets/sprites/prop_barn_storage.png'],
+  ['prop_farm_tool_station', './game-assets/sprites/prop_farm_tool_station.png'],
   ['factory_feed_mill', './game-assets/sprites/factory_feed_mill.png'],
   ['factory_windmill_sails', './game-assets/sprites/factory_windmill_sails.png'],
   ['factory_bakery', './game-assets/sprites/factory_bakery.png'],
@@ -105,6 +107,7 @@ const SPRITE_ASSETS: ReadonlyArray<[string, string]> = [
 const PET_SHEETS: ReadonlyArray<[string, string]> = [
   ['cat_sheet', './game-assets/pets/cat_sheet.png'],
   ['dog_sheet', './game-assets/pets/dog_sheet.png'],
+  ['shiba_sheet', './game-assets/pets/shiba_sheet.png'],
   ['bunny_sheet', './game-assets/pets/bunny_sheet.png'],
   ['panda_sheet', './game-assets/pets/panda_sheet.png'],
   ['fox_sheet', './game-assets/pets/fox_sheet.png'],
