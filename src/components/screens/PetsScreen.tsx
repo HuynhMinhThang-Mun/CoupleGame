@@ -599,10 +599,10 @@ export const PetsScreen: React.FC = () => {
           {bathUses <= 0 && (
             <button
               onClick={() => void buyBathSponge()}
-              disabled={bathUses + BATH_SPONGE_USES_PER_BUY > BATH_SPONGE_MAX_USES}
-              className="w-full btn-primary py-2.5 text-xs flex items-center justify-center gap-1.5"
+              disabled={bathUses + BATH_SPONGE_USES_PER_BUY > BATH_SPONGE_MAX_USES || Boolean(pendingKeys['buy:bath_sponge'])}
+              className="w-full btn-primary py-2.5 text-xs flex items-center justify-center gap-1.5 disabled:opacity-50"
             >
-              🫧 Mua Bông Tắm Bong Bóng (+{BATH_SPONGE_USES_PER_BUY} lượt • {BATH_SPONGE_COST} xu)
+              🫧 {pendingKeys['buy:bath_sponge'] ? 'Đang mua bông tắm...' : `Mua Bông Tắm Bong Bóng (+${BATH_SPONGE_USES_PER_BUY} lượt • ${BATH_SPONGE_COST} xu)`}
             </button>
           )}
 

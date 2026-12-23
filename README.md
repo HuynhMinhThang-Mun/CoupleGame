@@ -5,7 +5,7 @@ Trò chơi mô phỏng 2D tương tác dành riêng cho **hai người yêu nhau
 - **Game Engine**: **Phaser 4.3.0** (`Phaser.AUTO` WebGL + Canvas fallback), 43 sprite PNG trong suốt RGBA, pathfinding A*, va chạm, camera pinch/wheel zoom, âm thanh Web Audio cozy.
 - **Application Shell**: React 19 + TypeScript + Vite 6 + Tailwind CSS v4 + Zustand + IndexedDB PWA (giữ nguyên toàn bộ tính năng Auth, Couple Linking, Quản lý, Hộp thư, Nhật ký, Nhiệm vụ).
 - **Nền tảng**: Progressive Web App (PWA) cài trực tiếp lên **Android** và **iPhone**. Kiến trúc sẵn sàng đóng gói **Capacitor** (`capacitor.config.ts`).
-- **Backend**: **Supabase Free Tier** (Auth + PostgreSQL 33 bảng/33 RLS + 7 migrations + Realtime Postgres Changes, Broadcast & Presence + Edge Functions).
+- **Backend**: **Supabase Free Tier** (Auth + PostgreSQL 38 bảng/38 RLS + 15 migrations + Realtime Postgres Changes, Broadcast & Presence + Edge Functions).
 - **Hosting**: **Cloudflare Pages** (`https://couplegame-82c.pages.dev/`).
 
 ---
@@ -52,7 +52,8 @@ npm run test:e2e
 - [docs/HAYDAY_RESEARCH.md](docs/HAYDAY_RESEARCH.md) — Nghiên cứu cơ chế Hay Day & đối chiếu thiết kế cho CoupleGame.
 - [docs/GAMEPLAY_ROADMAP.md](docs/GAMEPLAY_ROADMAP.md) — Lộ trình triển khai gameplay v0.4.0+.
 - [docs/PROJECT_AUDIT.md](docs/PROJECT_AUDIT.md) — Kiểm toán kiến trúc & lỗi thực tế của codebase.
-- [docs/DATABASE_ARCHITECTURE.md](docs/DATABASE_ARCHITECTURE.md) — Sơ đồ 33 bảng, quan hệ, RLS & cơ chế chống gian lận/chống trùng lặp.
+- [docs/DATABASE_ARCHITECTURE.md](docs/DATABASE_ARCHITECTURE.md) — Sơ đồ bảng, quan hệ, RLS & cơ chế chống gian lận/chống trùng lặp.
+- [docs/audit-pre-major-update/FULL_AUDIT_REPORT.md](docs/audit-pre-major-update/FULL_AUDIT_REPORT.md) — Báo cáo kiểm toán toàn diện & ổn định trước bản cập nhật lớn.
 - [docs/SETUP_AND_DEPLOY.md](docs/SETUP_AND_DEPLOY.md) — Hướng dẫn từng bước tạo Supabase miễn phí, chạy migration, bật Push & triển khai lên Cloudflare Pages.
 - [docs/NOTIFICATION_ENGINE.md](docs/NOTIFICATION_ENGINE.md) — Kiến trúc Notification Center, Push Outbox, Background Engine (`pg_cron` + `pg_net`), Edge Function `send-push` v2 & hướng dẫn triển khai.
 - [docs/INSTALL_ANDROID_IOS.md](docs/INSTALL_ANDROID_IOS.md) — Hướng dẫn cài app lên Android, iPhone & cách xử lý khi cập nhật phiên bản.

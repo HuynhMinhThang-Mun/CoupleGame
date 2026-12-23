@@ -1,6 +1,6 @@
 # PROJECT STATUS — TOGETHER GARDEN
 
-Cập nhật lần cuối: `2026-12-23` (Phiên bản `0.7.0` — Gameplay Refinement & **DEVELOPMENT PAUSE**)
+Cập nhật lần cuối: `2026-12-23` (Sau đợt **Pre-Major Update Full System QA & Stabilization** trên `audit/pre-major-update-stabilization`)
 
 > **Trạng thái:** Tạm dừng phát triển (Development Pause) ở trạng thái ổn định để chạy SQL migration, kiểm thử Live trên 2 điện thoại thật và đánh giá gameplay.
 
@@ -35,10 +35,13 @@ Cập nhật lần cuối: `2026-12-23` (Phiên bản `0.7.0` — Gameplay Refin
 ## 2. Đã kiểm thử tự động thành công (Demo Mode & Static)
 
 - `npm.cmd run typecheck`: **PASS (0 lỗi)**.
-- `npm.cmd run test:sql`: **PASS (`37 tables, 37 RLS-enabled, 12 migrations, 0 secret leaks`)**.
-- `npm.cmd run test`: **PASS (`10 test files / 59/59 tests`)**.
-- `npm.cmd run build`: **PASS (`113 precache entries / 5795.91 KiB`)**.
-- `npx.cmd playwright test --workers=3`: **PASS (`12/12 tests` trên Desktop Chrome, Mobile Android, Mobile iOS — 0 lỗi console, 0 lỗi asset 404)**.
+- `npm.cmd run test:sql`: **PASS (`38 tables, 38 RLS-enabled, 15 migrations, 0 secret leaks`)**.
+- `npm.cmd run test`: **PASS (`12 test files / 89/89 tests`)**.
+- `npm.cmd run build`: **PASS (`114 precache entries / 5845.99 KiB`)**.
+- `npm.cmd run test:e2e -- --workers=3`: **PASS (`14 passed, 4 skipped, 0 failed` trên Desktop Chrome, Mobile Android, Mobile iOS — 0 lỗi console, 0 lỗi asset 404)**.
+- **PostgreSQL 17 local (`embedded-postgres`)**: `test:pg:local` (**44/44 PASS**) & `test-notification-engine-pg.mjs` (**ALL PASSED**).
+
+Xem báo cáo đầy đủ tại [docs/audit-pre-major-update/FULL_AUDIT_REPORT.md](docs/audit-pre-major-update/FULL_AUDIT_REPORT.md).
 
 ## 3. SQL cần chạy thủ công (KHÔNG tự chạy trên Production)
 

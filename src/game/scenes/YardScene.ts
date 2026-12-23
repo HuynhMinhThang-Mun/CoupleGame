@@ -3229,6 +3229,9 @@ export class YardScene extends Phaser.Scene {
       this.onPageHideBound = null;
     }
     this.cancelPlacement();
+    if (this.fishing.phase !== 'idle' && this.fishing.sessionId && !this.latestSnapshot?.isDemoMode) {
+      engineEvents.emit('fishing:cancelRequest', { sessionId: this.fishing.sessionId });
+    }
     this.isBathingActive = false;
     this.events.off(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
     this.events.off(Phaser.Scenes.Events.DESTROY, this.onShutdown, this);
@@ -3236,10 +3239,15 @@ export class YardScene extends Phaser.Scene {
     for (const unsub of this.unsubs) unsub();
     this.unsubs = [];
     this.cleanupFishingVisuals();
+    this.fishing.phase = 'idle';
+    this.fishing.sessionId = null;
+    this.fishing.awaitingServerSession = false;
+    this.fishing.serverBiteDelayMs = null;
     this.pets.clear();
     this.objectSprites.clear();
     this.plotVisuals.clear();
     this.animalVisuals.clear();
     this.buildingVisuals.clear();
+    this.dropVisuals.clear();
   }
 }

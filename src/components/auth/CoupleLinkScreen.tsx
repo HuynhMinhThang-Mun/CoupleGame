@@ -13,6 +13,7 @@ export const CoupleLinkScreen: React.FC = () => {
   const joinByCode = useGameStore((s) => s.joinByInviteCode);
   const generateCode = useGameStore((s) => s.generateInviteCode);
   const confirmPartner = useGameStore((s) => s.confirmPartner);
+  const leaveCoupleSpace = useGameStore((s) => s.leaveCoupleSpace);
   const getPendingOfflineCount = useGameStore((s) => s.getPendingOfflineCount);
   const signOut = useGameStore((s) => s.signOut);
 
@@ -33,6 +34,7 @@ export const CoupleLinkScreen: React.FC = () => {
   const [codeInput, setCodeInput] = useState('');
   const [inviteInfo, setInviteInfo] = useState<{ code: string; expiresAt: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   const pendingMember = members.find((m) => m.status === 'pending_confirm');
@@ -57,6 +59,20 @@ export const CoupleLinkScreen: React.FC = () => {
               <div className="p-3 rounded-2xl bg-[var(--bg-surface-mint)] text-xs font-bold text-[var(--accent-mint)]">
                 Màn hình sẽ tự động vào khu vườn ngay khi đối phương đồng ý ✨
               </div>
+              <button
+                disabled={loading || confirmBusy}
+                onClick={async () => {
+                  setConfirmBusy(true);
+                  try {
+                    await leaveCoupleSpace();
+                  } finally {
+                    setConfirmBusy(false);
+                  }
+                }}
+                className="w-full py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-900 text-xs font-extrabold disabled:opacity-50"
+              >
+                {confirmBusy ? 'Đang hủy...' : 'Hủy yêu cầu ghép đôi'}
+              </button>
             </>
           ) : (
             <>
@@ -66,16 +82,32 @@ export const CoupleLinkScreen: React.FC = () => {
               </p>
               <div className="grid grid-cols-2 gap-2.5">
                 <button
-                  onClick={() => void confirmPartner(false)}
-                  className="btn-soft py-3 text-sm"
+                  disabled={confirmBusy}
+                  onClick={async () => {
+                    setConfirmBusy(true);
+                    try {
+                      await confirmPartner(false);
+                    } finally {
+                      setConfirmBusy(false);
+                    }
+                  }}
+                  className="btn-soft py-3 text-sm disabled:opacity-50"
                 >
                   Từ chối
                 </button>
                 <button
-                  onClick={() => void confirmPartner(true)}
-                  className="btn-primary py-3 text-sm"
+                  disabled={confirmBusy}
+                  onClick={async () => {
+                    setConfirmBusy(true);
+                    try {
+                      await confirmPartner(true);
+                    } finally {
+                      setConfirmBusy(false);
+                    }
+                  }}
+                  className="btn-primary py-3 text-sm disabled:opacity-50"
                 >
-                  Xác nhận 💕
+                  {confirmBusy ? 'Đang xử lý...' : 'Xác nhận 💕'}
                 </button>
               </div>
             </>

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { BellOff, BellRing, Check, CheckCheck, LogOut, RefreshCw, Send, Smartphone, User, X } from 'lucide-react';
+import { BellOff, BellRing, Check, CheckCheck, LogOut, RefreshCw, Send, Smartphone, Trash2, User, X } from 'lucide-react';
 import { useGameStore } from '@/stores/useGameStore';
 import {
   getPushDiagnostics,
@@ -145,18 +145,28 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
   const user = useGameStore((s) => s.user);
   const profile = useGameStore((s) => s.profile);
   const couple = useGameStore((s) => s.couple);
+  const members = useGameStore((s) => s.members);
+  const coupleLoading = useGameStore((s) => s.coupleLoading);
   const updateProfile = useGameStore((s) => s.updateProfile);
   const refreshBootstrap = useGameStore((s) => s.refreshBootstrap);
   const flushOfflineQueue = useGameStore((s) => s.flushOfflineQueue);
   const getPendingOfflineCount = useGameStore((s) => s.getPendingOfflineCount);
+  const deleteCoupleSpace = useGameStore((s) => s.deleteCoupleSpace);
+  const leaveCoupleSpace = useGameStore((s) => s.leaveCoupleSpace);
   const signOut = useGameStore((s) => s.signOut);
 
   const [name, setName] = useState(profile?.display_name ?? '');
+  const [savingProfile, setSavingProfile] = useState(false);
   const [avatar, setAvatar] = useState(profile?.avatar_key ?? COUPLE_AVATARS[0]!.key);
   const [pushMsg, setPushMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pushBusy, setPushBusy] = useState(false);
   const [diag, setDiag] = useState<PushDiagnostics | null>(null);
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const [showCoupleDanger, setShowCoupleDanger] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [coupleActionError, setCoupleActionError] = useState<string | null>(null);
+  const myMember = members.find((m) => m.user_id === user?.id);
+  const isOwner = myMember?.role === 'owner' && myMember?.status === 'active';
   const pendingOfflineCount = getPendingOfflineCount();
   const platform = detectPlatform();
 
@@ -259,11 +269,20 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
               ))}
             </div>
             <button
-              onClick={() => void updateProfile({ display_name: name.trim(), avatar_key: avatar })}
-              className="w-full btn-soft py-2 text-xs inline-flex items-center justify-center gap-1"
+              disabled={savingProfile || name.trim().length < 2}
+              onClick={async () => {
+                if (savingProfile || name.trim().length < 2) return;
+                setSavingProfile(true);
+                try {
+                  await updateProfile({ display_name: name.trim(), avatar_key: avatar });
+                } finally {
+                  setSavingProfile(false);
+                }
+              }}
+              className="w-full btn-soft py-2 text-xs inline-flex items-center justify-center gap-1 disabled:opacity-50"
             >
               <Check className="w-3.5 h-3.5" />
-              Lưu hồ sơ
+              {savingProfile ? 'Đang lưu...' : 'Lưu hồ sơ'}
             </button>
           </div>
 
@@ -434,6 +453,94 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                   Hủy
                 </button>
               </div>
+            </div>
+          )}
+
+          {couple && (
+            <div className="p-3 rounded-2xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200/80 dark:border-rose-900/70 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-extrabold text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
+                  <Trash2 className="w-3.5 h-3.5" />
+                  {isOwner ? 'Xóa không gian cặp đôi' : 'Rời khỏi cặp đôi'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCoupleDanger((v) => !v);
+                    setCoupleActionError(null);
+                    setDeleteConfirmText('');
+                  }}
+                  className="text-[11px] font-bold text-rose-600 dark:text-rose-300 underline"
+                >
+                  {showCoupleDanger ? 'Ẩn' : isOwner ? 'Xóa cặp đôi' : 'Rời cặp đôi'}
+                </button>
+              </div>
+              {showCoupleDanger && (
+                <div className="space-y-2 pt-1 text-[11px]">
+                  {isOwner ? (
+                    <>
+                      <p className="text-rose-700 dark:text-rose-200 leading-snug">
+                        Hành động này sẽ <strong>xóa vĩnh viễn</strong> không gian <strong>{couple.name}</strong> cùng toàn bộ thú cưng, nông trại, thư tình và nhật ký của cả hai. Hai tài khoản vẫn được giữ nguyên để ghép cặp mới.
+                      </p>
+                      <input
+                        type="text"
+                        value={deleteConfirmText}
+                        onChange={(e) => setDeleteConfirmText(e.target.value)}
+                        placeholder='Nhập "XOA" để xác nhận'
+                        className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-rose-300 dark:border-rose-800 text-xs font-mono"
+                      />
+                      {coupleActionError && (
+                        <p role="alert" className="text-[11px] font-bold text-rose-600 dark:text-rose-300">
+                          {coupleActionError}
+                        </p>
+                      )}
+                      <button
+                        type="button"
+                        disabled={coupleLoading || deleteConfirmText.trim().toUpperCase() !== 'XOA'}
+                        onClick={async () => {
+                          setCoupleActionError(null);
+                          const res = await deleteCoupleSpace(deleteConfirmText);
+                          if (!res.ok) {
+                            setCoupleActionError(res.error ?? 'Không thể xóa cặp đôi.');
+                            return;
+                          }
+                          onClose();
+                        }}
+                        className="w-full py-2 rounded-xl bg-rose-600 text-white font-extrabold text-xs disabled:opacity-50"
+                      >
+                        {coupleLoading ? 'Đang xóa...' : 'Xóa vĩnh viễn cặp đôi'}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-rose-700 dark:text-rose-200 leading-snug">
+                        Bạn sẽ ngắt kết nối khỏi <strong>{couple.name}</strong> để tự do tạo hoặc ghép cặp đôi mới. Dữ liệu chung vẫn được giữ an toàn cho chủ phòng.
+                      </p>
+                      {coupleActionError && (
+                        <p role="alert" className="text-[11px] font-bold text-rose-600 dark:text-rose-300">
+                          {coupleActionError}
+                        </p>
+                      )}
+                      <button
+                        type="button"
+                        disabled={coupleLoading}
+                        onClick={async () => {
+                          setCoupleActionError(null);
+                          const res = await leaveCoupleSpace();
+                          if (!res.ok) {
+                            setCoupleActionError(res.error ?? 'Không thể rời cặp đôi.');
+                            return;
+                          }
+                          onClose();
+                        }}
+                        className="w-full py-2 rounded-xl bg-rose-600 text-white font-extrabold text-xs disabled:opacity-50"
+                      >
+                        {coupleLoading ? 'Đang xử lý...' : 'Xác nhận rời cặp đôi'}
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           )}
 

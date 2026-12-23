@@ -332,7 +332,7 @@ export const ANIMAL_ECONOMY: Record<
  */
 export function getPlotUnlockCost(plotIndex: number): number {
   if (plotIndex < 4) return 0;
-  return 110 + (plotIndex - 4) * 90;
+  return 80 + Math.max(0, plotIndex - 3) * 65;
 }
 
 /**

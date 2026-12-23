@@ -13,6 +13,7 @@ import {
 import { useGameStore } from '@/stores/useGameStore';
 import { formatCountdown, getRemainingSeconds } from '@/lib/serverTime';
 import { ANIMAL_META, CROP_EMOJI, ITEM_EMOJI } from '@/components/illustrations/GameArt';
+import { ANIMAL_ECONOMY, getPlotUnlockCost } from '@/game/core/economyConfig';
 import type { AnimalSpecies } from '@/types/game';
 
 type FarmSubTab = 'crops' | 'animals' | 'shop' | 'orders' | 'craft';
@@ -106,7 +107,7 @@ export const FarmScreen: React.FC = () => {
               const rem = crop ? getRemainingSeconds(plot.ready_at) : 0;
               const ready = Boolean(crop && rem === 0);
               const pending = Boolean(pendingKeys[`plot:${plot.id}`] || pendingKeys[`unlock:${plot.plot_index}`]);
-              const unlockCost = 80 + Math.max(0, plot.plot_index - 3) * 65;
+              const unlockCost = getPlotUnlockCost(plot.plot_index);
 
               if (!plot.is_unlocked) {
                 return (
@@ -217,7 +218,7 @@ export const FarmScreen: React.FC = () => {
                             : 'bg-[var(--bg-surface)] text-[var(--text-muted)]'
                       }`}
                     >
-                      {ready ? `Thu ${meta.productLabel}` : !a.product_ready_at ? 'Cho ăn (5 xu)' : 'Đang tạo...'}
+                      {ready ? `Thu ${meta.productLabel}` : !a.product_ready_at ? `Cho ăn (${ANIMAL_ECONOMY[a.species].feedItemId === 'feed_poultry' ? 'Cám Gà' : 'Cám Bò'})` : 'Đang tạo...'}
                     </button>
                   </div>
                 );
@@ -323,8 +324,9 @@ export const FarmScreen: React.FC = () => {
                         </div>
                       </div>
                       <button
+                        disabled={Boolean(pendingKeys[`sell:${it.id}`])}
                         onClick={() => void sellItem(it.id, 1)}
-                        className="btn-soft px-3 py-1.5 text-xs shrink-0 text-[var(--accent-mint)]"
+                        className="btn-soft px-3 py-1.5 text-xs shrink-0 text-[var(--accent-mint)] disabled:opacity-50"
                       >
                         Bán 1 (+{it.sell_price})
                       </button>
@@ -458,7 +460,7 @@ export const FarmScreen: React.FC = () => {
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <button
-                    disabled={Boolean(selectedPlot.watered_at)}
+                    disabled={Boolean(selectedPlot.watered_at) || Boolean(pendingKeys[`plot:${selectedPlot.id}`])}
                     onClick={async () => {
                       await tendPlot(selectedPlot.id, 'water');
                       setSelectedPlotId(null);
@@ -469,7 +471,11 @@ export const FarmScreen: React.FC = () => {
                     {selectedPlot.watered_at ? 'Đã tưới' : 'Tưới nước'}
                   </button>
                   <button
-                    disabled={Boolean(selectedPlot.fertilized_at) || (inventories.fertilizer_organic ?? 0) < 1}
+                    disabled={
+                      Boolean(selectedPlot.fertilized_at) ||
+                      (inventories.fertilizer_organic ?? 0) < 1 ||
+                      Boolean(pendingKeys[`plot:${selectedPlot.id}`])
+                    }
                     onClick={async () => {
                       await tendPlot(selectedPlot.id, 'fertilize');
                       setSelectedPlotId(null);
@@ -504,18 +510,20 @@ export const FarmScreen: React.FC = () => {
                       </div>
                       {qty > 0 ? (
                         <button
+                          disabled={Boolean(pendingKeys[`plot:${selectedPlot.id}`])}
                           onClick={async () => {
                             await plantCrop(selectedPlot.id, c.id);
                             setSelectedPlotId(null);
                           }}
-                          className="btn-primary px-3 py-1.5 text-xs"
+                          className="btn-primary px-3 py-1.5 text-xs disabled:opacity-50"
                         >
                           Gieo
                         </button>
                       ) : (
                         <button
+                          disabled={Boolean(pendingKeys[`buy:${c.seed_item_id}`])}
                           onClick={() => void buyItem(c.seed_item_id, 1)}
-                          className="btn-soft px-3 py-1.5 text-xs"
+                          className="btn-soft px-3 py-1.5 text-xs disabled:opacity-50"
                         >
                           Mua hạt
                         </button>

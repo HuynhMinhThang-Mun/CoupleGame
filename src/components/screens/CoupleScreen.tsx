@@ -34,11 +34,13 @@ export const CoupleScreen: React.FC = () => {
   const [moodNote, setMoodNote] = useState('');
   const [msgBody, setMsgBody] = useState('');
   const [stamp, setStamp] = useState(STAMPS[0]!);
+  const [sendingMsg, setSendingMsg] = useState(false);
 
   // Diary form
   const [dTitle, setDTitle] = useState('');
   const [dContent, setDContent] = useState('');
   const [dDate, setDDate] = useState(() => getLocalDateString());
+  const [savingDiary, setSavingDiary] = useState(false);
 
   // Question draft map
   const [draftAnswers, setDraftAnswers] = useState<Record<string, string>>({});
@@ -173,23 +175,33 @@ export const CoupleScreen: React.FC = () => {
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!msgBody.trim()) return;
-    const ok = await sendLoveMessage(msgBody, stamp);
-    if (ok) setMsgBody('');
+    if (!msgBody.trim() || sendingMsg) return;
+    setSendingMsg(true);
+    try {
+      const ok = await sendLoveMessage(msgBody, stamp);
+      if (ok) setMsgBody('');
+    } finally {
+      setSendingMsg(false);
+    }
   };
 
   const handleAddDiary = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!dTitle.trim() || !dContent.trim()) return;
-    const ok = await createDiary({
-      title: dTitle.trim(),
-      content: dContent.trim(),
-      mood_key: myMood?.mood_key ?? 'happy',
-      memory_date: dDate,
-    });
-    if (ok) {
-      setDTitle('');
-      setDContent('');
+    if (!dTitle.trim() || !dContent.trim() || savingDiary) return;
+    setSavingDiary(true);
+    try {
+      const ok = await createDiary({
+        title: dTitle.trim(),
+        content: dContent.trim(),
+        mood_key: myMood?.mood_key ?? 'happy',
+        memory_date: dDate,
+      });
+      if (ok) {
+        setDTitle('');
+        setDContent('');
+      }
+    } finally {
+      setSavingDiary(false);
     }
   };
 
@@ -297,7 +309,7 @@ export const CoupleScreen: React.FC = () => {
                   placeholder="Viết vài lời ngọt ngào..."
                   className="flex-1 px-3.5 py-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-xs focus:outline-none focus:border-[var(--accent-pink)]"
                 />
-                <button type="submit" className="btn-primary px-3.5 py-2.5 grid place-items-center" aria-label="Gửi thư">
+                <button type="submit" disabled={sendingMsg} className="btn-primary px-3.5 py-2.5 grid place-items-center disabled:opacity-50" aria-label="Gửi thư">
                   <Send className="w-4 h-4" />
                 </button>
               </div>
@@ -377,8 +389,8 @@ export const CoupleScreen: React.FC = () => {
               placeholder="Ghi lại khoảnh khắc đáng nhớ của hai đứa..."
               className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-xs resize-none"
             />
-            <button type="submit" className="w-full btn-primary py-2.5 text-xs">
-              Lưu kỷ niệm
+            <button type="submit" disabled={savingDiary} className="w-full btn-primary py-2.5 text-xs disabled:opacity-50">
+              {savingDiary ? 'Đang lưu...' : 'Lưu kỷ niệm'}
             </button>
           </form>
 
