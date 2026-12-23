@@ -189,6 +189,19 @@ export async function getPushDiagnostics(userId?: string): Promise<PushDiagnosti
   };
 }
 
+function sameApplicationServerKey(
+  existingKey: ArrayBuffer | null | undefined,
+  targetKey: Uint8Array
+): boolean {
+  if (!existingKey) return false;
+  const a = new Uint8Array(existingKey);
+  if (a.length !== targetKey.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== targetKey[i]) return false;
+  }
+  return true;
+}
+
 export async function subscribeWebPush(
   userId: string,
   coupleId: string
@@ -225,14 +238,25 @@ export async function subscribeWebPush(
 
   let sub: PushSubscription;
   try {
+    const targetKey = urlBase64ToUint8Array(vapidPublicKey);
     const existing = await reg.pushManager.getSubscription();
     if (existing) {
-      // Reuse existing subscription to avoid duplicate endpoints
-      sub = existing;
+      const keyMatches = sameApplicationServerKey(existing.options?.applicationServerKey, targetKey);
+      if (keyMatches) {
+        // Reuse existing subscription only when its VAPID public key matches
+        sub = existing;
+      } else {
+        // VAPID key rotated: drop stale mismatched subscription and create a fresh one
+        await existing.unsubscribe().catch(() => {});
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: targetKey,
+        });
+      }
     } else {
       sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
+        applicationServerKey: targetKey,
       });
     }
   } catch (err) {
@@ -356,9 +380,19 @@ export async function sendTestPushToSelf(
       body: { action: 'test_self', endpoint: endpoint ?? undefined },
     });
     if (error) {
+      let detail = error.message;
+      const ctx = (error as { context?: Response }).context;
+      if (ctx && typeof ctx.json === 'function') {
+        try {
+          const body = (await ctx.json()) as { error?: string; detail?: string; reason?: string };
+          detail = body?.error || body?.detail || body?.reason || detail;
+        } catch {
+          // keep fallback error.message
+        }
+      }
       return {
         ok: false,
-        message: `Chưa gửi được Push thử (${error.message.slice(0, 100)}). Kiểm tra xem Edge Function send-push và VAPID secrets đã deploy chưa.`,
+        message: `Chưa gửi được Push thử (${detail.slice(0, 180)}).`,
       };
     }
     const res = data as { ok?: boolean; sent?: number; reason?: string; error?: string } | null;
