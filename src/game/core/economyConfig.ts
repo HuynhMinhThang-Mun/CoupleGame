@@ -357,8 +357,10 @@ export function getFactorySlotUpgradeCost(currentSlots: number): number {
 }
 
 /**
- * Calculates truck order reward scaled by condition count, crafted goods & level.
- * Raw value is computed strictly from catalog sell_price * qty so rewards stay balanced.
+ * v0.7.3 — Hay Day-inspired truck order pricing:
+ * Trades coins for XP & Hearts! Simple 2-item orders pay ~78% of raw sell value;
+ * complex 5-item + crafted orders pay up to ~106% (+small capped level bonus).
+ * Forces a real choice: sell directly (100% coins, 0 XP) vs deliver orders (XP + Hearts + mission).
  */
 export function computeOrderReward(
   rawValue: number,
@@ -366,12 +368,12 @@ export function computeOrderReward(
   hasCraftedItem: boolean,
   conditionCount = 2
 ): { coins: number; xp: number; hearts: number } {
-  const countMult = conditionCount >= 5 ? 1.56 : conditionCount === 4 ? 1.44 : conditionCount === 3 ? 1.32 : 1.2;
-  const craftMult = hasCraftedItem ? 0.12 : 0;
-  const levelBonus = 1 + Math.min(0.28, Math.max(0, level - 1) * 0.03);
+  const countMult = conditionCount >= 5 ? 0.98 : conditionCount === 4 ? 0.92 : conditionCount === 3 ? 0.85 : 0.78;
+  const craftMult = hasCraftedItem ? 0.08 : 0;
+  const levelBonus = 1 + Math.min(0.12, Math.max(0, level - 1) * 0.015);
   return {
-    coins: Math.max(35, Math.round(rawValue * (countMult + craftMult) * levelBonus)),
-    xp: Math.max(20, Math.round(rawValue * (0.24 + conditionCount * 0.04) * levelBonus)),
+    coins: Math.max(20, Math.round(rawValue * (countMult + craftMult) * levelBonus)),
+    xp: Math.max(20, Math.round(rawValue * (0.28 + conditionCount * 0.05) * levelBonus)),
     hearts: conditionCount >= 4 || hasCraftedItem ? 5 : conditionCount === 3 ? 4 : 3,
   };
 }
@@ -449,17 +451,17 @@ export function generateBalancedOrder(
   }
 
   const requirements = picked.map((it) => {
-    let minQty = 2;
-    let maxQty = 3;
+    let minQty = 4;
+    let maxQty = 6;
     if (it.category === 'crop') {
-      minQty = tier === 'early' ? 2 : 3;
-      maxQty = tier === 'early' ? 4 : tier === 'mid' ? 5 : 6;
+      minQty = tier === 'early' ? 4 : tier === 'mid' ? 6 : 8;
+      maxQty = tier === 'early' ? 6 : tier === 'mid' ? 9 : 12;
     } else if (it.category === 'animal_product') {
-      minQty = tier === 'early' ? 1 : 2;
-      maxQty = tier === 'early' ? 2 : tier === 'mid' ? 3 : 4;
+      minQty = tier === 'early' ? 2 : tier === 'mid' ? 3 : 4;
+      maxQty = tier === 'early' ? 4 : tier === 'mid' ? 5 : 6;
     } else {
-      minQty = 1;
-      maxQty = tier === 'late' ? 2 : 1;
+      minQty = tier === 'late' ? 2 : 1;
+      maxQty = tier === 'early' ? 1 : tier === 'mid' ? 2 : 3;
     }
     const qty = minQty + Math.floor(rng() * (maxQty - minQty + 1));
     return { item_id: it.id, qty };
@@ -520,8 +522,9 @@ export function simulate24HourEconomy(tier: ProgressionTier): {
   const animalRevenue = Math.round(animalCount * animalCycles * avgAnimal.sellPrice);
   const estimatedFeedCost = Math.round(animalCount * animalCycles * (tier === 'early' ? 6 : 12)); // self-milled wheat/carrot cost
 
-  // Bonus margin from fulfilling multi-item NPC orders instead of raw selling
-  const orderBonusRate = tier === 'early' ? 0.18 : tier === 'mid' ? 0.28 : 0.36;
+  // Tighter v0.7.3 model: truck orders trade coins for XP/Hearts (78%-106% of raw value),
+  // so only late-game complex crafted orders add a modest bonus over direct sales.
+  const orderBonusRate = tier === 'early' ? 0 : tier === 'mid' ? 0.04 : 0.1;
   const orderRevenue = Math.round((rawCropRevenue + animalRevenue) * orderBonusRate);
 
   const totalRevenue = rawCropRevenue + animalRevenue + orderRevenue;

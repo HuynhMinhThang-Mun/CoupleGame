@@ -54,7 +54,7 @@ describe('Pre-Major Update Stabilization Regression Tests', () => {
     }
   });
 
-  it('allows Demo onboarding to fulfill Order 1 and still craft mill_chicken_feed (v0.7.2)', () => {
+  it('allows Demo onboarding to fulfill Order 1 and still craft mill_chicken_feed (v0.7.3)', () => {
     const demo = createDefaultDemoWorld();
     const order1 = demo.orders[0]!;
     const remaining: Record<string, number> = { ...demo.inventories };
@@ -72,17 +72,17 @@ describe('Pre-Major Update Stabilization Regression Tests', () => {
     }
   });
 
-  it('matches all 15 factory recipes in catalogV3.ts with SQL migration 0014', () => {
-    const m14 = read('supabase/migrations/20261224000014_v072_long_craft_timers_and_inputs.sql');
+  it('matches all 15 factory recipes in catalogV3.ts with SQL migration 0017', () => {
+    const m17 = read('supabase/migrations/20261224000017_v073_hardcore_orders_and_inputs.sql');
     const allRecipes = FACTORY_CATALOG.flatMap((f) => f.recipes);
     expect(allRecipes.length).toBe(15);
     for (const rec of allRecipes) {
-      const blockMatch = m14.match(
+      const blockMatch = m17.match(
         new RegExp(
           `when '${rec.id}' then[\\s\\S]*?v_out_item := '([^']+)';\\s*v_out_qty := (\\d+);\\s*v_duration_sec := (\\d+);\\s*v_coin_bonus := (\\d+);\\s*v_xp := (\\d+);\\s*v_ingredients := '(\\[[^\\]]+\\])'::jsonb;`
         )
       );
-      expect(blockMatch, `Missing recipe ${rec.id} in SQL 0014`).not.toBeNull();
+      expect(blockMatch, `Missing recipe ${rec.id} in SQL 0017`).not.toBeNull();
       expect(rec.outputItemId).toBe(blockMatch![1]);
       expect(rec.outputQty).toBe(Number(blockMatch![2]));
       expect(rec.durationSec).toBe(Number(blockMatch![3]));
@@ -136,10 +136,10 @@ describe('Pre-Major Update Stabilization Regression Tests', () => {
     expect(store).toContain('set({ messages: prevMessages })');
   });
 
-  it('updates missing RPC error hint to mention migrations 0010–0016 and uses server time in relative timestamps', () => {
+  it('updates missing RPC error hint to mention migrations 0010–0017 and uses server time in relative timestamps', () => {
     const msg = formatErrorVi({ code: 'PGRST202', message: 'Could not find the function public.foo' });
     expect(msg).toContain('20261223000010_audit_security_fixes.sql');
-    expect(msg).toContain('0016');
+    expect(msg).toContain('0017');
 
     // Simulate device clock 1 hour behind server
     const serverNow = Date.parse('2026-12-23T12:00:00Z');

@@ -1265,7 +1265,8 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
         if (inv[itemId] === 0) delete inv[itemId];
         return {
           ...s,
-          couple: { ...s.couple, coins: s.couple.coins + earned, xp: s.couple.xp + qty * 2 },
+          // v0.7.3 Hay Day trade-off: direct sale = 100% coins, 0 XP
+          couple: { ...s.couple, coins: s.couple.coins + earned },
           inventories: inv,
         };
       });

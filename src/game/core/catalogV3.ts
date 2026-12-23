@@ -240,11 +240,11 @@ export const FACTORY_CATALOG: FactoryDef[] = [
         outputItemId: 'feed_poultry',
         outputQty: 2,
         durationSec: 1200, // 20 phút
-        coinBonus: 24,
+        coinBonus: 10,
         xpReward: 20,
         ingredients: [
-          { itemId: 'crop_wheat', labelVi: 'Lúa Mì', qty: 4 },
-          { itemId: 'crop_corn', labelVi: 'Ngô Vàng', qty: 3 },
+          { itemId: 'crop_wheat', labelVi: 'Lúa Mì', qty: 6 },
+          { itemId: 'crop_corn', labelVi: 'Ngô Vàng', qty: 5 },
         ],
       },
       {
@@ -254,12 +254,12 @@ export const FACTORY_CATALOG: FactoryDef[] = [
         outputItemId: 'feed_poultry',
         outputQty: 3,
         durationSec: 2400, // 40 phút
-        coinBonus: 42,
+        coinBonus: 16,
         xpReward: 32,
         ingredients: [
-          { itemId: 'crop_corn', labelVi: 'Ngô Vàng', qty: 4 },
-          { itemId: 'crop_soybean', labelVi: 'Đậu Nành', qty: 4 },
-          { itemId: 'crop_carrot', labelVi: 'Cà Rốt', qty: 3 },
+          { itemId: 'crop_corn', labelVi: 'Ngô Vàng', qty: 6 },
+          { itemId: 'crop_soybean', labelVi: 'Đậu Nành', qty: 6 },
+          { itemId: 'crop_carrot', labelVi: 'Cà Rốt', qty: 5 },
         ],
       },
       {
@@ -269,12 +269,12 @@ export const FACTORY_CATALOG: FactoryDef[] = [
         outputItemId: 'feed_cattle',
         outputQty: 2,
         durationSec: 3000, // 50 phút
-        coinBonus: 48,
+        coinBonus: 18,
         xpReward: 36,
         ingredients: [
-          { itemId: 'crop_wheat', labelVi: 'Lúa Mì', qty: 4 },
-          { itemId: 'crop_carrot', labelVi: 'Cà Rốt', qty: 4 },
-          { itemId: 'crop_soybean', labelVi: 'Đậu Nành', qty: 3 },
+          { itemId: 'crop_wheat', labelVi: 'Lúa Mì', qty: 6 },
+          { itemId: 'crop_carrot', labelVi: 'Cà Rốt', qty: 6 },
+          { itemId: 'crop_soybean', labelVi: 'Đậu Nành', qty: 5 },
         ],
       },
       {
@@ -284,12 +284,12 @@ export const FACTORY_CATALOG: FactoryDef[] = [
         outputItemId: 'feed_cattle',
         outputQty: 3,
         durationSec: 5400, // 1 giờ 30 phút
-        coinBonus: 68,
+        coinBonus: 24,
         xpReward: 48,
         ingredients: [
-          { itemId: 'crop_corn', labelVi: 'Ngô Vàng', qty: 5 },
-          { itemId: 'crop_radish', labelVi: 'Củ Cải', qty: 4 },
-          { itemId: 'crop_soybean', labelVi: 'Đậu Nành', qty: 4 },
+          { itemId: 'crop_corn', labelVi: 'Ngô Vàng', qty: 7 },
+          { itemId: 'crop_radish', labelVi: 'Củ Cải', qty: 6 },
+          { itemId: 'crop_soybean', labelVi: 'Đậu Nành', qty: 6 },
         ],
       },
       {
@@ -299,9 +299,9 @@ export const FACTORY_CATALOG: FactoryDef[] = [
         outputItemId: 'ing_flour',
         outputQty: 2,
         durationSec: 1500, // 25 phút
-        coinBonus: 28,
+        coinBonus: 10,
         xpReward: 22,
-        ingredients: [{ itemId: 'crop_wheat', labelVi: 'Lúa Mì', qty: 5 }],
+        ingredients: [{ itemId: 'crop_wheat', labelVi: 'Lúa Mì', qty: 8 }],
       },
     ],
   },
@@ -323,11 +323,11 @@ export const FACTORY_CATALOG: FactoryDef[] = [
         outputItemId: 'craft_bread',
         outputQty: 1,
         durationSec: 2100, // 35 phút
-        coinBonus: 65,
+        coinBonus: 26,
         xpReward: 34,
         ingredients: [
-          { itemId: 'crop_wheat', labelVi: 'Lúa Mì', qty: 5 },
-          { itemId: 'prod_egg', labelVi: 'Trứng Gà', qty: 2 },
+          { itemId: 'crop_wheat', labelVi: 'Lúa Mì', qty: 8 },
+          { itemId: 'prod_egg', labelVi: 'Trứng Gà', qty: 3 },
         ],
       },
       {
@@ -337,12 +337,12 @@ export const FACTORY_CATALOG: FactoryDef[] = [
         outputItemId: 'food_biscuit',
         outputQty: 2,
         durationSec: 1800, // 30 phút
-        coinBonus: 58,
+        coinBonus: 22,
         xpReward: 30,
         ingredients: [
-          { itemId: 'crop_wheat', labelVi: 'Lúa Mì', qty: 4 },
-          { itemId: 'prod_egg', labelVi: 'Trứng Gà', qty: 2 },
-          { itemId: 'crop_corn', labelVi: 'Ngô Vàng', qty: 2 },
+          { itemId: 'crop_wheat', labelVi: 'Lúa Mì', qty: 6 },
+          { itemId: 'prod_egg', labelVi: 'Trứng Gà', qty: 3 },
+          { itemId: 'crop_corn', labelVi: 'Ngô Vàng', qty: 4 },
         ],
       },
       {
@@ -352,12 +352,12 @@ export const FACTORY_CATALOG: FactoryDef[] = [
         outputItemId: 'craft_cake',
         outputQty: 1,
         durationSec: 7200, // 2 giờ
-        coinBonus: 145,
+        coinBonus: 55,
         xpReward: 68,
         ingredients: [
-          { itemId: 'crop_strawberry', labelVi: 'Dâu Tây', qty: 5 },
-          { itemId: 'prod_milk', labelVi: 'Sữa Bò', qty: 3 },
-          { itemId: 'prod_egg', labelVi: 'Trứng Gà', qty: 2 },
+          { itemId: 'crop_strawberry', labelVi: 'Dâu Tây', qty: 8 },
+          { itemId: 'prod_milk', labelVi: 'Sữa Bò', qty: 5 },
+          { itemId: 'prod_egg', labelVi: 'Trứng Gà', qty: 4 },
         ],
       },
     ],
@@ -380,9 +380,9 @@ export const FACTORY_CATALOG: FactoryDef[] = [
         outputItemId: 'food_milk',
         outputQty: 2,
         durationSec: 1500, // 25 phút
-        coinBonus: 62,
+        coinBonus: 24,
         xpReward: 30,
-        ingredients: [{ itemId: 'prod_milk', labelVi: 'Sữa Bò', qty: 3 }],
+        ingredients: [{ itemId: 'prod_milk', labelVi: 'Sữa Bò', qty: 6 }],
       },
       {
         id: 'dairy_cheese',
@@ -391,9 +391,9 @@ export const FACTORY_CATALOG: FactoryDef[] = [
         outputItemId: 'craft_cheese',
         outputQty: 1,
         durationSec: 6300, // 1 giờ 45 phút
-        coinBonus: 128,
+        coinBonus: 48,
         xpReward: 56,
-        ingredients: [{ itemId: 'prod_milk', labelVi: 'Sữa Bò', qty: 5 }],
+        ingredients: [{ itemId: 'prod_milk', labelVi: 'Sữa Bò', qty: 8 }],
       },
       {
         id: 'dairy_butter',
@@ -402,9 +402,9 @@ export const FACTORY_CATALOG: FactoryDef[] = [
         outputItemId: 'craft_butter',
         outputQty: 1,
         durationSec: 2700, // 45 phút
-        coinBonus: 88,
+        coinBonus: 34,
         xpReward: 38,
-        ingredients: [{ itemId: 'prod_milk', labelVi: 'Sữa Bò', qty: 3 }],
+        ingredients: [{ itemId: 'prod_milk', labelVi: 'Sữa Bò', qty: 6 }],
       },
     ],
   },
@@ -426,9 +426,9 @@ export const FACTORY_CATALOG: FactoryDef[] = [
         outputItemId: 'craft_sugar',
         outputQty: 1,
         durationSec: 2400, // 40 phút
-        coinBonus: 78,
+        coinBonus: 30,
         xpReward: 34,
-        ingredients: [{ itemId: 'crop_sugarcane', labelVi: 'Mía Ngọt', qty: 5 }],
+        ingredients: [{ itemId: 'crop_sugarcane', labelVi: 'Mía Ngọt', qty: 8 }],
       },
       {
         id: 'jam_strawberry',
@@ -437,11 +437,11 @@ export const FACTORY_CATALOG: FactoryDef[] = [
         outputItemId: 'craft_strawberry_jam',
         outputQty: 1,
         durationSec: 9000, // 2 giờ 30 phút
-        coinBonus: 155,
+        coinBonus: 60,
         xpReward: 72,
         ingredients: [
-          { itemId: 'crop_strawberry', labelVi: 'Dâu Tây', qty: 6 },
-          { itemId: 'craft_sugar', labelVi: 'Đường Mía', qty: 1 },
+          { itemId: 'crop_strawberry', labelVi: 'Dâu Tây', qty: 10 },
+          { itemId: 'craft_sugar', labelVi: 'Đường Mía', qty: 2 },
         ],
       },
       {
@@ -451,9 +451,9 @@ export const FACTORY_CATALOG: FactoryDef[] = [
         outputItemId: 'craft_carrot_juice',
         outputQty: 1,
         durationSec: 1800, // 30 phút
-        coinBonus: 72,
+        coinBonus: 28,
         xpReward: 32,
-        ingredients: [{ itemId: 'crop_carrot', labelVi: 'Cà Rốt', qty: 5 }],
+        ingredients: [{ itemId: 'crop_carrot', labelVi: 'Cà Rốt', qty: 8 }],
       },
       {
         id: 'jam_gourmet',
@@ -462,12 +462,12 @@ export const FACTORY_CATALOG: FactoryDef[] = [
         outputItemId: 'food_gourmet',
         outputQty: 1,
         durationSec: 7200, // 2 giờ
-        coinBonus: 148,
+        coinBonus: 56,
         xpReward: 65,
         ingredients: [
-          { itemId: 'crop_carrot', labelVi: 'Cà Rốt', qty: 4 },
-          { itemId: 'prod_egg', labelVi: 'Trứng Gà', qty: 3 },
-          { itemId: 'prod_pork', labelVi: 'Thịt Heo', qty: 2 },
+          { itemId: 'crop_carrot', labelVi: 'Cà Rốt', qty: 6 },
+          { itemId: 'prod_egg', labelVi: 'Trứng Gà', qty: 5 },
+          { itemId: 'prod_pork', labelVi: 'Thịt Heo', qty: 3 },
         ],
       },
     ],

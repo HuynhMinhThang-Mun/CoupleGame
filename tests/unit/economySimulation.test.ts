@@ -117,10 +117,12 @@ describe('v0.7 — Economy, Times, Fishing Rod, Orders & Storage Verification', 
       expect(itemMap.get(req.item_id)?.unlock_level ?? 99).toBeLessThanOrEqual(2);
     }
 
-    // Complexity & crafted items reward meaningfully more
+    // Complexity & crafted items reward modestly more, while simple orders underpay raw value (Hay Day trade-off)
     const r2 = computeOrderReward(100, 2, false, 2);
     const r5 = computeOrderReward(100, 8, true, 5);
+    expect(r2.coins).toBeLessThan(100);
     expect(r5.coins).toBeGreaterThan(r2.coins);
+    expect(r5.coins).toBeLessThanOrEqual(120);
     expect(r5.hearts).toBeGreaterThan(r2.hearts);
   });
 
@@ -216,21 +218,27 @@ describe('v0.7 — Economy, Times, Fishing Rod, Orders & Storage Verification', 
     expect(sql13).not.toMatch(/\btruncate\b/i);
   });
 
-  it('verifies v0.7.2 factory recipes take 20m..2h30m and stay synced with migration 0014', () => {
-    const sql14 = fs.readFileSync(
-      path.join(process.cwd(), 'supabase/migrations/20261224000014_v072_long_craft_timers_and_inputs.sql'),
+  it('verifies v0.7.3 factory recipes take 20m..2h30m, heavy inputs (>5 / >10), tighter orders & stay synced with migration 0017', () => {
+    const sql17 = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/migrations/20261224000017_v073_hardcore_orders_and_inputs.sql'),
       'utf8'
     );
+    let recipesOverTen = 0;
     for (const factory of FACTORY_CATALOG) {
       for (const rec of factory.recipes) {
         expect(rec.durationSec).toBeGreaterThanOrEqual(1200); // >= 20 minutes
         const totalInputs = rec.ingredients.reduce((sum, i) => sum + i.qty, 0);
-        expect(totalInputs).toBeGreaterThanOrEqual(3);
-        expect(sql14).toContain(`when '${rec.id}' then`);
-        expect(sql14).toContain(`v_duration_sec := ${rec.durationSec};`);
+        expect(totalInputs, `${rec.id} should require > 5 total inputs`).toBeGreaterThan(5);
+        if (totalInputs > 10) recipesOverTen++;
+        expect(sql17).toContain(`when '${rec.id}' then`);
+        expect(sql17).toContain(`v_duration_sec := ${rec.durationSec};`);
+        expect(sql17).toContain(`v_coin_bonus := ${rec.coinBonus};`);
       }
     }
-    expect(sql14).not.toMatch(/\bdrop\s+table\b/i);
-    expect(sql14).not.toMatch(/\btruncate\b/i);
+    expect(recipesOverTen).toBeGreaterThanOrEqual(9);
+    expect(sql17).toContain('0.78');
+    expect(sql17).toContain('0.98');
+    expect(sql17).not.toMatch(/\bdrop\s+table\b/i);
+    expect(sql17).not.toMatch(/\btruncate\b/i);
   });
 });
