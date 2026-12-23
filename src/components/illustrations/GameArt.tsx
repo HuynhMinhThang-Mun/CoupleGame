@@ -1,32 +1,34 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import type { AnimalSpecies, PetSpecies } from '@/types/game';
+import {
+  getPetColorVariant,
+  getPetPersonality,
+  PET_ACCESSORIES,
+  PET_COLOR_VARIANTS,
+  PET_PERSONALITIES,
+  PET_SHEET_FRAME_MAP,
+} from '@/game/pets/petPersonality';
 
-const PET_PALETTES: Record<string, { main: string; light: string; accent: string }> = {
-  cream: { main: '#f6dfc5', light: '#fff3e6', accent: '#c98e67' },
-  peach: { main: '#f7c5be', light: '#ffe6e1', accent: '#c77c72' },
-  cocoa: { main: '#b98b6c', light: '#e8ccb6', accent: '#7c5338' },
-  mint: { main: '#c5e6d6', light: '#ebfaf2', accent: '#5fa382' },
-  lavender: { main: '#dac8ec', light: '#f4ecfb', accent: '#8e6ab5' },
-  midnight: { main: '#5d556b', light: '#998fae', accent: '#363042' },
+export const PET_SPECIES_META: Record<PetSpecies, { label: string; emoji: string; trait?: string }> = {
+  dog: { label: PET_PERSONALITIES.dog.labelVi, emoji: PET_PERSONALITIES.dog.emoji, trait: PET_PERSONALITIES.dog.traitVi },
+  cat: { label: PET_PERSONALITIES.cat.labelVi, emoji: PET_PERSONALITIES.cat.emoji, trait: PET_PERSONALITIES.cat.traitVi },
+  bunny: { label: PET_PERSONALITIES.bunny.labelVi, emoji: PET_PERSONALITIES.bunny.emoji, trait: PET_PERSONALITIES.bunny.traitVi },
+  panda: { label: PET_PERSONALITIES.panda.labelVi, emoji: PET_PERSONALITIES.panda.emoji, trait: PET_PERSONALITIES.panda.traitVi },
+  fox: { label: PET_PERSONALITIES.fox.labelVi, emoji: PET_PERSONALITIES.fox.emoji, trait: PET_PERSONALITIES.fox.traitVi },
+  shiba: { label: PET_PERSONALITIES.shiba.labelVi, emoji: PET_PERSONALITIES.shiba.emoji, trait: PET_PERSONALITIES.shiba.traitVi },
 };
 
-export const PET_SPECIES_META: Record<PetSpecies, { label: string; emoji: string }> = {
-  dog: { label: 'Cún Bông', emoji: '🐶' },
-  cat: { label: 'Mèo Mơ', emoji: '🐱' },
-  bunny: { label: 'Thỏ Kem', emoji: '🐰' },
-  panda: { label: 'Gấu Trúc', emoji: '🐼' },
-  fox: { label: 'Cáo Nhỏ', emoji: '🦊' },
-  shiba: { label: 'Shiba Vàng', emoji: '🐕' },
-};
+export const PET_COLOR_OPTIONS = Object.values(PET_COLOR_VARIANTS).map((v) => ({
+  key: v.key,
+  label: v.label,
+  swatch: v.swatch,
+}));
 
-export const PET_COLOR_OPTIONS = [
-  { key: 'cream', label: 'Kem Sữa', swatch: '#f6dfc5' },
-  { key: 'peach', label: 'Đào Hồng', swatch: '#f7c5be' },
-  { key: 'cocoa', label: 'Ca Cao', swatch: '#b98b6c' },
-  { key: 'mint', label: 'Bạc Hà', swatch: '#c5e6d6' },
-  { key: 'lavender', label: 'Oải Hương', swatch: '#dac8ec' },
-];
-
+/**
+ * Unified 2.5D Pet Sprite Avatar — renders the EXACT SAME hand-painted 4x2 (8-frame)
+ * animated sprite sheets used inside Phaser YardScene & HouseScene!
+ * Guarantees 100% visual consistency across Garden, House, Pets Studio, Adoption & Style modals.
+ */
 export const PetAvatar: React.FC<{
   species: PetSpecies;
   colorVariant?: string;
@@ -37,147 +39,141 @@ export const PetAvatar: React.FC<{
   size?: number;
   className?: string;
 }> = React.memo(
-  ({ species, colorVariant = 'cream', accessory = null, sleeping = false, happy = true, action = 'idle', size = 148, className = '' }) => {
-    const pal = PET_PALETTES[colorVariant] ?? PET_PALETTES.cream!;
-    const isPanda = species === 'panda';
-    const bodyColor = isPanda ? '#fbfaf8' : pal.main;
-    const earColor = isPanda ? '#3c3640' : pal.accent;
-    const cheekColor = '#f798aa';
+  ({
+    species,
+    colorVariant = 'cream',
+    accessory = null,
+    sleeping = false,
+    happy = true,
+    action = 'idle',
+    size = 148,
+    className = '',
+  }) => {
+    const profile = getPetPersonality(species);
+    const colorDef = getPetColorVariant(colorVariant);
+    const effectiveAction = sleeping || action === 'sleep' ? 'sleep' : action === 'idle' && !happy ? 'sad' : action;
+    const clip = PET_SHEET_FRAME_MAP[effectiveAction] ?? PET_SHEET_FRAME_MAP.idle!;
+    const [frameIdx, setFrameIdx] = useState(0);
+
+    useEffect(() => {
+      setFrameIdx(0);
+      if (clip.frames.length <= 1) return;
+      const intervalMs = Math.max(120, Math.round(1000 / clip.fps));
+      const timer = window.setInterval(() => {
+        setFrameIdx((prev) => (prev + 1) % clip.frames.length);
+      }, intervalMs);
+      return () => window.clearInterval(timer);
+    }, [effectiveAction, species, clip.frames.length, clip.fps]);
+
+    const sheetFrame = clip.frames[frameIdx % clip.frames.length] ?? 0;
+    const col = sheetFrame % 4;
+    const row = Math.floor(sheetFrame / 4);
+    const bgPosX = `${(col / 3) * 100}%`;
+    const bgPosY = `${row * 100}%`;
+
     const actionClass =
-      action === 'feed'
+      effectiveAction === 'feed'
         ? 'anim-chew'
-        : action === 'play'
+        : effectiveAction === 'play'
           ? 'anim-play-hop'
-          : action === 'bathe'
+          : effectiveAction === 'bathe' || effectiveAction === 'pet'
             ? 'anim-bath-wiggle'
-            : action === 'pet'
-              ? 'anim-bath-wiggle'
-              : sleeping || action === 'sleep'
-                ? ''
-                : 'anim-breathe';
+            : effectiveAction === 'sleep'
+              ? ''
+              : 'anim-breathe';
+
+    const accDef = accessory ? PET_ACCESSORIES[accessory] : null;
+    const accAnchor = accDef ? profile.anchors[accDef.anchor] : null;
+    const isSleepPose = effectiveAction === 'sleep';
+    const isLiePose = effectiveAction === 'pet' && sheetFrame === 7;
+    const accOffsetY = isSleepPose ? 22 : isLiePose ? 16 : 0;
 
     return (
-      <svg
-        width={size}
-        height={size}
-        viewBox="0 0 160 160"
-        className={`select-none ${actionClass} ${className}`}
-        aria-label={PET_SPECIES_META[species]?.label ?? species}
+      <div
+        role="img"
+        data-pet-avatar={species}
+        data-color-variant={colorDef.key}
+        data-accessory={accessory ?? ''}
+        data-action={effectiveAction}
+        aria-label={`${profile.labelVi}${accDef ? ` đeo ${accDef.labelVi}` : ''}`}
+        className={`relative inline-block select-none shrink-0 ${className}`}
+        style={{ width: size, height: size }}
       >
-        {/* Ground shadow */}
-        <ellipse cx="80" cy="142" rx="44" ry="10" fill="rgba(120,74,92,0.12)" />
+        {/* Grounded 2.5D contact shadow */}
+        <span
+          aria-hidden="true"
+          className="absolute left-1/2 -translate-x-1/2 rounded-full pointer-events-none"
+          style={{
+            bottom: Math.round(size * 0.045),
+            width: Math.round(size * 0.62 * profile.shadowScale),
+            height: Math.round(size * 0.14),
+            background: 'radial-gradient(ellipse at center, rgba(72,46,32,0.28) 0%, rgba(72,46,32,0.06) 65%, transparent 100%)',
+          }}
+        />
 
-        {/* Ears per species */}
-        {species === 'bunny' && (
-          <>
-            <ellipse cx="56" cy="36" rx="13" ry="30" transform="rotate(-8 56 36)" fill={bodyColor} stroke={earColor} strokeWidth="2.5" />
-            <ellipse cx="56" cy="38" rx="6.5" ry="20" transform="rotate(-8 56 38)" fill="#f9bfd0" />
-            <ellipse cx="104" cy="36" rx="13" ry="30" transform="rotate(8 104 36)" fill={bodyColor} stroke={earColor} strokeWidth="2.5" />
-            <ellipse cx="104" cy="38" rx="6.5" ry="20" transform="rotate(8 104 38)" fill="#f9bfd0" />
-          </>
-        )}
-        {(species === 'cat' || species === 'fox' || species === 'shiba') && (
-          <>
-            <path d="M36 74 L44 26 L74 52 Z" fill={bodyColor} stroke={earColor} strokeWidth="2.5" strokeLinejoin="round" />
-            <path d="M44 64 L48 38 L66 53 Z" fill="#f8bccd" />
-            <path d="M124 74 L116 26 L86 52 Z" fill={bodyColor} stroke={earColor} strokeWidth="2.5" strokeLinejoin="round" />
-            <path d="M116 64 L112 38 L94 53 Z" fill="#f8bccd" />
-          </>
-        )}
-        {species === 'dog' && (
-          <>
-            <ellipse cx="38" cy="78" rx="15" ry="28" transform="rotate(18 38 78)" fill={earColor} />
-            <ellipse cx="122" cy="78" rx="15" ry="28" transform="rotate(-18 122 78)" fill={earColor} />
-          </>
-        )}
-        {species === 'panda' && (
-          <>
-            <circle cx="44" cy="44" r="17" fill="#3c3640" />
-            <circle cx="116" cy="44" r="17" fill="#3c3640" />
-          </>
-        )}
+        {/* Animated hand-painted 2.5D sprite frame */}
+        <div
+          className={`absolute inset-0 ${actionClass}`}
+          style={{
+            backgroundImage: `url('${profile.sheetUrl}')`,
+            backgroundSize: '400% 200%',
+            backgroundPosition: `${bgPosX} ${bgPosY}`,
+            backgroundRepeat: 'no-repeat',
+            filter: effectiveAction === 'sad' ? `${colorDef.cssFilter === 'none' ? '' : `${colorDef.cssFilter} `}saturate(0.55) brightness(0.92)`.trim() : colorDef.cssFilter,
+            imageRendering: 'auto',
+          }}
+        />
 
-        {/* Body */}
-        <ellipse cx="80" cy="116" rx="34" ry="26" fill={bodyColor} stroke={earColor} strokeWidth="2.5" />
-        <ellipse cx="80" cy="118" rx="21" ry="16" fill={pal.light} />
-
-        {/* Head */}
-        <ellipse cx="80" cy="78" rx="46" ry="39" fill={bodyColor} stroke={earColor} strokeWidth="2.5" />
-
-        {/* Fox/Shiba light muzzle */}
-        {(species === 'fox' || species === 'shiba') && (
-          <path d="M44 82 Q80 118 116 82 Q100 114 80 115 Q60 114 44 82 Z" fill="#fffaf3" />
-        )}
-
-        {/* Panda eye patches */}
-        {isPanda && (
-          <>
-            <ellipse cx="61" cy="74" rx="13" ry="11" transform="rotate(-16 61 74)" fill="#3c3640" />
-            <ellipse cx="99" cy="74" rx="13" ry="11" transform="rotate(16 99 74)" fill="#3c3640" />
-          </>
-        )}
-
-        {/* Eyes */}
-        {sleeping || action === 'sleep' ? (
-          <>
-            <path d="M54 75 Q62 81 70 75" fill="none" stroke={isPanda ? '#fff' : '#4a323e'} strokeWidth="3.2" strokeLinecap="round" />
-            <path d="M90 75 Q98 81 106 75" fill="none" stroke={isPanda ? '#fff' : '#4a323e'} strokeWidth="3.2" strokeLinecap="round" />
-            <text x="114" y="42" fill="#8b7ab8" fontSize="14" fontWeight="800">z</text>
-            <text x="125" y="31" fill="#8b7ab8" fontSize="11" fontWeight="800">z</text>
-          </>
-        ) : action === 'pet' || action === 'bathe' || action === 'play' ? (
-          <>
-            <path d="M54 76 Q62 68 70 76" fill="none" stroke={isPanda ? '#fff' : '#4a323e'} strokeWidth="3.2" strokeLinecap="round" />
-            <path d="M90 76 Q98 68 106 76" fill="none" stroke={isPanda ? '#fff' : '#4a323e'} strokeWidth="3.2" strokeLinecap="round" />
-          </>
-        ) : (
-          <>
-            <circle cx="62" cy="74" r="6" fill={isPanda ? '#fff' : '#3d2833'} />
-            <circle cx="64" cy="72" r="2.2" fill={isPanda ? '#2b242c' : '#fff'} />
-            <circle cx="98" cy="74" r="6" fill={isPanda ? '#fff' : '#3d2833'} />
-            <circle cx="100" cy="72" r="2.2" fill={isPanda ? '#2b242c' : '#fff'} />
-          </>
+        {/* Tailored cross-platform accessory overlay aligned to unified species anchor */}
+        {accDef && accAnchor && (
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 48 32"
+            className="absolute pointer-events-none -translate-x-1/2 -translate-y-1/2 drop-shadow-sm"
+            style={{
+              left: `${accAnchor.x * 100}%`,
+              top: `calc(${accAnchor.y * 100}% + ${accOffsetY}%)`,
+              width: Math.max(24, Math.round(size * 0.28)),
+              height: Math.max(16, Math.round(size * 0.19)),
+            }}
+          >
+            {accDef.id === 'acc_bow_pink' && (
+              <g transform="translate(24 16)">
+                <ellipse cx="-10" cy="0" rx="10" ry="6.5" transform="rotate(-12 -10 0)" fill="#f27a9a" stroke="#9c3e59" strokeWidth="1.8" />
+                <ellipse cx="10" cy="0" rx="10" ry="6.5" transform="rotate(12 10 0)" fill="#f27a9a" stroke="#9c3e59" strokeWidth="1.8" />
+                <circle cx="0" cy="0" r="4.8" fill="#ffd2df" stroke="#9c3e59" strokeWidth="1.6" />
+              </g>
+            )}
+            {accDef.id === 'acc_scarf_mint' && (
+              <g transform="translate(24 10)">
+                <rect x="-18" y="-5" width="36" height="10" rx="5" fill="#6fc49b" stroke="#3b7a5d" strokeWidth="1.8" />
+                <rect x="4" y="3" width="9" height="16" rx="4" fill="#6fc49b" stroke="#3b7a5d" strokeWidth="1.8" />
+              </g>
+            )}
+            {accDef.id === 'acc_crown_gold' && (
+              <g transform="translate(24 18)">
+                <path d="M-15 8 L-12 -8 L-4 -1 L0 -13 L4 -1 L12 -8 L15 8 Z" fill="#f6c74a" stroke="#9e6f12" strokeWidth="1.8" strokeLinejoin="round" />
+                <circle cx="0" cy="1" r="2.6" fill="#f06f90" />
+              </g>
+            )}
+          </svg>
         )}
 
-        {/* Rosy cheeks */}
-        <ellipse cx="47" cy="85" rx={action === 'pet' || action === 'bathe' ? 10 : 8} ry={action === 'pet' || action === 'bathe' ? 6 : 5} fill={cheekColor} opacity={action === 'pet' || action === 'bathe' ? '0.72' : '0.48'} />
-        <ellipse cx="113" cy="85" rx={action === 'pet' || action === 'bathe' ? 10 : 8} ry={action === 'pet' || action === 'bathe' ? 6 : 5} fill={cheekColor} opacity={action === 'pet' || action === 'bathe' ? '0.72' : '0.48'} />
-
-        {/* Nose & Mouth */}
-        <ellipse cx="80" cy="83" rx="5.5" ry="4" fill="#4a323e" />
-        {action === 'feed' ? (
-          <ellipse cx="80" cy="94" rx="7" ry="6" fill="#f07d94" stroke="#4a323e" strokeWidth="2.2" />
-        ) : happy || action === 'play' || action === 'bathe' || action === 'pet' ? (
-          <path d="M71 91 Q80 98 89 91" fill="none" stroke="#4a323e" strokeWidth="2.8" strokeLinecap="round" />
-        ) : (
-          <path d="M73 94 Q80 90 87 94" fill="none" stroke="#4a323e" strokeWidth="2.6" strokeLinecap="round" />
+        {/* Sleep Zzz bubble */}
+        {isSleepPose && (
+          <span
+            aria-hidden="true"
+            className="absolute font-extrabold text-[#7e6cb8] pointer-events-none animate-pulse"
+            style={{
+              right: Math.round(size * 0.06),
+              top: Math.round(size * 0.08),
+              fontSize: Math.max(13, Math.round(size * 0.12)),
+            }}
+          >
+            Zzz
+          </span>
         )}
-
-        {/* Paws */}
-        <ellipse cx="58" cy="136" rx="11" ry="8" fill={isPanda ? '#3c3640' : bodyColor} stroke={earColor} strokeWidth="2" />
-        <ellipse cx="102" cy="136" rx="11" ry="8" fill={isPanda ? '#3c3640' : bodyColor} stroke={earColor} strokeWidth="2" />
-
-        {/* Unlocked Accessories */}
-        {accessory === 'acc_bow_pink' && (
-          <g transform="translate(80 42)">
-            <ellipse cx="-11" cy="0" rx="11" ry="7" transform="rotate(-14 -11 0)" fill="#f27a9a" stroke="#c84f71" strokeWidth="1.6" />
-            <ellipse cx="11" cy="0" rx="11" ry="7" transform="rotate(14 11 0)" fill="#f27a9a" stroke="#c84f71" strokeWidth="1.6" />
-            <circle cx="0" cy="0" r="5" fill="#ffd2df" stroke="#c84f71" strokeWidth="1.5" />
-          </g>
-        )}
-        {accessory === 'acc_scarf_mint' && (
-          <g transform="translate(80 107)">
-            <rect x="-28" y="-6" width="56" height="12" rx="6" fill="#77c7a0" stroke="#478d6c" strokeWidth="1.6" />
-            <rect x="8" y="3" width="12" height="19" rx="5" fill="#77c7a0" stroke="#478d6c" strokeWidth="1.6" />
-          </g>
-        )}
-        {accessory === 'acc_crown_gold' && (
-          <g transform="translate(80 34)">
-            <path d="M-18 8 L-15 -10 L-5 -1 L0 -14 L5 -1 L15 -10 L18 8 Z" fill="#f6c74a" stroke="#c28e1e" strokeWidth="2" strokeLinejoin="round" />
-            <circle cx="0" cy="1" r="2.8" fill="#f06f90" />
-          </g>
-        )}
-      </svg>
+      </div>
     );
   }
 );

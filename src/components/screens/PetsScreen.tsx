@@ -280,7 +280,7 @@ export const PetsScreen: React.FC = () => {
                         : 'bg-[var(--bg-surface-soft)] border-transparent'
                     }`}
                   >
-                    <span className="text-xl">{PET_SPECIES_META[sp].emoji}</span>
+                    <PetAvatar species={sp} size={46} />
                     <span>{PET_SPECIES_META[sp].label}</span>
                   </button>
                 ))}
@@ -387,6 +387,11 @@ export const PetsScreen: React.FC = () => {
                 <p className={`text-xs ${isSleepMode ? 'text-purple-100/90' : 'text-[var(--text-secondary)]'}`}>
                   {PET_SPECIES_META[activePet.species].label} • XP {activePet.xp}/{activePet.level * 80}
                 </p>
+                {PET_SPECIES_META[activePet.species].trait && (
+                  <p className={`text-[10px] mt-0.5 font-semibold ${isSleepMode ? 'text-purple-200/85' : 'text-[var(--accent-pink)]'}`}>
+                    ✨ {PET_SPECIES_META[activePet.species].trait}
+                  </p>
+                )}
               </div>
               <button
                 onClick={openStyle}
@@ -500,8 +505,64 @@ export const PetsScreen: React.FC = () => {
                 </div>
               )}
 
+              {/* Interactive 2.5D Studio Props — tap props directly to interact! */}
+              <div className="pointer-events-auto relative z-10 flex items-end justify-center gap-4 -mt-3 mb-1">
+                <button
+                  type="button"
+                  onClick={() => setShowFeedPicker(true)}
+                  className="group flex flex-col items-center focus:outline-none active:scale-90 transition-transform"
+                  title="Chạm bát để cho ăn"
+                  aria-label="Chạm bát để cho ăn"
+                >
+                  <img
+                    src="./game-assets/sprites/prop_food_bowl.png"
+                    alt="Bát ăn"
+                    className="w-10 h-8 object-contain drop-shadow-sm group-hover:-translate-y-0.5 transition-transform"
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handlePlay()}
+                  className="group flex flex-col items-center focus:outline-none active:scale-90 transition-transform"
+                  title="Chạm bóng để chơi"
+                  aria-label="Chạm bóng để chơi"
+                >
+                  <img
+                    src="./game-assets/sprites/prop_ball.png"
+                    alt="Bóng đồ chơi"
+                    className="w-8 h-8 object-contain drop-shadow-sm group-hover:-translate-y-1 transition-transform"
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleBathe()}
+                  className="group flex flex-col items-center focus:outline-none active:scale-90 transition-transform"
+                  title="Chạm bồn tắm để tắm"
+                  aria-label="Chạm bồn tắm để tắm"
+                >
+                  <img
+                    src="./game-assets/sprites/prop_bath.png"
+                    alt="Bồn tắm"
+                    className="w-10 h-9 object-contain drop-shadow-sm group-hover:-translate-y-0.5 transition-transform"
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSleepToggle()}
+                  className="group flex flex-col items-center focus:outline-none active:scale-90 transition-transform"
+                  title="Chạm nệm để đi ngủ"
+                  aria-label="Chạm nệm để đi ngủ"
+                >
+                  <img
+                    src="./game-assets/sprites/prop_pet_bed.png"
+                    alt="Nệm ngủ"
+                    className="w-11 h-8 object-contain drop-shadow-sm group-hover:-translate-y-0.5 transition-transform"
+                  />
+                </button>
+              </div>
+
               <span
-                className={`mt-2 px-3 py-1 rounded-full text-[11px] font-bold relative z-20 ${
+                className={`mt-1 px-3 py-1 rounded-full text-[11px] font-bold relative z-20 ${
                   isSleepMode
                     ? 'bg-white/15 text-purple-100'
                     : 'bg-[var(--bg-surface)]/85 text-[var(--text-secondary)]'
@@ -728,7 +789,7 @@ export const PetsScreen: React.FC = () => {
               onChange={(e) => setEditName(e.target.value)}
               className="w-full px-3.5 py-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-sm"
             />
-            <div className="flex gap-2 justify-center">
+            <div className="flex gap-2 justify-center flex-wrap">
               {PET_COLOR_OPTIONS.map((c) => (
                 <button
                   type="button"
@@ -738,8 +799,42 @@ export const PetsScreen: React.FC = () => {
                     editColor === c.key ? 'border-[var(--accent-pink)] scale-110' : 'border-white'
                   }`}
                   style={{ backgroundColor: c.swatch }}
+                  title={c.label}
                 />
               ))}
+            </div>
+            <div className="flex flex-wrap gap-1.5 justify-center">
+              <button
+                type="button"
+                onClick={() => setEditAcc('')}
+                className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border ${
+                  editAcc === ''
+                    ? 'bg-[var(--accent-pink-soft)] border-[var(--accent-pink)] text-[var(--accent-pink)]'
+                    : 'bg-[var(--bg-surface-soft)] border-[var(--border-soft)]'
+                }`}
+              >
+                Không phụ kiện
+              </button>
+              {accessoryItems.map((acc) => {
+                const unlocked = activePet.unlocked_accessories.includes(acc.id);
+                return (
+                  <button
+                    type="button"
+                    key={acc.id}
+                    disabled={!unlocked}
+                    onClick={() => setEditAcc(acc.id)}
+                    className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border ${
+                      editAcc === acc.id
+                        ? 'bg-[var(--accent-pink-soft)] border-[var(--accent-pink)] text-[var(--accent-pink)]'
+                        : unlocked
+                          ? 'bg-[var(--bg-surface-soft)] border-[var(--border-soft)]'
+                          : 'bg-[var(--bg-surface-soft)] border-transparent opacity-45'
+                    }`}
+                  >
+                    {ITEM_EMOJI[acc.id] ?? '🎀'} {acc.name_vi}
+                  </button>
+                );
+              })}
             </div>
             <button type="submit" className="w-full btn-primary py-2.5 text-sm">
               Lưu thay đổi

@@ -1,13 +1,23 @@
 import Phaser from 'phaser';
 import type { FacingDir, PetAnimState, WorldObjectDef } from '../core/types';
 import type { GridPoint, NavigationGrid } from '../pathfinding/NavigationGrid';
+import { computeIsoDepth } from '../core/isometricCoords';
 import { decideNextPetBehavior } from './PetStateMachine';
+import {
+  getPetColorVariant,
+  getPetPersonality,
+  PET_ACCESSORIES,
+  PET_SHEET_FRAME_MAP,
+  type PetPersonalityProfile,
+} from './petPersonality';
 import { soundEngine } from '../audio/SoundEngine';
 
 export interface PetEntityOptions {
   id: string;
   name: string;
   species: 'cat' | 'dog' | 'bunny' | 'panda' | 'fox' | 'shiba';
+  colorVariant?: string;
+  activeAccessory?: string | null;
   x: number;
   y: number;
   isSleeping: boolean;
@@ -22,28 +32,36 @@ export interface PetEntityOptions {
 }
 
 /**
- * Animated 2D Pet Entity with:
- * - True multi-frame sprite sheet animations (idle, walk, run, sit, sleep, eat, play, happy, sad, petting, jump)
+ * Animated 2.5D Pet Entity with:
+ * - 6 completely distinct hand-painted 4x2 sprite sheets (Dog != Shiba!)
+ * - Unified color variant tinting & accessory badge sync with React Pet Studio
+ * - Species-specific personality profile (speed, scale, shadow, FSM weights)
+ * - Deterministic isometric depth sorting (`computeIsoDepth`)
  * - Soft contact shadow that squashes dynamically during jumps
  * - A* path following with smooth facing & corner avoidance
- * - Autonomous cozy Finite State Machine AI
  * - Floating emote feedback & heart/sparkle/zzz particles
- * - Throttled network broadcast hook (5–8 updates/sec max)
+ * - Throttled network broadcast hook (~6 updates/sec max)
  */
 export class PetEntity extends Phaser.GameObjects.Container {
   readonly petId: string;
   petName: string;
   readonly species: PetEntityOptions['species'];
   readonly sheetKey: string;
+  readonly personality: PetPersonalityProfile;
+
+  colorVariant: string;
+  activeAccessory: string | null;
 
   private sprite: Phaser.GameObjects.Sprite;
+  private accessoryGfx: Phaser.GameObjects.Graphics;
   private shadow: Phaser.GameObjects.Ellipse;
   private nameTag: Phaser.GameObjects.Text;
   private stateBubble: Phaser.GameObjects.Text;
 
   private navGrid: NavigationGrid;
   private path: GridPoint[] = [];
-  private speed = 138;
+  private speed: number;
+  private baseScale: number;
   private animState: PetAnimState = 'idle';
   private facing: FacingDir = 'right';
   private timeInStateMs = 0;
@@ -54,6 +72,7 @@ export class PetEntity extends Phaser.GameObjects.Container {
   private broadcastTimer = 0;
   private particleTimer = 0;
   private bouncePhase = 0;
+  private playerFocusPt: GridPoint | null = null;
 
   hunger: number;
   happiness: number;
@@ -72,17 +91,13 @@ export class PetEntity extends Phaser.GameObjects.Container {
     this.petId = opts.id;
     this.petName = opts.name;
     this.species = opts.species;
-    // Map every species to its real dedicated hand-painted 4x2 sprite sheet!
-    this.sheetKey =
-      opts.species === 'dog' || opts.species === 'shiba'
-        ? 'dog_sheet'
-        : opts.species === 'bunny'
-          ? 'bunny_sheet'
-          : opts.species === 'panda'
-            ? 'panda_sheet'
-            : opts.species === 'fox'
-              ? 'fox_sheet'
-              : 'cat_sheet';
+    this.personality = getPetPersonality(opts.species);
+    this.sheetKey = this.personality.sheetKey;
+    this.colorVariant = opts.colorVariant ?? 'cream';
+    this.activeAccessory = opts.activeAccessory ?? null;
+    this.baseScale = this.personality.worldScale;
+    this.speed = this.personality.walkSpeed;
+
     this.navGrid = opts.navGrid;
     this.hunger = opts.hunger;
     this.happiness = opts.happiness;
@@ -93,31 +108,26 @@ export class PetEntity extends Phaser.GameObjects.Container {
     this.onArrivalActionCb = opts.onArrivalAction;
     this.onPositionBroadcastCb = opts.onPositionBroadcast;
 
-    // Soft dynamic contact shadow
-    this.shadow = scene.add.ellipse(0, 2, 58, 20, 0x3b2a1e, 0.24);
+    // Soft dynamic contact shadow scaled per species silhouette
+    const shScale = this.personality.shadowScale;
+    this.shadow = scene.add.ellipse(0, 2, 58 * shScale, 20 * shScale, 0x3b2a1e, 0.24);
     this.add(this.shadow);
 
     // Animated sprite (160x160 bottom-aligned frames -> origin 0.5, 0.94)
-    this.sprite = scene.add.sprite(0, 0, this.sheetKey, 0);
+    const fallbackSheet = scene.textures.exists(this.sheetKey) ? this.sheetKey : 'dog_sheet';
+    this.sprite = scene.add.sprite(0, 0, fallbackSheet, 0);
     this.sprite.setOrigin(0.5, 0.94);
-    this.sprite.setScale(0.6);
-    if (this.species === 'shiba') {
-      this.sprite.setTint(0xffdf9e);
-    }
+    this.sprite.setScale(this.baseScale);
+    this.applyColorTint();
     this.add(this.sprite);
 
+    // Tailored cross-platform vector accessory overlay aligned to unified species anchor point
+    this.accessoryGfx = scene.add.graphics();
+    this.add(this.accessoryGfx);
+    this.updateAccessoryVisual();
+
     // Compact cozy floating name badge
-    const speciesBadge =
-      this.species === 'bunny'
-        ? '🐰 '
-        : this.species === 'panda'
-          ? '🐼 '
-          : this.species === 'fox'
-            ? '🦊 '
-            : this.species === 'dog' || this.species === 'shiba'
-              ? '🐶 '
-              : '🐱 ';
-    this.nameTag = scene.add.text(0, -98, `${speciesBadge}${this.petName}`, {
+    this.nameTag = scene.add.text(0, -98, `${this.personality.emoji} ${this.petName}`, {
       fontFamily: 'Nunito, sans-serif',
       fontSize: '12px',
       fontStyle: 'bold',
@@ -129,7 +139,7 @@ export class PetEntity extends Phaser.GameObjects.Container {
     this.add(this.nameTag);
 
     // Small action/status bubble (text only, e.g. Zzz, ♥, !!)
-    this.stateBubble = scene.add.text(28, -80, '', {
+    this.stateBubble = scene.add.text(30, -80, '', {
       fontFamily: 'Nunito, sans-serif',
       fontSize: '15px',
       fontStyle: 'bold',
@@ -161,8 +171,65 @@ export class PetEntity extends Phaser.GameObjects.Container {
     });
 
     scene.add.existing(this);
-    this.setDepth(this.y);
+    this.setDepth(computeIsoDepth(this.x, this.y));
     this.playAnim(opts.isSleeping ? 'sleep' : 'idle', true);
+  }
+
+  private applyColorTint(): void {
+    const col = getPetColorVariant(this.colorVariant);
+    if (col.phaserTint === 0xffffff) {
+      this.sprite.clearTint();
+    } else {
+      this.sprite.setTint(col.phaserTint);
+    }
+  }
+
+  private updateAccessoryVisual(): void {
+    const g = this.accessoryGfx;
+    g.clear();
+    const def = this.activeAccessory ? PET_ACCESSORIES[this.activeAccessory] : null;
+    if (!def) return;
+    const anchor = this.personality.anchors[def.anchor];
+    const sizePx = 160 * this.baseScale;
+    const rawX = (anchor.x - 0.5) * sizePx;
+    const x = this.facing === 'left' ? -rawX : rawX;
+    const sleepDrop = this.animState === 'sleep' ? 24 : this.animState === 'petting' || this.animState === 'happy' ? 14 : 0;
+    const y = (anchor.y - 0.94) * sizePx + sleepDrop;
+
+    if (def.id === 'acc_bow_pink') {
+      g.fillStyle(0xf27a9a, 1);
+      g.lineStyle(1.6, 0x9c3e59, 1);
+      g.fillEllipse(x - 7, y, 11, 7);
+      g.strokeEllipse(x - 7, y, 11, 7);
+      g.fillEllipse(x + 7, y, 11, 7);
+      g.strokeEllipse(x + 7, y, 11, 7);
+      g.fillStyle(0xffd2df, 1);
+      g.fillCircle(x, y, 3.8);
+      g.strokeCircle(x, y, 3.8);
+    } else if (def.id === 'acc_scarf_mint') {
+      g.fillStyle(0x6fc49b, 1);
+      g.lineStyle(1.6, 0x3b7a5d, 1);
+      g.fillRoundedRect(x - 16, y - 4, 32, 9, 4);
+      g.strokeRoundedRect(x - 16, y - 4, 32, 9, 4);
+      g.fillRoundedRect(x + (this.facing === 'left' ? -10 : 3), y + 3, 8, 12, 3);
+      g.strokeRoundedRect(x + (this.facing === 'left' ? -10 : 3), y + 3, 8, 12, 3);
+    } else if (def.id === 'acc_crown_gold') {
+      g.fillStyle(0xf6c74a, 1);
+      g.lineStyle(1.6, 0x9e6f12, 1);
+      g.beginPath();
+      g.moveTo(x - 11, y + 6);
+      g.lineTo(x - 9, y - 6);
+      g.lineTo(x - 3, y);
+      g.lineTo(x, y - 9);
+      g.lineTo(x + 3, y);
+      g.lineTo(x + 9, y - 6);
+      g.lineTo(x + 11, y + 6);
+      g.closePath();
+      g.fillPath();
+      g.strokePath();
+      g.fillStyle(0xf06f90, 1);
+      g.fillCircle(x, y + 1.5, 2.1);
+    }
   }
 
   setWorldObjects(objects: WorldObjectDef[]): void {
@@ -171,6 +238,10 @@ export class PetEntity extends Phaser.GameObjects.Container {
 
   setNavGrid(grid: NavigationGrid): void {
     this.navGrid = grid;
+  }
+
+  setPlayerFocusPoint(pt: GridPoint | null): void {
+    this.playerFocusPt = pt;
   }
 
   getAnimState(): PetAnimState {
@@ -185,6 +256,7 @@ export class PetEntity extends Phaser.GameObjects.Container {
     this.facing = dir;
     if (dir === 'left') this.sprite.setFlipX(true);
     else if (dir === 'right') this.sprite.setFlipX(false);
+    this.updateAccessoryVisual();
   }
 
   playVoice(): void {
@@ -193,20 +265,27 @@ export class PetEntity extends Phaser.GameObjects.Container {
     else soundEngine.playMeow();
   }
 
-  syncStats(stats: { name?: string; hunger: number; happiness: number; hygiene: number; energy: number; isSleeping: boolean }): void {
+  syncStats(stats: {
+    name?: string;
+    colorVariant?: string;
+    activeAccessory?: string | null;
+    hunger: number;
+    happiness: number;
+    hygiene: number;
+    energy: number;
+    isSleeping: boolean;
+  }): void {
     if (stats.name && stats.name !== this.petName) {
       this.petName = stats.name;
-      const speciesBadge =
-        this.species === 'bunny'
-          ? '🐰 '
-          : this.species === 'panda'
-            ? '🐼 '
-            : this.species === 'fox'
-              ? '🦊 '
-              : this.species === 'dog' || this.species === 'shiba'
-                ? '🐶 '
-                : '🐱 ';
-      this.nameTag.setText(`${speciesBadge}${this.petName}`);
+      this.nameTag.setText(`${this.personality.emoji} ${this.petName}`);
+    }
+    if (stats.colorVariant !== undefined && stats.colorVariant !== this.colorVariant) {
+      this.colorVariant = stats.colorVariant;
+      if (this.animState !== 'sad') this.applyColorTint();
+    }
+    if (stats.activeAccessory !== undefined && stats.activeAccessory !== this.activeAccessory) {
+      this.activeAccessory = stats.activeAccessory;
+      this.updateAccessoryVisual();
     }
     this.hunger = stats.hunger;
     this.happiness = stats.happiness;
@@ -246,7 +325,7 @@ export class PetEntity extends Phaser.GameObjects.Container {
     this.isMoving = true;
     this.isSleeping = false;
     this.isPlayerControlled = Boolean(options?.playerControlled);
-    this.speed = options?.run ? 215 : 142;
+    this.speed = options?.run ? this.personality.runSpeed : this.personality.walkSpeed;
     this.pendingAction = options?.onArrive ?? null;
     this.playAnim(options?.run ? 'run' : 'walk', true);
 
@@ -257,7 +336,7 @@ export class PetEntity extends Phaser.GameObjects.Container {
   }
 
   /**
-   * Play one of the 11 animation states using spritesheet frames + lively procedural juice.
+   * Play one of the 13 animation states using dedicated spritesheet frames + lively procedural juice.
    */
   playAnim(state: PetAnimState, force = false): void {
     if (!force && this.animState === state) return;
@@ -267,11 +346,12 @@ export class PetEntity extends Phaser.GameObjects.Container {
     // Stop previous tweens on sprite
     this.scene.tweens.killTweensOf(this.sprite);
     this.sprite.setY(0);
+    this.accessoryGfx.setY(0);
     this.sprite.setAngle(0);
-    this.sprite.setScale(0.58);
+    this.sprite.setScale(this.baseScale);
     this.shadow.setScale(1);
 
-    const animKey = `${this.sheetKey}_${state}`;
+    const animKey = `${this.sprite.texture.key}_${state}`;
     if (this.scene.anims.exists(animKey)) {
       this.sprite.play(animKey, true);
     }
@@ -283,8 +363,8 @@ export class PetEntity extends Phaser.GameObjects.Container {
         this.stateBubble.setVisible(true);
         this.scene.tweens.add({
           targets: this.sprite,
-          scaleY: 0.54,
-          scaleX: 0.60,
+          scaleY: this.baseScale * 0.93,
+          scaleX: this.baseScale * 1.03,
           duration: 1200,
           yoyo: true,
           repeat: -1,
@@ -299,7 +379,7 @@ export class PetEntity extends Phaser.GameObjects.Container {
         soundEngine.playEat();
         this.scene.tweens.add({
           targets: this.sprite,
-          scaleY: 0.53,
+          scaleY: this.baseScale * 0.92,
           duration: 240,
           yoyo: true,
           repeat: 5,
@@ -338,8 +418,8 @@ export class PetEntity extends Phaser.GameObjects.Container {
         this.emitBurst('heart', 5);
         this.scene.tweens.add({
           targets: this.sprite,
-          scaleX: 0.62,
-          scaleY: 0.54,
+          scaleX: this.baseScale * 1.07,
+          scaleY: this.baseScale * 0.93,
           duration: 220,
           yoyo: true,
           repeat: 2,
@@ -361,8 +441,8 @@ export class PetEntity extends Phaser.GameObjects.Container {
         this.scene.tweens.add({
           targets: this.sprite,
           angle: { from: -6, to: 6 },
-          scaleX: 0.62,
-          scaleY: 0.56,
+          scaleX: this.baseScale * 1.06,
+          scaleY: this.baseScale * 0.96,
           duration: 210,
           yoyo: true,
           repeat: 8,
@@ -376,7 +456,7 @@ export class PetEntity extends Phaser.GameObjects.Container {
         this.stateBubble.setVisible(true);
         this.scene.tweens.add({
           targets: this.sprite,
-          scaleY: 0.57,
+          scaleY: this.baseScale * 0.98,
           duration: 900,
           yoyo: true,
           repeat: -1,
@@ -385,22 +465,16 @@ export class PetEntity extends Phaser.GameObjects.Container {
         break;
 
       case 'sit':
-        this.stateBubble.setVisible(false);
-        this.sprite.clearTint();
-        break;
-
       case 'walk':
       case 'run':
         this.stateBubble.setVisible(false);
-        this.sprite.clearTint();
         break;
 
       default:
         this.stateBubble.setVisible(false);
-        this.sprite.clearTint();
         this.scene.tweens.add({
           targets: this.sprite,
-          scaleY: 0.56,
+          scaleY: this.baseScale * 0.965,
           duration: 1100,
           yoyo: true,
           repeat: -1,
@@ -409,11 +483,10 @@ export class PetEntity extends Phaser.GameObjects.Container {
         break;
     }
 
-    if (state !== 'sad' && this.species !== 'shiba') {
-      this.sprite.clearTint();
-    } else if (state !== 'sad' && this.species === 'shiba') {
-      this.sprite.setTint(0xffdf9e);
+    if (state !== 'sad') {
+      this.applyColorTint();
     }
+    this.updateAccessoryVisual();
   }
 
   emitBurst(kind: 'heart' | 'sparkle' | 'bubble' | 'zzz', count = 4): void {
@@ -433,7 +506,7 @@ export class PetEntity extends Phaser.GameObjects.Container {
         this.y - 52 + (Math.random() - 0.5) * 18,
         texKey
       );
-      p.setDepth(this.y + 40);
+      p.setDepth(computeIsoDepth(this.x, this.y, 40));
       p.setScale(0.65 + Math.random() * 0.35);
       this.scene.tweens.add({
         targets: p,
@@ -464,10 +537,14 @@ export class PetEntity extends Phaser.GameObjects.Container {
         this.setFacing(dx < 0 ? 'left' : 'right');
       }
 
-      this.bouncePhase += delta * (this.speed > 180 ? 0.022 : 0.014);
-      this.sprite.setY(-Math.abs(Math.sin(this.bouncePhase)) * (this.speed > 180 ? 11 : 6));
+      const isRunning = this.speed > this.personality.walkSpeed + 25;
+      this.bouncePhase += delta * (isRunning ? 0.022 : 0.014);
+      const hopAmp = this.species === 'bunny' ? (isRunning ? 15 : 10) : isRunning ? 11 : 6;
+      const bobY = -Math.abs(Math.sin(this.bouncePhase)) * hopAmp;
+      this.sprite.setY(bobY);
+      this.accessoryGfx.setY(bobY);
       this.stepSoundTimer += delta;
-      if (this.stepSoundTimer > (this.speed > 180 ? 220 : 320)) {
+      if (this.stepSoundTimer > (isRunning ? 220 : 320)) {
         this.stepSoundTimer = 0;
         soundEngine.playStep();
       }
@@ -478,6 +555,7 @@ export class PetEntity extends Phaser.GameObjects.Container {
         if (this.path.length === 0) {
           this.isMoving = false;
           this.sprite.setY(0);
+          this.accessoryGfx.setY(0);
           const pending = this.pendingAction;
           this.pendingAction = null;
           this.isPlayerControlled = false;
@@ -492,14 +570,14 @@ export class PetEntity extends Phaser.GameObjects.Container {
         this.setPosition(this.x + (dx / dist) * step, this.y + (dy / dist) * step);
       }
 
-      // Throttled broadcast while moving (~6 updates/sec)
+      // Throttled broadcast while moving (~6 updates/sec max)
       this.broadcastTimer += delta;
       if (this.broadcastTimer >= 165) {
         this.broadcastTimer = 0;
         this.onPositionBroadcastCb?.(this);
       }
 
-      this.setDepth(this.y);
+      this.setDepth(computeIsoDepth(this.x, this.y));
       return;
     }
 
@@ -512,8 +590,13 @@ export class PetEntity extends Phaser.GameObjects.Container {
       }
     }
 
-    // 2. Autonomous cozy FSM AI when idle
+    const playerDist = this.playerFocusPt
+      ? Math.hypot(this.playerFocusPt.x - this.x, this.playerFocusPt.y - this.y)
+      : null;
+
+    // 2. Autonomous species-personality FSM AI when idle
     const decision = decideNextPetBehavior({
+      species: this.species,
       hunger: this.hunger,
       happiness: this.happiness,
       hygiene: this.hygiene,
@@ -523,20 +606,31 @@ export class PetEntity extends Phaser.GameObjects.Container {
       isPlayerControlled: this.isPlayerControlled,
       currentState: this.animState,
       timeInStateMs: this.timeInStateMs,
+      playerDistancePx: playerDist,
     });
 
     if (decision.type === 'wander') {
+      const radiusX = this.species === 'fox' ? 300 : this.species === 'panda' ? 160 : 240;
+      const radiusY = this.species === 'fox' ? 220 : this.species === 'panda' ? 130 : 180;
       const pt = this.navGrid.getRandomWalkablePoint(
-        Math.max(120, this.x - 240),
-        Math.min(this.navGrid.worldWidth - 120, this.x + 240),
-        Math.max(240, this.y - 180),
-        Math.min(this.navGrid.worldHeight - 120, this.y + 180)
+        Math.max(120, this.x - radiusX),
+        Math.min(this.navGrid.worldWidth - 120, this.x + radiusX),
+        Math.max(240, this.y - radiusY),
+        Math.min(this.navGrid.worldHeight - 120, this.y + radiusY)
       );
       if (pt) {
         this.walkTo(pt.x, pt.y, { playerControlled: false });
       } else {
         this.playAnim('sit', true);
       }
+    } else if (decision.type === 'follow_player' && this.playerFocusPt) {
+      const offsetX = (Math.random() - 0.5) * 90;
+      const offsetY = 24 + Math.random() * 44;
+      const walked = this.walkTo(this.playerFocusPt.x + offsetX, this.playerFocusPt.y + offsetY, {
+        playerControlled: false,
+        run: this.species === 'shiba',
+      });
+      if (!walked) this.playAnim('happy', true);
     } else if (decision.type === 'sit') {
       this.playAnim('sit', true);
     } else if (decision.type === 'sleep') {
@@ -550,7 +644,7 @@ export class PetEntity extends Phaser.GameObjects.Container {
       if (obj) {
         const tx = obj.x + (obj.interactOffset?.x ?? 0);
         const ty = obj.y + (obj.interactOffset?.y ?? 24);
-        this.walkTo(tx, ty, { playerControlled: false });
+        this.walkTo(tx, ty, { playerControlled: false, run: decision.objectId === 'pet_ball' && (this.species === 'shiba' || this.species === 'dog') });
       } else {
         this.playAnim('sit', true);
       }
@@ -559,38 +653,24 @@ export class PetEntity extends Phaser.GameObjects.Container {
 }
 
 /**
- * Registers all animation clips for a 4x2 (8-frame) pet sprite sheet.
- * Frame layout:
- *   0: Idle stand        1: Walk stride A
- *   2: Walk stride B     3: Sit
- *   4: Sleep curled      5: Eat lowered head
- *   6: Jump / Play       7: Petting / Happy lie
+ * Registers all 13 animation clips for a 4x2 (8-frame) pet sprite sheet.
+ * Frame layout matches `PET_SHEET_FRAME_MAP` in `petPersonality.ts` (shared with React Studio).
  */
 export function registerPetAnimations(scene: Phaser.Scene, sheetKey: string): void {
   if (!scene.textures.exists(sheetKey)) return;
-  const defs: ReadonlyArray<{ key: string; frames: number[]; frameRate: number; repeat: number }> = [
-    { key: `${sheetKey}_idle`, frames: [0], frameRate: 1, repeat: -1 },
-    { key: `${sheetKey}_walk`, frames: [1, 0, 2, 0], frameRate: 7, repeat: -1 },
-    { key: `${sheetKey}_run`, frames: [1, 6, 2, 6], frameRate: 10, repeat: -1 },
-    { key: `${sheetKey}_sit`, frames: [3], frameRate: 1, repeat: -1 },
-    { key: `${sheetKey}_sleep`, frames: [4], frameRate: 1, repeat: -1 },
-    { key: `${sheetKey}_eat`, frames: [5, 0], frameRate: 3, repeat: -1 },
-    { key: `${sheetKey}_play`, frames: [6, 1, 6, 2], frameRate: 6, repeat: -1 },
-    { key: `${sheetKey}_jump`, frames: [6], frameRate: 1, repeat: -1 },
-    { key: `${sheetKey}_happy`, frames: [7, 6], frameRate: 3, repeat: -1 },
-    { key: `${sheetKey}_petting`, frames: [7], frameRate: 1, repeat: -1 },
-    { key: `${sheetKey}_sad`, frames: [3], frameRate: 1, repeat: -1 },
-    { key: `${sheetKey}_bathe`, frames: [7, 3, 6], frameRate: 4, repeat: -1 },
-    { key: `${sheetKey}_fish`, frames: [3], frameRate: 1, repeat: -1 },
+  const states: ReadonlyArray<PetAnimState> = [
+    'idle', 'walk', 'run', 'sit', 'sleep', 'eat', 'play', 'jump', 'happy', 'petting', 'sad', 'bathe', 'fish',
   ];
 
-  for (const def of defs) {
-    if (scene.anims.exists(def.key)) continue;
+  for (const state of states) {
+    const key = `${sheetKey}_${state}`;
+    if (scene.anims.exists(key)) continue;
+    const def = PET_SHEET_FRAME_MAP[state] ?? PET_SHEET_FRAME_MAP.idle!;
     scene.anims.create({
-      key: def.key,
+      key,
       frames: scene.anims.generateFrameNumbers(sheetKey, { frames: def.frames }),
-      frameRate: def.frameRate,
-      repeat: def.repeat,
+      frameRate: def.fps,
+      repeat: -1,
     });
   }
 }
