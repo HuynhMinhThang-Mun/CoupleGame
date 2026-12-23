@@ -238,7 +238,7 @@ export const PetsScreen: React.FC = () => {
 
   if (pets.length === 0 || showAdopt) {
     return (
-      <div className="max-w-lg mx-auto px-3.5 pt-4 pb-24 space-y-4">
+      <div className="max-w-lg mx-auto px-3.5 safe-px pt-4 tg-page-pb space-y-4">
         <div className="card-cozy p-5 space-y-4 anim-pop">
           <div className="flex items-center justify-between">
             <div>
@@ -338,7 +338,7 @@ export const PetsScreen: React.FC = () => {
           : 'from-[#fff2f6] via-[#fffaf5] to-[#ebf7ee] dark:from-[#392434] dark:via-[#2a202a] dark:to-[#1e3127]';
 
   return (
-    <div className="max-w-lg mx-auto px-3.5 pt-3 pb-24 space-y-4">
+    <div className="max-w-lg mx-auto px-3.5 safe-px pt-3 tg-page-pb space-y-4">
       {/* Multi-pet switcher */}
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
         {pets.map((p) => (
@@ -704,11 +704,11 @@ export const PetsScreen: React.FC = () => {
 
       {/* Customize Modal */}
       {showStyle && activePet && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-3">
-          <form onSubmit={handleSaveStyle} className="w-full max-w-sm card-cozy p-5 space-y-4 anim-pop">
-            <div className="flex items-center justify-between">
+        <div className="tg-modal-backdrop">
+          <form onSubmit={handleSaveStyle} className="w-full max-w-sm card-cozy p-4 sm:p-5 space-y-4 anim-pop tg-modal-panel overflow-y-auto">
+            <div className="flex items-center justify-between shrink-0">
               <h2 className="text-base font-extrabold">Tùy chỉnh {activePet.name}</h2>
-              <button type="button" onClick={() => setShowStyle(false)}>
+              <button type="button" onClick={() => setShowStyle(false)} className="w-9 h-9 rounded-full grid place-items-center hover:bg-[var(--bg-surface-soft)]" aria-label="Đóng">
                 <X className="w-5 h-5" />
               </button>
             </div>

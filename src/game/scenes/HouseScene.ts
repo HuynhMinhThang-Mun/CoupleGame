@@ -62,6 +62,9 @@ export class HouseScene extends Phaser.Scene {
   private dragStartY = 0;
   private camStartScrollX = 0;
   private camStartScrollY = 0;
+  private lastPinchDist: number | null = null;
+  private lastCamMid: { x: number; y: number } = { x: HOUSE_WIDTH / 2, y: HOUSE_HEIGHT / 2 + 8 };
+  private lastViewportSize: { width: number; height: number } = { width: 0, height: 0 };
   private checkpointTimer = 0;
   private lastCheckpointSigs = new Map<string, string>();
   private saveSeq = 0;
@@ -125,6 +128,8 @@ export class HouseScene extends Phaser.Scene {
     cam.setZoom(this.getIdealZoom());
     this.applyCameraBounds();
     cam.centerOn(HOUSE_WIDTH / 2, HOUSE_HEIGHT / 2 + 8);
+    this.lastCamMid = { x: HOUSE_WIDTH / 2, y: HOUSE_HEIGHT / 2 + 8 };
+    this.lastViewportSize = { width: this.scale.width, height: this.scale.height };
     cam.fadeIn(320, 255, 248, 242);
 
     // 5. Partner cursor
@@ -401,6 +406,16 @@ export class HouseScene extends Phaser.Scene {
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
       if (this.isPointerOverHud(pointer)) return;
       soundEngine.unlock();
+      if (this.input.pointer1.isDown && this.input.pointer2.isDown) {
+        this.isDraggingCam = false;
+        this.lastPinchDist = Phaser.Math.Distance.Between(
+          this.input.pointer1.x,
+          this.input.pointer1.y,
+          this.input.pointer2.x,
+          this.input.pointer2.y
+        );
+        return;
+      }
       if (!this.editMode && !this.isDraggingFurniture) {
         this.isDraggingCam = true;
         this.dragStartX = pointer.x;
@@ -411,8 +426,23 @@ export class HouseScene extends Phaser.Scene {
     });
 
     this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => {
-      if (this.editMode || this.isDraggingFurniture || !this.isDraggingCam || !pointer.isDown) return;
       const cam = this.cameras.main;
+      if (this.input.pointer1.isDown && this.input.pointer2.isDown) {
+        const dist = Phaser.Math.Distance.Between(
+          this.input.pointer1.x,
+          this.input.pointer1.y,
+          this.input.pointer2.x,
+          this.input.pointer2.y
+        );
+        if (this.lastPinchDist && this.lastPinchDist > 8) {
+          cam.setZoom(Phaser.Math.Clamp(cam.zoom * (dist / this.lastPinchDist), this.minZoom, this.maxZoom));
+          this.applyCameraBounds();
+        }
+        this.lastPinchDist = dist;
+        return;
+      }
+      this.lastPinchDist = null;
+      if (this.editMode || this.isDraggingFurniture || !this.isDraggingCam || !pointer.isDown) return;
       const dx = (pointer.x - this.dragStartX) / cam.zoom;
       const dy = (pointer.y - this.dragStartY) / cam.zoom;
       cam.setScroll(this.camStartScrollX - dx, this.camStartScrollY - dy);
@@ -422,6 +452,7 @@ export class HouseScene extends Phaser.Scene {
       Phaser.Input.Events.POINTER_UP,
       (pointer: Phaser.Input.Pointer, currentlyOver: Phaser.GameObjects.GameObject[]) => {
         this.isDraggingCam = false;
+        this.lastPinchDist = null;
         if (this.isPointerOverHud(pointer)) return;
         if (currentlyOver.length > 0 || pointer.getDistance() > 14) return;
         if (this.editMode) {
@@ -440,6 +471,7 @@ export class HouseScene extends Phaser.Scene {
       (_p: Phaser.Input.Pointer, _o: Phaser.GameObjects.GameObject[], _dx: number, dy: number) => {
         const cam = this.cameras.main;
         cam.setZoom(Phaser.Math.Clamp(cam.zoom - dy * 0.001, this.minZoom, this.maxZoom));
+        this.applyCameraBounds();
       }
     );
   }
@@ -866,18 +898,58 @@ export class HouseScene extends Phaser.Scene {
     if (visW >= HOUSE_WIDTH && visH >= HOUSE_HEIGHT) {
       cam.removeBounds();
       cam.centerOn(HOUSE_WIDTH / 2, HOUSE_HEIGHT / 2 + 8);
-    } else {
-      cam.setBounds(0, 0, HOUSE_WIDTH, HOUSE_HEIGHT);
+      return;
+    }
+    const padX = visW > HOUSE_WIDTH ? (visW - HOUSE_WIDTH) / 2 : 0;
+    const padY = visH > HOUSE_HEIGHT ? (visH - HOUSE_HEIGHT) / 2 : 0;
+    cam.setBounds(-padX, -padY, HOUSE_WIDTH + padX * 2, HOUSE_HEIGHT + padY * 2);
+    if (visW > HOUSE_WIDTH) {
+      cam.centerOn(HOUSE_WIDTH / 2, cam.midPoint.y);
+    }
+    if (visH > HOUSE_HEIGHT) {
+      cam.centerOn(cam.midPoint.x, HOUSE_HEIGHT / 2 + 8);
     }
   }
 
   private onResize(): void {
+    if (this.isShuttingDown || !this.cameras?.main || !this.scale) return;
+    const w = this.scale.width;
+    const h = this.scale.height;
+    if (w <= 0 || h <= 0) return;
+
+    this.lastPinchDist = null;
+    const prevW = this.lastViewportSize.width || w;
+    const prevH = this.lastViewportSize.height || h;
+    const sizeChanged = Math.abs(w - prevW) > 1 || Math.abs(h - prevH) > 1;
+    const orientationFlipped = (prevH > prevW) !== (h > w);
+
+    const cam = this.cameras.main;
     this.updateZoomBounds();
-    if (this.cameras.main.zoom < this.minZoom) this.cameras.main.setZoom(this.minZoom);
+    const targetZoom = orientationFlipped
+      ? this.getIdealZoom()
+      : Phaser.Math.Clamp(cam.zoom, this.minZoom, this.maxZoom);
+    if (Math.abs(targetZoom - cam.zoom) > 0.001) {
+      cam.setZoom(targetZoom);
+    }
     this.applyCameraBounds();
+
+    const visW = w / cam.zoom;
+    const visH = h / cam.zoom;
+    if (sizeChanged && (visW < HOUSE_WIDTH || visH < HOUSE_HEIGHT)) {
+      const targetX = orientationFlipped ? HOUSE_WIDTH / 2 : this.lastCamMid.x || HOUSE_WIDTH / 2;
+      const targetY = orientationFlipped ? HOUSE_HEIGHT / 2 + 8 : this.lastCamMid.y || HOUSE_HEIGHT / 2 + 8;
+      cam.centerOn(targetX, targetY);
+      this.applyCameraBounds();
+    }
+    this.lastCamMid = { x: cam.midPoint.x, y: cam.midPoint.y };
+    this.lastViewportSize = { width: w, height: h };
   }
 
   override update(time: number, delta: number): void {
+    const cam = this.cameras.main;
+    if (cam && cam.width > 0 && cam.height > 0) {
+      this.lastCamMid = { x: cam.midPoint.x, y: cam.midPoint.y };
+    }
     for (const pet of this.pets.values()) {
       pet.update(time, delta);
     }

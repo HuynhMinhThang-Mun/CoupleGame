@@ -9,6 +9,41 @@ let activeGame: Phaser.Game | null = null;
 let activeParent: HTMLElement | null = null;
 let cleanupContextListeners: (() => void) | null = null;
 
+function measureContainerSize(target: HTMLElement): { width: number; height: number } {
+  const rect = target.getBoundingClientRect();
+  const rawW = rect.width || target.clientWidth || window.innerWidth || 800;
+  const rawH = rect.height || target.clientHeight || window.innerHeight || 600;
+  return {
+    width: Math.max(120, Math.round(rawW)),
+    height: Math.max(120, Math.round(rawH)),
+  };
+}
+
+/**
+ * Resize the existing Phaser 4.3.0 instance to match its parent container exactly.
+ * Never destroys/recreates the game or WebGL context.
+ */
+export function resizeTogetherGardenGame(
+  parent?: HTMLElement | null,
+  force = false
+): { width: number; height: number } | null {
+  if (!activeGame) return null;
+  const target = parent ?? activeParent;
+  if (!target) return null;
+  try {
+    const { width, height } = measureContainerSize(target);
+    const curW = Math.round(activeGame.scale.width || 0);
+    const curH = Math.round(activeGame.scale.height || 0);
+    if (force || curW !== width || curH !== height) {
+      activeGame.scale.resize(width, height);
+    }
+    activeGame.scale.refresh();
+    return { width, height };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Singleton-safe Phaser 4.3.0 game creator.
  * Guards against duplicate canvases under React 19 StrictMode double-mounts,
@@ -29,8 +64,7 @@ export function createTogetherGardenGame(parent: HTMLElement): Phaser.Game {
     parent.removeChild(parent.firstChild);
   }
 
-  const width = Math.max(320, parent.clientWidth || window.innerWidth || 800);
-  const height = Math.max(320, parent.clientHeight || window.innerHeight || 600);
+  const { width, height } = measureContainerSize(parent);
 
   const config: Phaser.Types.Core.GameConfig = {
     type: Phaser.AUTO, // WebGL with automatic Canvas fallback in Phaser 4.3
@@ -102,6 +136,8 @@ export function pauseTogetherGardenGame(): void {
   try {
     activeGame.loop.sleep();
     activeGame.input.enabled = false;
+    if (activeGame.input.touch) activeGame.input.touch.enabled = false;
+    if (activeGame.canvas) activeGame.canvas.style.touchAction = '';
   } catch {
     // ignore if shutting down
   }
@@ -114,14 +150,10 @@ export function resumeTogetherGardenGame(parent?: HTMLElement | null): void {
   if (!activeGame) return;
   try {
     activeGame.input.enabled = true;
+    if (activeGame.input.touch) activeGame.input.touch.enabled = true;
+    if (activeGame.canvas) activeGame.canvas.style.touchAction = 'none';
     activeGame.loop.wake();
-    const target = parent ?? activeParent;
-    if (target) {
-      const w = Math.max(320, target.clientWidth || window.innerWidth || 800);
-      const h = Math.max(320, target.clientHeight || window.innerHeight || 600);
-      activeGame.scale.resize(w, h);
-    }
-    activeGame.scale.refresh();
+    resizeTogetherGardenGame(parent ?? activeParent, true);
   } catch {
     // ignore if destroyed
   }

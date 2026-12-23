@@ -151,16 +151,26 @@ export const App: React.FC = () => {
       ) : !couple || hasPendingConfirm ? (
         <CoupleLinkScreen />
       ) : (
-        <div className="min-h-dvh bg-[var(--bg-page)]">
+        <div
+          className={
+            activeTab === 'world'
+              ? 'tg-world-app-shell bg-[var(--bg-page)]'
+              : 'tg-app-shell bg-[var(--bg-page)]'
+          }
+        >
           <TopHeader
+            compact={activeTab === 'world'}
             onOpenNotifications={() => setShowNotifs(true)}
             onOpenSettings={() => setShowSettings(true)}
           />
 
-          <main>
+          <main className={activeTab === 'world' ? 'flex-1 min-h-0 relative' : undefined}>
             <Suspense fallback={<LoadingSkeleton />}>
               {(worldMounted || activeTab === 'world') && (
-                <div className={activeTab === 'world' ? 'block' : 'hidden'} aria-hidden={activeTab !== 'world'}>
+                <div
+                  className={activeTab === 'world' ? 'w-full h-full' : 'hidden pointer-events-none'}
+                  aria-hidden={activeTab !== 'world'}
+                >
                   <GameWorldScreen isActive={activeTab === 'world'} />
                 </div>
               )}
@@ -172,7 +182,7 @@ export const App: React.FC = () => {
             </Suspense>
           </main>
 
-          <BottomNav />
+          <BottomNav docked={activeTab === 'world'} />
 
           {showNotifs && <NotificationsModal onClose={() => setShowNotifs(false)} />}
           {showSettings && <SettingsModal onClose={() => setShowSettings(false)} />}

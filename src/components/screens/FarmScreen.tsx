@@ -58,7 +58,7 @@ export const FarmScreen: React.FC = () => {
   const buyableItems = items.filter((i) => i.buy_price > 0);
 
   return (
-    <div className="max-w-lg mx-auto px-3.5 pt-3 pb-24 space-y-4">
+    <div className="max-w-lg mx-auto px-3.5 safe-px pt-3 tg-page-pb space-y-4">
       {/* Sub-navigation */}
       <div className="flex flex-wrap gap-1.5">
         {(
@@ -436,11 +436,11 @@ export const FarmScreen: React.FC = () => {
 
       {/* Plot Interaction Sheet */}
       {selectedPlot && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-3">
-          <div className="w-full max-w-sm card-cozy p-5 space-y-3.5 anim-pop">
-            <div className="flex items-center justify-between">
+        <div className="tg-modal-backdrop">
+          <div className="w-full max-w-sm card-cozy p-4 sm:p-5 space-y-3.5 anim-pop tg-modal-panel">
+            <div className="flex items-center justify-between shrink-0">
               <h2 className="text-base font-extrabold">Ô đất #{selectedPlot.plot_index + 1}</h2>
-              <button onClick={() => setSelectedPlotId(null)}>
+              <button onClick={() => setSelectedPlotId(null)} className="w-9 h-9 rounded-full grid place-items-center hover:bg-[var(--bg-surface-soft)]" aria-label="Đóng">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -482,7 +482,7 @@ export const FarmScreen: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+              <div className="space-y-2 flex-1 min-h-0 overflow-y-auto pr-1">
                 <p className="text-xs font-bold text-[var(--text-secondary)]">Chọn hạt giống để gieo:</p>
                 {crops.map((c) => {
                   const qty = inventories[c.seed_item_id] ?? 0;

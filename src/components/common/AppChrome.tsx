@@ -22,10 +22,11 @@ import { useGameStore } from '@/stores/useGameStore';
 import type { AppTab } from '@/types/game';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 
-export const TopHeader: React.FC<{ onOpenNotifications: () => void; onOpenSettings: () => void }> = ({
-  onOpenNotifications,
-  onOpenSettings,
-}) => {
+export const TopHeader: React.FC<{
+  compact?: boolean;
+  onOpenNotifications: () => void;
+  onOpenSettings: () => void;
+}> = ({ compact = false, onOpenNotifications, onOpenSettings }) => {
   const couple = useGameStore((s) => s.couple);
   const syncStatus = useGameStore((s) => s.syncStatus);
   const queueLen = useGameStore((s) => s.offlineQueue.length);
@@ -40,10 +41,12 @@ export const TopHeader: React.FC<{ onOpenNotifications: () => void; onOpenSettin
 
   return (
     <header
-      className="sticky top-0 z-30 safe-pt px-3 pb-2.5 backdrop-blur-md border-b border-[var(--border-soft)]"
+      className={`sticky top-0 z-30 shrink-0 safe-pt safe-px backdrop-blur-md border-b border-[var(--border-soft)] ${
+        compact ? 'tg-world-header pb-1.5' : 'pb-2.5'
+      }`}
       style={{ backgroundColor: 'var(--bg-glass)' }}
     >
-      <div className="max-w-lg mx-auto flex items-center justify-between gap-2">
+      <div className="max-w-4xl mx-auto flex items-center justify-between gap-2">
         {/* Economy & Level */}
         <div className="flex items-center gap-1.5 min-w-0">
           <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--bg-surface-butter)] border border-[var(--border-soft)] text-xs font-extrabold text-[var(--accent-amber)]">
@@ -103,7 +106,7 @@ export const TopHeader: React.FC<{ onOpenNotifications: () => void; onOpenSettin
 
           <button
             onClick={cycleTheme}
-            className="w-8 h-8 rounded-full grid place-items-center bg-[var(--bg-surface)] border border-[var(--border-soft)] text-[var(--text-secondary)]"
+            className="w-9 h-9 sm:w-8 sm:h-8 tg-touch-target rounded-full grid place-items-center bg-[var(--bg-surface)] border border-[var(--border-soft)] text-[var(--text-secondary)] shrink-0"
             aria-label="Đổi giao diện sáng/tối"
           >
             {themeMode === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -111,7 +114,7 @@ export const TopHeader: React.FC<{ onOpenNotifications: () => void; onOpenSettin
 
           <button
             onClick={onOpenNotifications}
-            className="relative w-8 h-8 rounded-full grid place-items-center bg-[var(--bg-surface)] border border-[var(--border-soft)] text-[var(--text-secondary)]"
+            className="relative w-9 h-9 sm:w-8 sm:h-8 tg-touch-target rounded-full grid place-items-center bg-[var(--bg-surface)] border border-[var(--border-soft)] text-[var(--text-secondary)] shrink-0"
             aria-label="Thông báo"
           >
             <Bell className="w-4 h-4" />
@@ -124,7 +127,7 @@ export const TopHeader: React.FC<{ onOpenNotifications: () => void; onOpenSettin
 
           <button
             onClick={onOpenSettings}
-            className="w-8 h-8 rounded-full grid place-items-center bg-[var(--bg-surface)] border border-[var(--border-soft)] text-[var(--text-secondary)]"
+            className="w-9 h-9 sm:w-8 sm:h-8 tg-touch-target rounded-full grid place-items-center bg-[var(--bg-surface)] border border-[var(--border-soft)] text-[var(--text-secondary)] shrink-0"
             aria-label="Cài đặt & Tài khoản"
             title="Cài đặt & Tài khoản"
           >
@@ -145,7 +148,7 @@ const TABS: { key: AppTab; label: string; icon: React.ComponentType<{ className?
   { key: 'house', label: 'Nhà', icon: Home },
 ];
 
-export const BottomNav: React.FC = () => {
+export const BottomNav: React.FC<{ docked?: boolean }> = ({ docked = false }) => {
   const activeTab = useGameStore((s) => s.activeTab);
   const setActiveTab = useGameStore((s) => s.setActiveTab);
   const unreadMsg = useGameStore(
@@ -154,35 +157,37 @@ export const BottomNav: React.FC = () => {
 
   return (
     <nav
-      className="fixed bottom-0 inset-x-0 z-30 safe-pb border-t border-[var(--border-soft)] backdrop-blur-md"
+      className={`${
+        docked ? 'relative shrink-0' : 'fixed bottom-0 inset-x-0'
+      } z-30 safe-pb safe-px border-t border-[var(--border-soft)] backdrop-blur-md`}
       style={{ backgroundColor: 'var(--bg-glass)' }}
       aria-label="Điều hướng chính"
     >
-      <div className="max-w-lg mx-auto grid grid-cols-6 px-0.5 pt-1.5">
+      <div className="max-w-2xl mx-auto grid grid-cols-6 gap-0.5 pt-1">
         {TABS.map(({ key, label, icon: Icon }) => {
           const active = activeTab === key;
           return (
             <button
               key={key}
               onClick={() => setActiveTab(key)}
-              className={`relative flex flex-col items-center gap-0.5 py-1.5 rounded-2xl transition-colors ${
+              className={`tg-world-nav-item relative flex flex-col items-center justify-center gap-0.5 py-1 rounded-2xl transition-colors min-w-0 min-h-[44px] ${
                 active ? 'text-[var(--accent-pink)]' : 'text-[var(--text-muted)]'
               }`}
               aria-current={active ? 'page' : undefined}
             >
               <span
-                className={`p-1.5 rounded-2xl transition-all ${
+                className={`tg-world-nav-icon-wrap relative p-1.5 rounded-2xl transition-all ${
                   active ? 'bg-[var(--accent-pink-soft)] scale-105' : ''
                 }`}
               >
-                <Icon className="w-5 h-5" />
+                <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
+                {key === 'couple' && unreadMsg > 0 && (
+                  <span className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-[var(--accent-pink)]" />
+                )}
               </span>
-              <span className={`text-[10px] leading-none ${active ? 'font-extrabold' : 'font-semibold'}`}>
+              <span className={`text-[10px] leading-none truncate max-w-full ${active ? 'font-extrabold' : 'font-semibold'}`}>
                 {label}
               </span>
-              {key === 'couple' && unreadMsg > 0 && (
-                <span className="absolute top-1 right-4 w-2 h-2 rounded-full bg-[var(--accent-pink)]" />
-              )}
             </button>
           );
         })}
@@ -197,7 +202,7 @@ export const ToastStack: React.FC = () => {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed top-16 inset-x-3 z-50 flex flex-col items-center gap-2 pointer-events-none">
+    <div className="fixed tg-toast-offset z-50 flex flex-col items-center gap-2 pointer-events-none">
       {toasts.map((t) => (
         <div
           key={t.id}
@@ -253,7 +258,7 @@ export const PwaUpdateBanner: React.FC = () => {
   if (!show) return null;
 
   return (
-    <div className="fixed bottom-20 inset-x-3 z-50 max-w-md mx-auto card-cozy p-3 flex items-center justify-between gap-3 border-[var(--accent-pink)] anim-pop">
+    <div className="fixed tg-pwa-banner-offset z-50 max-w-md mx-auto card-cozy p-3 flex items-center justify-between gap-3 border-[var(--accent-pink)] anim-pop">
       <div className="text-xs">
         <p className="font-extrabold text-[var(--text-primary)]">Có phiên bản mới ✨</p>
         <p className="text-[var(--text-secondary)]">Cập nhật để nhận tính năng mới (không mất dữ liệu).</p>
