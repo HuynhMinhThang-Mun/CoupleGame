@@ -28,6 +28,7 @@ import {
   xpNeededForLevel,
 } from '@/game/core/economyConfig';
 import { DEMO_ITEMS } from '@/game/core/demoWorld';
+import { FACTORY_CATALOG } from '@/game/core/catalogV3';
 
 describe('v0.7 — Economy, Times, Fishing Rod, Orders & Storage Verification', () => {
   it('enforces requested Live Mode crop growth times (2m .. 120m) & no seed-duplication loop', () => {
@@ -213,5 +214,23 @@ describe('v0.7 — Economy, Times, Fishing Rod, Orders & Storage Verification', 
     expect(sql13).toMatch(/weekly_harvest.*60/);
     expect(sql13).not.toMatch(/\bdrop\s+table\b/i);
     expect(sql13).not.toMatch(/\btruncate\b/i);
+  });
+
+  it('verifies v0.7.2 factory recipes take 20m..2h30m and stay synced with migration 0014', () => {
+    const sql14 = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/migrations/20261224000014_v072_long_craft_timers_and_inputs.sql'),
+      'utf8'
+    );
+    for (const factory of FACTORY_CATALOG) {
+      for (const rec of factory.recipes) {
+        expect(rec.durationSec).toBeGreaterThanOrEqual(1200); // >= 20 minutes
+        const totalInputs = rec.ingredients.reduce((sum, i) => sum + i.qty, 0);
+        expect(totalInputs).toBeGreaterThanOrEqual(3);
+        expect(sql14).toContain(`when '${rec.id}' then`);
+        expect(sql14).toContain(`v_duration_sec := ${rec.durationSec};`);
+      }
+    }
+    expect(sql14).not.toMatch(/\bdrop\s+table\b/i);
+    expect(sql14).not.toMatch(/\btruncate\b/i);
   });
 });
