@@ -54,6 +54,7 @@ npm run test:e2e
 - [docs/PROJECT_AUDIT.md](docs/PROJECT_AUDIT.md) — Kiểm toán kiến trúc & lỗi thực tế của codebase.
 - [docs/DATABASE_ARCHITECTURE.md](docs/DATABASE_ARCHITECTURE.md) — Sơ đồ 33 bảng, quan hệ, RLS & cơ chế chống gian lận/chống trùng lặp.
 - [docs/SETUP_AND_DEPLOY.md](docs/SETUP_AND_DEPLOY.md) — Hướng dẫn từng bước tạo Supabase miễn phí, chạy migration, bật Push & triển khai lên Cloudflare Pages.
+- [docs/NOTIFICATION_ENGINE.md](docs/NOTIFICATION_ENGINE.md) — Kiến trúc Notification Center, Push Outbox, Background Engine (`pg_cron` + `pg_net`), Edge Function `send-push` v2 & hướng dẫn triển khai.
 - [docs/INSTALL_ANDROID_IOS.md](docs/INSTALL_ANDROID_IOS.md) — Hướng dẫn cài app lên Android, iPhone & cách xử lý khi cập nhật phiên bản.
 - [PROJECT_STATUS.md](PROJECT_STATUS.md) — Trạng thái chi tiết từng hạng mục.
 - [CHANGELOG.md](CHANGELOG.md) — Nhật ký thay đổi.

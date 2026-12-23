@@ -56,6 +56,7 @@ const requiredTables = [
   'minigame_sessions',
   'notifications',
   'push_subscriptions',
+  'push_deliveries',
 ];
 
 const createdTables = [...allSql.matchAll(/create table if not exists public\.([a-z0-9_]+)/gi)].map(
@@ -121,6 +122,42 @@ for (const file of [...walk(path.join(root, 'src')), ...walk(path.join(root, 'pu
   for (const pat of forbiddenPatterns) {
     if (pat.test(content)) {
       errors.push(`Potential secret leak (${pat}) in ${path.relative(root, file)}`);
+    }
+  }
+}
+
+// 6. Verify send-push Edge Function never falls back from ANON KEY to SERVICE ROLE KEY
+const sendPushPath = path.join(root, 'supabase', 'functions', 'send-push', 'index.ts');
+if (fs.existsSync(sendPushPath)) {
+  const sp = fs.readFileSync(sendPushPath, 'utf8');
+  if (/SUPABASE_ANON_KEY[^\n]*\?\?\s*serviceKey/i.test(sp) || /anonKey[^\n]*\?\?\s*serviceKey/i.test(sp)) {
+    errors.push('send-push MUST NOT fall back from SUPABASE_ANON_KEY to SUPABASE_SERVICE_ROLE_KEY!');
+  }
+  if (/['"]Access-Control-Allow-Origin['"]\s*:\s*['"]\*['"]/i.test(sp)) {
+    errors.push('send-push MUST NOT use wildcard Access-Control-Allow-Origin: *');
+  }
+  if (!/x-push-webhook-secret/i.test(sp)) {
+    errors.push('send-push must authenticate internal dispatch via x-push-webhook-secret');
+  }
+}
+
+// 7. Verify internal background engine functions are revoked from PUBLIC/anon/authenticated
+const mig15Path = path.join(root, 'supabase', 'migrations', '20261224000015_notification_engine_and_push.sql');
+if (fs.existsSync(mig15Path)) {
+  const m15 = fs.readFileSync(mig15Path, 'utf8');
+  const requiredRevokes = [
+    '_sync_pet_care_alerts_internal',
+    '_sync_ready_farm_and_factory_alerts_internal',
+    'run_background_notification_engine',
+    '_claim_push_deliveries',
+    '_complete_push_delivery',
+    '_record_push_subscription_result',
+    '_notify_push_dispatcher',
+  ];
+  for (const fn of requiredRevokes) {
+    const pat = new RegExp(`revoke\\s+all\\s+on\\s+function\\s+public\\.${fn}\\b[\\s\\S]*?from\\s+public,\\s*anon,\\s*authenticated`, 'i');
+    if (!pat.test(m15)) {
+      errors.push(`Missing REVOKE ALL ... FROM public, anon, authenticated for public.${fn} in migration 0015`);
     }
   }
 }

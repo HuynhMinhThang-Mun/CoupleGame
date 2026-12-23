@@ -21,6 +21,8 @@ export const CoupleScreen: React.FC = () => {
   const setMood = useGameStore((s) => s.setMood);
   const sendLoveMessage = useGameStore((s) => s.sendLoveMessage);
   const markMessagesRead = useGameStore((s) => s.markMessagesRead);
+  const notificationNavRequest = useGameStore((s) => s.notificationNavRequest);
+  const clearNotificationNavRequest = useGameStore((s) => s.clearNotificationNavRequest);
   const createDiary = useGameStore((s) => s.createDiary);
   const deleteDiary = useGameStore((s) => s.deleteDiary);
   const answerQuestion = useGameStore((s) => s.answerQuestion);
@@ -60,6 +62,14 @@ export const CoupleScreen: React.FC = () => {
       void markMessagesRead();
     }
   }, [subTab, markMessagesRead]);
+
+  useEffect(() => {
+    if (!notificationNavRequest || notificationNavRequest.tab !== 'couple') return;
+    if (notificationNavRequest.subTab) {
+      setSubTab(notificationNavRequest.subTab);
+    }
+    clearNotificationNavRequest();
+  }, [notificationNavRequest, clearNotificationNavRequest]);
 
   const startMemoryGame = async () => {
     setGameLoading(true);

@@ -219,6 +219,9 @@ export interface UIToEngineEvents {
   'decoration:saveResult': { requestId: string; ok: boolean; decoration?: Decoration; error?: string };
   'farm:setTool': { tool: FarmToolMode; cropId?: string };
   'pet:focus': { petId: string; careAction?: 'feed' | 'bathe' | 'sleep' };
+  'farm:focusPlot': { plotId?: string; plotIndex?: number };
+  'pen:focus': { penId?: string; animalId?: string };
+  'factory:focus': { factoryId: import('./catalogV3').FactoryId };
   'world:toggleBuildEdit': { enabled: boolean };
   'world:startPlacement': { buildingId: string };
   'world:cancelPlacement': undefined;

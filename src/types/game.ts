@@ -279,6 +279,57 @@ export interface QuestionAnswer {
   created_at: string;
 }
 
+export type NotificationRoute =
+  | 'mailbox'
+  | 'pet'
+  | 'farm_plot'
+  | 'animal_pen'
+  | 'factory'
+  | 'orders'
+  | 'coop'
+  | 'world';
+
+export interface NotificationMetadata {
+  route?: NotificationRoute;
+  tag?: string;
+  pet_id?: string;
+  pet_name?: string;
+  care_action?: 'feed' | 'bathe' | 'sleep';
+  plot_id?: string;
+  plot_index?: number;
+  crop_id?: string;
+  crop_name?: string;
+  animal_id?: string;
+  pen_id?: string;
+  species?: string;
+  product_item_id?: string;
+  factory_id?: 'feed_mill' | 'bakery' | 'dairy' | 'jam';
+  job_id?: string;
+  output_item_id?: string;
+  message_id?: string;
+  sender_id?: string;
+  ready_at?: string;
+  test?: boolean;
+  [key: string]: unknown;
+}
+
+export interface NotificationNavigationRequest {
+  ts: number;
+  route: NotificationRoute;
+  tab: AppTab;
+  subTab?: 'mailbox' | 'diary' | 'questions' | 'minigame';
+  petId?: string;
+  careAction?: 'feed' | 'bathe' | 'sleep';
+  plotId?: string;
+  plotIndex?: number;
+  penId?: string;
+  animalId?: string;
+  factoryId?: 'feed_mill' | 'bakery' | 'dairy' | 'jam';
+  jobId?: string;
+  messageId?: string;
+  openOrders?: boolean;
+}
+
 export interface AppNotification {
   id: string;
   couple_id: string;
@@ -286,8 +337,9 @@ export interface AppNotification {
   kind: string;
   title_vi: string;
   body_vi: string;
+  dedupe_key?: string;
   is_read: boolean;
-  metadata?: Record<string, unknown>;
+  metadata?: NotificationMetadata;
   created_at: string;
 }
 

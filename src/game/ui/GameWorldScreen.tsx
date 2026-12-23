@@ -164,6 +164,8 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const syncPetCareAlerts = useGameStore((s) => s.syncPetCareAlerts);
   const focusPetRequest = useGameStore((s) => s.focusPetRequest);
   const clearFocusPetRequest = useGameStore((s) => s.clearFocusPetRequest);
+  const notificationNavRequest = useGameStore((s) => s.notificationNavRequest);
+  const clearNotificationNavRequest = useGameStore((s) => s.clearNotificationNavRequest);
   const pushToast = useGameStore((s) => s.pushToast);
 
   // Local demo sandbox state (ONLY active if demoOnly=true)
@@ -264,12 +266,44 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   useEffect(() => {
     if (!focusPetRequest) return;
     setSelectedPetId(focusPetRequest.petId);
+    setActiveScene('yard');
+    uiEvents.emit('world:switchScene', { scene: 'yard' });
     uiEvents.emit('pet:focus', {
       petId: focusPetRequest.petId,
       careAction: focusPetRequest.careAction,
     });
     clearFocusPetRequest();
   }, [focusPetRequest, clearFocusPetRequest]);
+
+  // Consume generalized notification navigation requests (farm plot, pen, factory, orders)
+  useEffect(() => {
+    if (!notificationNavRequest || notificationNavRequest.tab !== 'world') return;
+    const req = notificationNavRequest;
+    setActiveScene('yard');
+    uiEvents.emit('world:switchScene', { scene: 'yard' });
+
+    if (req.route === 'farm_plot') {
+      uiEvents.emit('farm:focusPlot', {
+        plotId: req.plotId,
+        plotIndex: req.plotIndex,
+      });
+    } else if (req.route === 'animal_pen') {
+      uiEvents.emit('pen:focus', {
+        penId: req.penId,
+        animalId: req.animalId,
+      });
+      if (req.penId) {
+        setStationTray({ kind: 'pen', penId: req.penId as PenId });
+      }
+    } else if (req.route === 'factory' && req.factoryId) {
+      uiEvents.emit('factory:focus', { factoryId: req.factoryId });
+      setOpenFactoryId(req.factoryId);
+    } else if (req.route === 'orders' || req.openOrders) {
+      setShowOrdersModal(true);
+    }
+
+    clearNotificationNavRequest();
+  }, [notificationNavRequest, clearNotificationNavRequest]);
 
   // Periodic server-side anti-spam pet care alert sync (both partners notified once per cycle)
   useEffect(() => {

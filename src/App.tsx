@@ -12,6 +12,7 @@ import {
 } from '@/components/common/AppChrome';
 import { NotificationsModal, SettingsModal } from '@/components/common/SettingsModal';
 import { getSupabase } from '@/lib/supabase';
+import { parseNotificationUrl } from '@/lib/notifications';
 
 const GameWorldScreen = lazy(() =>
   import('@/game/ui/GameWorldScreen').then((m) => ({ default: m.GameWorldScreen }))
@@ -116,12 +117,54 @@ export const App: React.FC = () => {
     window.addEventListener('offline', handleOffline);
     document.addEventListener('visibilitychange', handleVisibility);
 
+    // Handle notification navigation messages sent from Service Worker when app is open
+    const handleSwMessage = (event: MessageEvent) => {
+      const data = event.data as {
+        type?: string;
+        payload?: { url?: string; notification_id?: string };
+      } | null;
+      if (!data || data.type !== 'NOTIFICATION_NAVIGATE' || !data.payload) return;
+      if (data.payload.notification_id) {
+        void useGameStore.getState().markNotificationRead(data.payload.notification_id);
+      }
+      if (typeof data.payload.url === 'string') {
+        const target = parseNotificationUrl(data.payload.url);
+        if (target) useGameStore.getState().applyResolvedNotificationTarget(target);
+      }
+    };
+    navigator.serviceWorker?.addEventListener?.('message', handleSwMessage);
+
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
       document.removeEventListener('visibilitychange', handleVisibility);
+      navigator.serviceWorker?.removeEventListener?.('message', handleSwMessage);
     };
   }, [initialize, setOnline, refreshBootstrap]);
+
+  // Handle notification deep-link query params when app opens from closed state
+  useEffect(() => {
+    if (!couple || hasPendingConfirm) return;
+    const target = parseNotificationUrl(window.location.search);
+    if (!target) return;
+    useGameStore.getState().applyResolvedNotificationTarget(target);
+    const url = new URL(window.location.href);
+    for (const key of [
+      'notif_route',
+      'pet_id',
+      'care_action',
+      'plot_id',
+      'plot_index',
+      'pen_id',
+      'animal_id',
+      'factory_id',
+      'job_id',
+      'message_id',
+    ]) {
+      url.searchParams.delete(key);
+    }
+    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+  }, [couple, hasPendingConfirm]);
 
   return (
     <ErrorBoundary>
