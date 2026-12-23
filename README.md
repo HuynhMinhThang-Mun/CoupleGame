@@ -2,7 +2,7 @@
 
 Trò chơi mô phỏng 2D tương tác dành riêng cho **hai người yêu nhau** với hai tài khoản độc lập, cùng chăm sóc thú cưng hoạt ảnh thật (Mèo **Mochi**, Chó Shiba **Bơ**), làm nông trại, bài trí nhà cửa và lưu giữ kỷ niệm.
 
-- **Game Engine**: **Phaser 4.3.0** (`Phaser.AUTO` WebGL + Canvas fallback), 43 sprite PNG trong suốt RGBA, pathfinding A*, va chạm, camera pinch/wheel zoom, âm thanh Web Audio cozy.
+- **Game Engine**: **Phaser 4.3.0** (`Phaser.AUTO` WebGL + Canvas fallback), thế giới **2.5D Isometric 3/4** (sprite màu nước RGBA, 6 sprite sheet thú cưng tách biệt gồm `dog` & `shiba`, pathfinding A*, occlusion fade, camera pinch/wheel zoom, âm thanh Web Audio cozy).
 - **Application Shell**: React 19 + TypeScript + Vite 6 + Tailwind CSS v4 + Zustand + IndexedDB PWA (giữ nguyên toàn bộ tính năng Auth, Couple Linking, Quản lý, Hộp thư, Nhật ký, Nhiệm vụ).
 - **Nền tảng**: Progressive Web App (PWA) cài trực tiếp lên **Android** và **iPhone**. Kiến trúc sẵn sàng đóng gói **Capacitor** (`capacitor.config.ts`).
 - **Backend**: **Supabase Free Tier** (Auth + PostgreSQL 38 bảng/38 RLS + 15 migrations + Realtime Postgres Changes, Broadcast & Presence + Edge Functions).

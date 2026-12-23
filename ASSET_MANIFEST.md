@@ -2,11 +2,15 @@
 
 Tất cả tài nguyên đồ họa 2D đều có nền trong suốt RGBA (`PNG`), không dính nền trắng, được tối ưu kích thước và lưu tại `public/game-assets/`.
 
-## 1. Sprite Sheets Thú Cưng (Có hoạt ảnh)
+## 1. Sprite Sheets Thú Cưng (Có hoạt ảnh — 6 loài tách biệt hoàn toàn)
 | Tài sản | Đường dẫn | Kích thước | Số frame | Nguồn | Giấy phép | Scene |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `cat_sheet` (Mèo cam kem) | `public/game-assets/pets/cat_sheet.png` | 640×320 (8 frame 160×160) | 8 (4×2 bottom-aligned) | Antigravity AI (`image-generator`) + xử lý alpha flood-fill | Tự tạo cho dự án (Commercial-safe) | YardScene, HouseScene |
-| `dog_sheet` (Chó Shiba kem) | `public/game-assets/pets/dog_sheet.png` | 640×320 (8 frame 160×160) | 8 (4×2 bottom-aligned) | Antigravity AI (`image-generator`) + xử lý alpha flood-fill | Tự tạo cho dự án (Commercial-safe) | YardScene, HouseScene |
+| `cat_sheet` (Mèo Mơ cam kem) | `public/game-assets/pets/cat_sheet.png` | 640×320 (8 frame 160×160) | 8 (4×2 bottom-aligned) | Antigravity AI (`image-generator`) + xử lý alpha flood-fill | Tự tạo cho dự án (Commercial-safe) | YardScene, HouseScene, PetsScreen |
+| `dog_sheet` (Cún Bông tai cụp kem-mật) | `public/game-assets/pets/dog_sheet.png` | 640×320 (8 frame 160×160) | 8 (4×2 bottom-aligned) | Antigravity AI (`image-generator`) + `scripts/process-2.5d-assets.mjs` | Tự tạo cho dự án (Commercial-safe) | YardScene, HouseScene, PetsScreen |
+| `shiba_sheet` (Shiba Vàng tai nhọn đuôi xoăn) | `public/game-assets/pets/shiba_sheet.png` | 640×320 (8 frame 160×160) | 8 (4×2 bottom-aligned) | Antigravity AI (`image-generator`) + xử lý alpha flood-fill | Tự tạo cho dự án (Commercial-safe) | YardScene, HouseScene, PetsScreen |
+| `bunny_sheet` (Thỏ Kem) | `public/game-assets/pets/bunny_sheet.png` | 640×320 (8 frame 160×160) | 8 (4×2 bottom-aligned) | Antigravity AI (`image-generator`) + xử lý alpha flood-fill | Tự tạo cho dự án (Commercial-safe) | YardScene, HouseScene, PetsScreen |
+| `panda_sheet` (Gấu Trúc) | `public/game-assets/pets/panda_sheet.png` | 640×320 (8 frame 160×160) | 8 (4×2 bottom-aligned) | Antigravity AI (`image-generator`) + xử lý alpha flood-fill | Tự tạo cho dự án (Commercial-safe) | YardScene, HouseScene, PetsScreen |
+| `fox_sheet` (Cáo Nhỏ) | `public/game-assets/pets/fox_sheet.png` | 640×320 (8 frame 160×160) | 8 (4×2 bottom-aligned) | Antigravity AI (`image-generator`) + xử lý alpha flood-fill | Tự tạo cho dự án (Commercial-safe) | YardScene, HouseScene, PetsScreen |
 
 ## 2. Công trình, Thiên nhiên & Vật nuôi (AI Hand-Painted → Cutout RGBA)
 | Tài sản | Đường dẫn | Kích thước | Dung lượng | Nguồn | Scene |

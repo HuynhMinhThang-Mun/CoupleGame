@@ -2,6 +2,30 @@
 
 Mọi thay đổi quan trọng của dự án đều được ghi nhận tại đây.
 
+## [0.8.0-alpha] - 2026-12-24 — 2.5D Isometric World Overhaul (`feat/2.5d-isometric-world-overhaul`)
+
+### Kiến trúc 2.5D & Hệ thống tọa độ
+- Thêm **`src/game/core/isometricCoords.ts`** (thuần TypeScript, 100% unit-testable): `cartesianToIsometric()`, `isometricToCartesian()`, `worldToScreen()`, `screenToWorld()`, `worldToIsoTile()`, `isoTileToWorld()`, `snapToIsoGrid()`, `computeIsoDepth()`, `isEntityBehindOccluder()`, `DEPTH_LAYERS` và lớp tương thích dữ liệu cũ (`legacyToLogical()` / `logicalToLegacy()`) bảo toàn nguyên vẹn `world_x`/`world_y` trên Supabase.
+- Nâng cấp **`src/game/world/TerrainGenerator.ts`**: lưới cỏ Isometric 2:1, bậc đồi phía Bắc, sàn gỗ **Pet Spa Deck** nâng nổi, quảng trường **Artisan Plaza** lát gạch kim cương Isometric, thềm ruộng **Farm Garden Bed Terrace** viền gỗ dày có cọc góc, hồ sen khoét sâu có gờ đất & viền bọt nước, vệt nắng xiên trong `HouseScene`.
+- Nâng cấp **`YardScene.ts`**: lưới kim cương Isometric khi bật chế độ `Sắp xếp`, depth sorting theo chân tiếp đất kèm tie-breaker ngang, **occlusion fade** tự động khi thú cưng đi phía sau cây cao/nhà chính/kho/bảng đơn/quầy hàng.
+
+### Tài nguyên vẽ tay 3/4 Isometric (20 assets mới/nâng cấp)
+- Tách riêng **`dog_sheet.png`** (cún tai cụp kem-mật mới) và **`shiba_sheet.png`** (Shiba Inu tai nhọn đuôi xoăn) — cả **6 loài** có hình dáng tách biệt hoàn toàn.
+- Nâng cấp sprite màu nước 3/4 đồng bộ (`prop_delivery_truck`, `prop_barn_storage`, `plot_dry`, `plot_wet`, `plot_locked`, `prop_order_board`, `prop_farm_tool_station`, `prop_food_bowl`, `prop_water_bowl`, `prop_pet_bed`, `prop_ball`, `prop_scratch_post`, `prop_picnic`, `furn_sofa`, `furn_bed`, `furn_table`, `furn_wardrobe`, `furn_lamp`, `furn_kitchen`).
+- Bổ sung script tái tạo **`scripts/process-2.5d-assets.mjs`**.
+
+### Đồng bộ Thú cưng, Phụ kiện & AI tính cách
+- Thêm **`src/game/pets/petPersonality.ts`** làm nguồn dữ liệu duy nhất cho cả Phaser 4 và React Studio: sprite sheet, tốc độ, tỷ lệ, điểm neo phụ kiện, bảng màu và trọng số AI riêng cho 6 loài (`dog`, `shiba`, `cat`, `bunny`, `panda`, `fox`).
+- Thay thế SVG phẳng trong `PetAvatar` (`GameArt.tsx`) bằng **cùng bộ sprite sheet 2.5D có hoạt ảnh** như trong vườn/nhà.
+- Chuyển phụ kiện (`acc_bow_pink`, `acc_scarf_mint`, `acc_crown_gold`) sang vector đồng nhất đa nền tảng trên cả `PetEntity` (Phaser Graphics) và `PetAvatar` (inline SVG).
+- Nâng cấp **`PetStateMachine.ts`** với hồ sơ tính cách theo loài, tìm bồn tắm khi bẩn, và phản ứng đi theo người chơi (`follow_player`) đối với `dog`/`shiba`.
+- Nâng cấp **`PetsScreen.tsx`** thành khu chăm sóc **Pet Interactive Studio** có đạo cụ tương tác trực tiếp (bát ăn, bóng, bồn tắm, nệm ngủ), xem tính cách loài và chọn phụ kiện trong modal tùy chỉnh.
+
+### Tối ưu PWA & Kiểm thử
+- Loại `game-assets/sprites/**` và `game-assets/pets/**` khỏi install-time precache (`vite.config.ts`), bổ sung runtime `CacheFirst` route `/game-assets/` trong `src/sw.ts` để giữ gói cài đặt nhẹ dưới giới hạn 6 MiB nhưng vẫn lưu offline bền vững sau lần tải đầu.
+- Bổ sung bộ test **`tests/unit/isometric25d.test.ts`** (13 tests) và cập nhật `tests/unit/gameArt.test.tsx`.
+- Tài liệu mới: `docs/2.5D_WORLD_ARCHITECTURE.md`, `docs/2.5D_ASSET_PIPELINE.md`, `docs/2.5D_QA_REPORT.md`.
+
 ## [0.6.0] - 2026-12-23 — Hay Day Gameplay Overhaul (P0–P3)
 
 ### P0 — Sửa lỗi lưu vị trí nội thất & thú cưng chuyển scene

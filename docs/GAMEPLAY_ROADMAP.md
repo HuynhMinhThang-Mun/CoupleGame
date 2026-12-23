@@ -1,6 +1,7 @@
 # GAMEPLAY ROADMAP — COUPLEGAME (Hay Day-Inspired Couple Farm Simulator)
 
-> Phiên bản hiện tại: **v0.6.0 — Hay Day Gameplay Overhaul & Free Building Placement** (hoàn thành các mục Milestone 1–3 + P0–P3 trên branch `feat/v0.6-hayday-overhaul`).
+> Phiên bản hiện tại: **v0.8.0-alpha — 2.5D Isometric World Overhaul** (nhánh `feat/2.5d-isometric-world-overhaul`, xây trên nền `v0.7.3` `8a6dc20`).
+> Xem chi tiết kiến trúc và pipeline tại `docs/2.5D_WORLD_ARCHITECTURE.md`, `docs/2.5D_ASSET_PIPELINE.md`, và `docs/2.5D_QA_REPORT.md`.
 > Nguyên tắc: Ưu tiên **1 vòng gameplay nông trại hoàn chỉnh, thật sự lưu server & đồng bộ 2 người** thay vì nhiều UI placeholder.
 
 ---

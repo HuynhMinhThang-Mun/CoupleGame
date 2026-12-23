@@ -1,8 +1,16 @@
 # PROJECT STATUS — TOGETHER GARDEN
 
-Cập nhật lần cuối: `2026-12-23` (Sau đợt **Pre-Major Update Full System QA & Stabilization** trên `audit/pre-major-update-stabilization`)
+Cập nhật lần cuối: `2026-12-24` (Đợt **2.5D Isometric World Overhaul** trên nhánh riêng `feat/2.5d-isometric-world-overhaul` — **không merge vào `main`**, **không deploy production**)
 
-> **Trạng thái:** Tạm dừng phát triển (Development Pause) ở trạng thái ổn định để chạy SQL migration, kiểm thử Live trên 2 điện thoại thật và đánh giá gameplay.
+> **Trạng thái nhánh chính (`main`):** Giữ nguyên ổn định ở `8a6dc20`. Toàn bộ nâng cấp 2.5D nằm trên branch `feat/2.5d-isometric-world-overhaul`.
+
+## 0. Nâng cấp 2.5D Isometric World Overhaul (`feat/2.5d-isometric-world-overhaul`)
+
+- **Kiến trúc 2.5D**: Module tọa độ `src/game/core/isometricCoords.ts`, `DEPTH_LAYERS`, occlusion fade, lưới kim cương Isometric khi sắp xếp, địa hình 2.5D nhiều tầng (`TerrainGenerator.ts`), vệt nắng xiên trong `HouseScene`.
+- **Tài nguyên mới/nâng cấp**: 20 sprite màu nước 3/4 đồng bộ (`dog_sheet` tách riêng khỏi `shiba_sheet`, 3 ô đất Isometric, xe tải giao hàng, kho đỏ, trạm dụng cụ, bảng đơn hàng, 6 đạo cụ sân chơi, 6 món nội thất).
+- **Thú cưng đồng nhất**: `petPersonality.ts` + `PetAvatar` dùng chung sprite sheet 4×2 với `YardScene`/`HouseScene` + phụ kiện vector đồng nhất + AI theo tính cách 6 loài + Pet Interactive Studio (`PetsScreen.tsx`).
+- **Tối ưu PWA**: Chuyển `game-assets/sprites/**` & `game-assets/pets/**` sang runtime `CacheFirst` (`tg-game-assets-v25d`) trong `src/sw.ts`.
+- **Tài liệu mới**: `docs/2.5D_WORLD_ARCHITECTURE.md`, `docs/2.5D_ASSET_PIPELINE.md`, `docs/2.5D_QA_REPORT.md`.
 
 ## 1. Đã hoàn thành trong v0.7.0 (Branch `feat/v0.6-hayday-overhaul`)
 
