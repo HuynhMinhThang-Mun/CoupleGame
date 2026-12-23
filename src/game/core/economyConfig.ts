@@ -74,7 +74,7 @@ export const ANIMAL_PEN_CATALOG: AnimalPenDef[] = [
     defaultY: 360,
     productionSecondsDemo: 25,
     productionSecondsLive: 900, // 15 phút (vịt: 20 phút)
-    feedFallbackCoins: 15,
+    feedFallbackCoins: 0,
   },
   {
     id: 'cow_pasture',
@@ -90,7 +90,7 @@ export const ANIMAL_PEN_CATALOG: AnimalPenDef[] = [
     collectToolEmoji: '🪣',
     productItemId: 'prod_milk',
     productLabelVi: 'Sữa Bò',
-    buildCost: 260,
+    buildCost: 1000,
     unlockLevel: 2,
     capacity: 4,
     maxCapacity: 6,
@@ -102,7 +102,7 @@ export const ANIMAL_PEN_CATALOG: AnimalPenDef[] = [
     defaultY: 360,
     productionSecondsDemo: 45,
     productionSecondsLive: 1800, // 30 phút
-    feedFallbackCoins: 22,
+    feedFallbackCoins: 0,
   },
   {
     id: 'sheep_pasture',
@@ -118,7 +118,7 @@ export const ANIMAL_PEN_CATALOG: AnimalPenDef[] = [
     collectToolEmoji: '✂️',
     productItemId: 'prod_wool',
     productLabelVi: 'Len Cừu',
-    buildCost: 320,
+    buildCost: 1400,
     unlockLevel: 3,
     capacity: 4,
     maxCapacity: 6,
@@ -130,7 +130,7 @@ export const ANIMAL_PEN_CATALOG: AnimalPenDef[] = [
     defaultY: 575,
     productionSecondsDemo: 50,
     productionSecondsLive: 2400, // 40 phút (dê: 45 phút)
-    feedFallbackCoins: 22,
+    feedFallbackCoins: 0,
   },
   {
     id: 'pig_pasture',
@@ -146,7 +146,7 @@ export const ANIMAL_PEN_CATALOG: AnimalPenDef[] = [
     collectToolEmoji: '🧺',
     productItemId: 'prod_pork',
     productLabelVi: 'Thịt Heo',
-    buildCost: 380,
+    buildCost: 1800,
     unlockLevel: 4,
     capacity: 4,
     maxCapacity: 6,
@@ -158,7 +158,7 @@ export const ANIMAL_PEN_CATALOG: AnimalPenDef[] = [
     defaultY: 575,
     productionSecondsDemo: 60,
     productionSecondsLive: 3300, // 55 phút
-    feedFallbackCoins: 24,
+    feedFallbackCoins: 0,
   },
 ];
 
@@ -188,12 +188,17 @@ export function getProgressionTier(level: number): ProgressionTier {
 }
 
 // ------------------------------------------------------------
-// LIMITED-USE FISHING ROD CONSTANTS
+// LIMITED-USE FISHING ROD & BATH SPONGE CONSTANTS
 // ------------------------------------------------------------
 export const FISHING_ROD_ITEM_ID = 'tool_fishing_rod';
 export const FISHING_ROD_COST = 60;
 export const FISHING_ROD_USES_PER_BUY = 5;
 export const FISHING_ROD_MAX_USES = 20;
+
+export const BATH_SPONGE_ITEM_ID = 'tool_bath_sponge';
+export const BATH_SPONGE_COST = 120;
+export const BATH_SPONGE_USES_PER_BUY = 5;
+export const BATH_SPONGE_MAX_USES = 20;
 
 // ------------------------------------------------------------
 // PET CARE ALERT THRESHOLDS (with anti-spam recovery hysteresis)
@@ -295,10 +300,10 @@ export const CROP_ECONOMY: CropEconomyRow[] = [
 ];
 
 export const FACTORY_ECONOMY: Record<FactoryId, { buildCost: number; unlockLevel: number; tier: ProgressionTier; slotUpgradeBase: number }> = {
-  feed_mill: { buildCost: 0, unlockLevel: 1, tier: 'early', slotUpgradeBase: 140 },
-  bakery: { buildCost: 280, unlockLevel: 2, tier: 'early', slotUpgradeBase: 180 },
-  dairy: { buildCost: 450, unlockLevel: 3, tier: 'mid', slotUpgradeBase: 230 },
-  jam: { buildCost: 620, unlockLevel: 4, tier: 'mid', slotUpgradeBase: 280 },
+  feed_mill: { buildCost: 0, unlockLevel: 1, tier: 'early', slotUpgradeBase: 1000 },
+  bakery: { buildCost: 1000, unlockLevel: 2, tier: 'early', slotUpgradeBase: 1000 },
+  dairy: { buildCost: 1500, unlockLevel: 3, tier: 'mid', slotUpgradeBase: 1000 },
+  jam: { buildCost: 2000, unlockLevel: 4, tier: 'mid', slotUpgradeBase: 1000 },
 };
 
 export const ANIMAL_ECONOMY: Record<
@@ -331,10 +336,24 @@ export function getPlotUnlockCost(plotIndex: number): number {
 }
 
 /**
- * Computes progressive upgrade cost for Silo/Barn storage.
+ * Computes progressive upgrade cost for Silo/Barn storage (1,000 - 2,000+ xu).
  */
 export function getStorageUpgradeCost(currentLevel: number): number {
-  return 160 + Math.max(0, currentLevel - 1) * 130;
+  return 1000 + Math.max(0, currentLevel - 1) * 500;
+}
+
+/**
+ * Computes progressive upgrade cost for shared buildings (house, pet_room, barn, etc.).
+ */
+export function getBuildingUpgradeCost(currentLevel: number): number {
+  return 1000 * Math.max(1, Math.floor(currentLevel));
+}
+
+/**
+ * Computes progressive factory queue slot upgrade cost (slot 2->3: 1000, 3->4: 1500, 4->5: 2000).
+ */
+export function getFactorySlotUpgradeCost(currentSlots: number): number {
+  return 1000 + Math.max(0, Math.floor(currentSlots) - 2) * 500;
 }
 
 /**

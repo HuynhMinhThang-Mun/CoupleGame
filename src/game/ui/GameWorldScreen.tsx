@@ -61,11 +61,15 @@ import {
   type WorldBuildingItem,
 } from '@/game/core/placementGrid';
 import {
+  BATH_SPONGE_COST,
+  BATH_SPONGE_MAX_USES,
+  BATH_SPONGE_USES_PER_BUY,
   FISHING_ROD_COST,
   FISHING_ROD_MAX_USES,
   FISHING_ROD_USES_PER_BUY,
   PET_ALERT_THRESHOLDS,
   computeStorageSummary,
+  getFactorySlotUpgradeCost,
   getItemStorageType,
   getPenById,
   getPenForSpecies,
@@ -151,6 +155,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const storeWorldBuilding = useGameStore((s) => s.storeWorldBuilding);
   const farm = useGameStore((s) => s.farm);
   const buyFishingRod = useGameStore((s) => s.buyFishingRod);
+  const buyBathSponge = useGameStore((s) => s.buyBathSponge);
   const upgradeStorage = useGameStore((s) => s.upgradeStorage);
   const syncPetCareAlerts = useGameStore((s) => s.syncPetCareAlerts);
   const focusPetRequest = useGameStore((s) => s.focusPetRequest);
@@ -239,7 +244,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const [showShopModal, setShowShopModal] = useState(false);
   const [showStorageModal, setShowStorageModal] = useState(false);
   const [stationTray, setStationTray] = useState<{ kind: 'farm' | 'pen'; penId?: PenId } | null>(null);
-  const [shopTab, setShopTab] = useState<'seeds' | 'sell' | 'animals' | 'build' | 'decor' | 'factories' | 'fish'>('seeds');
+  const [shopTab, setShopTab] = useState<'seeds' | 'sell' | 'animals' | 'build' | 'decor' | 'factories' | 'fish' | 'care'>('seeds');
   const [selectedDecorSlot, setSelectedDecorSlot] = useState<number>(0);
   const [newAnimalName, setNewAnimalName] = useState('Bé Ú');
   const [, setTick] = useState(0);
@@ -329,6 +334,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
     [activeInventories, demoOnly, demoState.items, items, activeSiloLevel, activeBarnLevel]
   );
   const activeRodUses = demoOnly ? (demoState.couple.fishing_rod_uses ?? 5) : (couple?.fishing_rod_uses ?? 5);
+  const activeBathUses = demoOnly ? (demoState.couple.bath_sponge_uses ?? 5) : (couple?.bath_sponge_uses ?? 5);
 
   const ordersReadyCount = useMemo(
     () => activeOrders.filter((o) => o.requirements.every((r) => (activeInventories[r.item_id] ?? 0) >= r.qty)).length,
@@ -667,16 +673,25 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       }),
       engineEvents.on('pet:actionRequest', (req) => {
         if (demoOnly) {
+          let blockedMsg: string | null = null;
           mutateDemo((s) => {
             const now = new Date().toISOString();
             const inv = { ...s.inventories };
+            let bathUses = s.couple.bath_sponge_uses ?? 5;
+            if (req.action === 'bathe') {
+              if (bathUses <= 0) {
+                blockedMsg = `Đã hết lượt bông tắm! Hãy mua thêm Bông Tắm (${BATH_SPONGE_COST} xu / +${BATH_SPONGE_USES_PER_BUY} lượt).`;
+                return s;
+              }
+              bathUses -= 1;
+            }
             if (req.action === 'feed' && req.itemId && (inv[req.itemId] ?? 0) > 0) {
               inv[req.itemId] = (inv[req.itemId] ?? 1) - 1;
             }
             return {
               ...s,
               inventories: inv,
-              couple: { ...s.couple, hearts: s.couple.hearts + 1, xp: s.couple.xp + 5 },
+              couple: { ...s.couple, bath_sponge_uses: bathUses, hearts: s.couple.hearts + 1, xp: s.couple.xp + 5 },
               pets: s.pets.map((p) => {
                 if (p.id !== req.petId) return p;
                 if (req.action === 'feed') return { ...p, hunger: Math.min(100, p.hunger + (req.itemId ? 28 : 16)), happiness: Math.min(100, p.happiness + 8), last_stat_sync_at: now };
@@ -687,6 +702,10 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
               }),
             };
           });
+          if (blockedMsg) {
+            notify('error', blockedMsg);
+            return;
+          }
           notify(
             'success',
             req.action === 'feed'
@@ -800,11 +819,8 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
               if ((inv[feedId] ?? 0) >= 1) {
                 inv[feedId] = (inv[feedId] ?? 1) - 1;
                 feedMsg = `Đã cho ${a.name} ăn ${pen.feedLabelVi}!`;
-              } else if (coins >= pen.feedFallbackCoins) {
-                coins -= pen.feedFallbackCoins;
-                feedMsg = `Đã mua nhanh cám cho ${a.name} (-${pen.feedFallbackCoins} xu). Nên xay tại Máy Xay Cám để tiết kiệm!`;
               } else {
-                blockedMsg = `Cần 1 ${pen.feedLabelVi} hoặc ${pen.feedFallbackCoins} xu để cho ăn!`;
+                blockedMsg = `Đã hết ${pen.feedLabelVi}! Thức ăn chăn nuôi chỉ được chế biến tại Máy Xay Cám.`;
                 return a;
               }
               return {
@@ -861,7 +877,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const handleUpgradeFactorySlots = async (factoryId: FactoryId) => {
     const st = activeFactories.find((f) => f.id === factoryId);
     if (!st) return;
-    const cost = 90 * st.slotCount;
+    const cost = getFactorySlotUpgradeCost(st.slotCount);
     if (demoOnly) {
       if (demoState.couple.coins < cost) {
         notify('error', `Cần ${cost} xu để mở thêm ô sản xuất!`);
@@ -996,6 +1012,32 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       void handleCollectJob(factoryId, readyJob);
     } else {
       setOpenFactoryId(factoryId);
+    }
+  };
+
+  const handleBuyBathSponge = async () => {
+    if (demoOnly) {
+      const curUses = demoState.couple.bath_sponge_uses ?? 5;
+      if (curUses + BATH_SPONGE_USES_PER_BUY > BATH_SPONGE_MAX_USES) {
+        notify('info', `Bông tắm đã đạt tối đa ${BATH_SPONGE_MAX_USES} lượt dự trữ.`);
+        return;
+      }
+      if (demoState.couple.coins < BATH_SPONGE_COST) {
+        notify('error', `Cần ${BATH_SPONGE_COST} xu để mua Bông Tắm Bong Bóng!`);
+        return;
+      }
+      soundEngine.playPlace();
+      mutateDemo((s) => ({
+        ...s,
+        couple: {
+          ...s.couple,
+          coins: s.couple.coins - BATH_SPONGE_COST,
+          bath_sponge_uses: Math.min(BATH_SPONGE_MAX_USES, (s.couple.bath_sponge_uses ?? 5) + BATH_SPONGE_USES_PER_BUY),
+        },
+      }));
+      notify('success', `🫧 Đã mua Bông Tắm (+${BATH_SPONGE_USES_PER_BUY} lượt tắm)!`);
+    } else {
+      await buyBathSponge();
     }
   };
 
@@ -1931,9 +1973,13 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
             </button>
             <button
               onClick={() => uiEvents.emit('pet:command', { petId: activePet.id, command: 'bathe' })}
-              className="px-2.5 py-1.5 rounded-xl bg-[#e6f6ff]/95 border border-[#b2dcf2] text-[11px] font-extrabold text-[#2a6f94] shadow-sm active:scale-95"
+              className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-extrabold shadow-sm active:scale-95 ${
+                activeBathUses > 0
+                  ? 'bg-[#e6f6ff]/95 border-[#b2dcf2] text-[#2a6f94]'
+                  : 'bg-rose-50/95 border-rose-300 text-rose-600'
+              }`}
             >
-              🫧 Tắm
+              🫧 Tắm ({activeBathUses})
             </button>
             <button
               onClick={() => uiEvents.emit('pet:command', { petId: activePet.id, command: 'play' })}
@@ -2344,7 +2390,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                         onClick={() => void handleUpgradeFactorySlots(openFactoryDef.id)}
                         className="text-[10px] font-extrabold text-[var(--accent-pink)]"
                       >
-                        + Mở ô ({90 * openFactoryState.slotCount} xu)
+                        + Mở ô ({getFactorySlotUpgradeCost(openFactoryState.slotCount)} xu)
                       </button>
                     )}
                   </div>
@@ -2431,14 +2477,9 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                   <Sparkles className="w-4 h-4 text-[var(--accent-amber)]" />
                   Cửa Hàng &amp; Mở Rộng
                 </h2>
-                {(() => {
-                  const st = computeStorageSummary(activeInventories, activeWorld.items, 1, 1);
-                  return (
-                    <p className="text-[10px] font-bold text-[var(--text-secondary)]">
-                      🌾 Kho nông sản: {st.siloUsed}/{st.siloCapacity} • 🧺 Kho thành phẩm: {st.barnUsed}/{st.barnCapacity}
-                    </p>
-                  );
-                })()}
+                <p className="text-[10px] font-bold text-[var(--text-secondary)]">
+                  🌾 Kho nông sản: {storageSummary.siloUsed}/{storageSummary.siloCapacity} • 🧺 Kho thành phẩm: {storageSummary.barnUsed}/{storageSummary.barnCapacity}
+                </p>
               </div>
               <button onClick={() => setShowShopModal(false)} aria-label="Đóng">
                 <X className="w-5 h-5" />
@@ -2455,6 +2496,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                   { key: 'factories', label: 'Nhà máy', icon: Factory },
                   { key: 'decor', label: 'Decor', icon: Paintbrush },
                   { key: 'fish', label: 'Sổ cá', icon: Fish },
+                  { key: 'care', label: 'Dụng cụ', icon: ShoppingBag },
                 ] as const
               ).map(({ key, label, icon: Icon }) => (
                 <button
@@ -2709,6 +2751,44 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                     </div>
                   );
                 })}
+
+              {shopTab === 'care' && (
+                <div className="space-y-2.5">
+                  <div className="p-3 rounded-2xl bg-[#e6f6ff] border border-[#b2dcf2] flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-black text-[#235d7d]">🫧 Bông Tắm Bong Bóng (Dùng chung)</p>
+                      <p className="text-[11px] text-[#3d6b85]">
+                        Còn <strong className={activeBathUses > 0 ? 'text-[#2e7a48]' : 'text-rose-600'}>{activeBathUses}/{BATH_SPONGE_MAX_USES}</strong> lượt tắm thú cưng
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => void handleBuyBathSponge()}
+                      disabled={activeBathUses + BATH_SPONGE_USES_PER_BUY > BATH_SPONGE_MAX_USES}
+                      className="btn-primary px-3 py-1.5 text-xs shrink-0 disabled:opacity-50"
+                    >
+                      +{BATH_SPONGE_USES_PER_BUY} lượt ({BATH_SPONGE_COST} xu)
+                    </button>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-[var(--bg-surface-butter)] border border-[var(--border-soft)] flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-black">🎣 Cần Câu Gỗ (Dùng chung)</p>
+                      <p className="text-[11px] text-[var(--text-secondary)]">
+                        Còn <strong className={activeRodUses > 0 ? 'text-[var(--accent-mint)]' : 'text-rose-500'}>{activeRodUses}/{FISHING_ROD_MAX_USES}</strong> lượt câu
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => void handleBuyFishingRod()}
+                      disabled={activeRodUses + FISHING_ROD_USES_PER_BUY > FISHING_ROD_MAX_USES}
+                      className="btn-primary px-3 py-1.5 text-xs shrink-0 disabled:opacity-50"
+                    >
+                      +{FISHING_ROD_USES_PER_BUY} lượt ({FISHING_ROD_COST} xu)
+                    </button>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-[var(--bg-surface-mint)] border border-[var(--border-soft)] text-[11px] text-[var(--text-secondary)]">
+                    🌾 <strong>Thức ăn chăn nuôi</strong> (Cám Gà Vàng, Cám Bò Sữa) không bán trong cửa hàng — hãy trồng nguyên liệu và chế biến tại <strong>Máy Xay Cám</strong>!
+                  </div>
+                </div>
+              )}
 
               {shopTab === 'fish' && (
                 <div className="space-y-2">

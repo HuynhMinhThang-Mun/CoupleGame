@@ -1214,6 +1214,17 @@ export class YardScene extends Phaser.Scene {
         const pen = getPenForSpecies(animal.species);
         if (pen.feedItemId !== tool) continue;
 
+        const feedHave = snap.inventories[pen.feedItemId] ?? 0;
+        if (feedHave <= this.paintedCount) {
+          if (this.paintedCount === 0) {
+            engineEvents.emit('toast', {
+              kind: 'error',
+              text: `Đã hết ${pen.feedLabelVi}! Hãy chế biến thêm tại Máy Xay Cám.`,
+            });
+          }
+          return;
+        }
+
         this.paintedIds.add(animal.id);
         this.paintedCount++;
         soundEngine.playEat();
@@ -1933,10 +1944,19 @@ export class YardScene extends Phaser.Scene {
               '+1',
               'barn_storage'
             );
-          } else {
-            soundEngine.playEat();
           }
           const aPen = getPenForSpecies(fresh.species);
+          if (action === 'feed') {
+            const feedHave = this.latestSnapshot?.inventories[aPen.feedItemId] ?? 0;
+            if (feedHave < 1) {
+              engineEvents.emit('toast', {
+                kind: 'error',
+                text: `Đã hết ${aPen.feedLabelVi}! Hãy chế biến thêm tại Máy Xay Cám.`,
+              });
+              return;
+            }
+            soundEngine.playEat();
+          }
           engineEvents.emit('animal:interactRequest', {
             animalId: fresh.id,
             action,
@@ -2107,6 +2127,15 @@ export class YardScene extends Phaser.Scene {
   // ============================================================
   private runBathSequence(pet: PetEntity): void {
     if (this.isBathingActive) return;
+    const bathUses = this.latestSnapshot?.couple?.bath_sponge_uses ?? 5;
+    if (bathUses <= 0) {
+      engineEvents.emit('toast', {
+        kind: 'error',
+        text: 'Đã hết lượt bông tắm! Hãy mua thêm Bông Tắm tại Cửa Hàng.',
+      });
+      engineEvents.emit('farmShop:open', { tab: 'care' });
+      return;
+    }
     this.isBathingActive = true;
     engineEvents.emit('bath:started', { petId: pet.petId });
 

@@ -19,6 +19,7 @@ export interface Couple {
   last_streak_date: string | null;
   house_theme: string;
   fishing_rod_uses?: number;
+  bath_sponge_uses?: number;
   created_by: string;
   created_at: string;
   updated_at: string;

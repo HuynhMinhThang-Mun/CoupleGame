@@ -189,7 +189,7 @@ export interface EngineToUIEvents {
   'factory:collect': { factoryId: import('./catalogV3').FactoryId };
   'decor:slotTapped': { slotIndex: number };
   'orders:open': undefined;
-  'farmShop:open': { tab?: 'seeds' | 'sell' | 'animals' | 'decor' | 'factories' | 'fish' };
+  'farmShop:open': { tab?: 'seeds' | 'sell' | 'animals' | 'decor' | 'factories' | 'fish' | 'care' };
   'station:open': { kind: 'farm' | 'pen'; penId?: string };
   'storage:open': undefined;
   'coop:open': undefined;

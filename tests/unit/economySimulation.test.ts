@@ -4,6 +4,9 @@ import path from 'node:path';
 import {
   ANIMAL_ECONOMY,
   ANIMAL_PEN_CATALOG,
+  BATH_SPONGE_COST,
+  BATH_SPONGE_MAX_USES,
+  BATH_SPONGE_USES_PER_BUY,
   CROP_ECONOMY,
   FACTORY_ECONOMY,
   FISHING_ROD_COST,
@@ -14,6 +17,8 @@ import {
   computeStorageSummary,
   generateBalancedOrder,
   getBarnCapacity,
+  getBuildingUpgradeCost,
+  getFactorySlotUpgradeCost,
   getPenForSpecies,
   getPlotUnlockCost,
   getProgressionTier,
@@ -175,5 +180,38 @@ describe('v0.7 — Economy, Times, Fishing Rod, Orders & Storage Verification', 
     expect(sql).toMatch(/_generate_balanced_order/);
     expect(sql).not.toMatch(/\bdrop\s+table\b/i);
     expect(sql).not.toMatch(/\btruncate\b/i);
+  });
+
+  it('verifies v0.7.1 hardcore upgrades (1000-2000 xu), zero-feed block, bath sponge & tougher missions', () => {
+    expect(getStorageUpgradeCost(1)).toBe(1000);
+    expect(getStorageUpgradeCost(2)).toBe(1500);
+    expect(getStorageUpgradeCost(3)).toBe(2000);
+    expect(getBuildingUpgradeCost(1)).toBe(1000);
+    expect(getBuildingUpgradeCost(2)).toBe(2000);
+    expect(getFactorySlotUpgradeCost(2)).toBe(1000);
+    expect(getFactorySlotUpgradeCost(4)).toBe(2000);
+    expect(FACTORY_ECONOMY.bakery.buildCost).toBe(1000);
+    expect(FACTORY_ECONOMY.dairy.buildCost).toBe(1500);
+    expect(FACTORY_ECONOMY.jam.buildCost).toBe(2000);
+    expect(BATH_SPONGE_COST).toBe(120);
+    expect(BATH_SPONGE_USES_PER_BUY).toBe(5);
+    expect(BATH_SPONGE_MAX_USES).toBe(20);
+    for (const pen of ANIMAL_PEN_CATALOG) {
+      expect(pen.feedFallbackCoins).toBe(0);
+    }
+
+    const sql13Path = path.join(
+      process.cwd(),
+      'supabase/migrations/20261224000013_v071_hardcore_economy_and_bath_sponge.sql'
+    );
+    const sql13 = fs.readFileSync(sql13Path, 'utf8');
+    expect(sql13).toMatch(/INSUFFICIENT_FEED/);
+    expect(sql13).toMatch(/CRAFT_ONLY_FEED/);
+    expect(sql13).toMatch(/NO_BATH_SPONGE/);
+    expect(sql13).toMatch(/buy_bath_sponge/);
+    expect(sql13).toMatch(/mill_pig_premium_feed/);
+    expect(sql13).toMatch(/weekly_harvest.*60/);
+    expect(sql13).not.toMatch(/\bdrop\s+table\b/i);
+    expect(sql13).not.toMatch(/\btruncate\b/i);
   });
 });

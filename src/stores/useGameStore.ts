@@ -222,6 +222,7 @@ interface GameStoreState {
   answerQuestion: (questionId: string, answer: string) => Promise<boolean>;
   markNotificationRead: (id: string) => Promise<void>;
   buyFishingRod: () => Promise<boolean>;
+  buyBathSponge: () => Promise<boolean>;
   upgradeStorage: (storageType: 'silo' | 'barn') => Promise<boolean>;
   syncPetCareAlerts: () => Promise<void>;
   requestFocusPet: (petId: string, careAction?: 'feed' | 'bathe' | 'sleep') => void;
@@ -2024,6 +2025,21 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (res.ok) {
       const uses = Number((res.data?.fishing_rod_uses as number | undefined) ?? get().couple?.fishing_rod_uses ?? 5);
       get().pushToast('success', `🎣 Đã mua Cần Câu Gỗ! Còn ${uses} lượt câu.`);
+    }
+    return res.ok;
+  },
+
+  buyBathSponge: async () => {
+    const cid = get().couple?.id;
+    if (!cid) return false;
+    const res = await get().runRpc(
+      'buy_bath_sponge',
+      { p_couple_id: cid },
+      { labelVi: 'Mua bông tắm thú cưng', pendingKey: 'buy:bath_sponge' }
+    );
+    if (res.ok) {
+      const uses = Number((res.data?.bath_sponge_uses as number | undefined) ?? get().couple?.bath_sponge_uses ?? 5);
+      get().pushToast('success', `🫧 Đã mua Bông Tắm! Còn ${uses} lượt tắm.`);
     }
     return res.ok;
   },
