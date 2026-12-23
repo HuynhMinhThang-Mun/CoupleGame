@@ -136,10 +136,10 @@ describe('Pre-Major Update Stabilization Regression Tests', () => {
     expect(store).toContain('set({ messages: prevMessages })');
   });
 
-  it('updates missing RPC error hint to mention migrations 0010–0015 and uses server time in relative timestamps', () => {
+  it('updates missing RPC error hint to mention migrations 0010–0016 and uses server time in relative timestamps', () => {
     const msg = formatErrorVi({ code: 'PGRST202', message: 'Could not find the function public.foo' });
     expect(msg).toContain('20261223000010_audit_security_fixes.sql');
-    expect(msg).toContain('0015');
+    expect(msg).toContain('0016');
 
     // Simulate device clock 1 hour behind server
     const serverNow = Date.parse('2026-12-23T12:00:00Z');
@@ -152,5 +152,31 @@ describe('Pre-Major Update Stabilization Regression Tests', () => {
       Date.now = origNow;
       syncServerTime(new Date(origNow()).toISOString());
     }
+  });
+
+  it('removes coin rewards from all pet actions and implements delete/leave couple RPCs & UI (migration 0016)', () => {
+    const m16 = read('supabase/migrations/20261224000016_remove_pet_coins_and_delete_couple.sql');
+    // Every v_coins assignment in migration 0016 must be strictly 0
+    const coinAssigns = [...m16.matchAll(/v_coins\s*(?:integer)?\s*:=\s*(\d+)/g)].map((m) => Number(m[1]));
+    expect(coinAssigns.length).toBeGreaterThanOrEqual(7);
+    expect(coinAssigns.every((v) => v === 0)).toBe(true);
+    expect(m16).toContain("public._adjust_couple_economy(v_pet.couple_id, v_uid, 0, v_hearts, v_xp");
+    expect(m16).toContain('create or replace function public.delete_couple_space(');
+    expect(m16).toContain('create or replace function public.leave_couple_space(');
+    expect(m16).toContain("where public.couple_members.status = 'left'");
+
+    const store = read('src/stores/useGameStore.ts');
+    expect(store).toContain("sb.rpc('delete_couple_space'");
+    expect(store).toContain("sb.rpc('leave_couple_space'");
+    expect(store).toContain("Không gian cặp đôi đã được xóa.");
+
+    const settings = read('src/components/common/SettingsModal.tsx');
+    expect(settings).toContain('deleteCoupleSpace');
+    expect(settings).toContain('leaveCoupleSpace');
+    expect(settings).toContain("XOA");
+
+    const coupleLink = read('src/components/auth/CoupleLinkScreen.tsx');
+    expect(coupleLink).toContain('Hủy yêu cầu ghép đôi');
+    expect(coupleLink).toContain('leaveCoupleSpace');
   });
 });

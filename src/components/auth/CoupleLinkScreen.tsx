@@ -13,6 +13,7 @@ export const CoupleLinkScreen: React.FC = () => {
   const joinByCode = useGameStore((s) => s.joinByInviteCode);
   const generateCode = useGameStore((s) => s.generateInviteCode);
   const confirmPartner = useGameStore((s) => s.confirmPartner);
+  const leaveCoupleSpace = useGameStore((s) => s.leaveCoupleSpace);
   const getPendingOfflineCount = useGameStore((s) => s.getPendingOfflineCount);
   const signOut = useGameStore((s) => s.signOut);
 
@@ -58,6 +59,20 @@ export const CoupleLinkScreen: React.FC = () => {
               <div className="p-3 rounded-2xl bg-[var(--bg-surface-mint)] text-xs font-bold text-[var(--accent-mint)]">
                 Màn hình sẽ tự động vào khu vườn ngay khi đối phương đồng ý ✨
               </div>
+              <button
+                disabled={loading || confirmBusy}
+                onClick={async () => {
+                  setConfirmBusy(true);
+                  try {
+                    await leaveCoupleSpace();
+                  } finally {
+                    setConfirmBusy(false);
+                  }
+                }}
+                className="w-full py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-900 text-xs font-extrabold disabled:opacity-50"
+              >
+                {confirmBusy ? 'Đang hủy...' : 'Hủy yêu cầu ghép đôi'}
+              </button>
             </>
           ) : (
             <>

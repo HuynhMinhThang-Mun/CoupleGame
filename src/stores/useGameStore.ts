@@ -159,6 +159,8 @@ interface GameStoreState {
   generateInviteCode: () => Promise<{ ok: boolean; code?: string; expiresAt?: string; error?: string }>;
   joinByInviteCode: (code: string) => Promise<{ ok: boolean; error?: string }>;
   confirmPartner: (accept: boolean) => Promise<{ ok: boolean; error?: string }>;
+  deleteCoupleSpace: (confirmText: string) => Promise<{ ok: boolean; error?: string }>;
+  leaveCoupleSpace: () => Promise<{ ok: boolean; error?: string }>;
 
   // Sync & Queue
   refreshBootstrap: (coupleId?: string, silent?: boolean) => Promise<void>;
@@ -987,6 +989,128 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }
   },
 
+  deleteCoupleSpace: async (confirmText) => {
+    const sb = getSupabase();
+    const cid = get().couple?.id;
+    const uid = get().user?.id;
+    if (!sb || !cid) return { ok: false, error: 'Không tìm thấy không gian cặp đôi.' };
+    if (confirmText.trim().toUpperCase() !== 'XOA') {
+      return { ok: false, error: 'Vui lòng nhập chính xác XOA để xác nhận xóa cặp đôi.' };
+    }
+    set({ coupleLoading: true });
+    try {
+      const { error } = await sb.rpc('delete_couple_space', {
+        p_couple_id: cid,
+        p_confirm_text: confirmText.trim().toUpperCase(),
+      });
+      if (error) return { ok: false, error: formatErrorVi(error) };
+
+      get().unsubscribeRealtime();
+      await clearSnapshotsAndMeta().catch(() => {});
+      if (uid) await clearOfflineQueueForUser(uid).catch(() => {});
+      const remainingQueue = await getOfflineQueue().catch(() => []);
+      set({
+        couple: null,
+        members: [],
+        pets: [],
+        farm: null,
+        farmPlots: [],
+        farmAnimals: [],
+        farmFactories: [],
+        factoryJobs: [],
+        fishCollection: [],
+        sharedMemories: [],
+        recentEvents: [],
+        worldBuildings: [],
+        partnerOnline: false,
+        inventories: {},
+        orders: [],
+        buildings: [],
+        decorations: [],
+        missions: [],
+        achievements: [],
+        moods: [],
+        messages: [],
+        diaries: [],
+        questionAnswers: [],
+        notifications: [],
+        focusPetRequest: null,
+        notificationNavRequest: null,
+        offlineQueue: remainingQueue,
+        activeTab: 'world',
+        syncStatus: 'idle',
+      });
+      get().pushToast('success', 'Đã xóa vĩnh viễn không gian cặp đôi.');
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: formatErrorVi(err) };
+    } finally {
+      set({ coupleLoading: false });
+    }
+  },
+
+  leaveCoupleSpace: async () => {
+    const sb = getSupabase();
+    const cid = get().couple?.id;
+    const uid = get().user?.id;
+    if (!sb || !cid) return { ok: false, error: 'Không tìm thấy không gian cặp đôi.' };
+    set({ coupleLoading: true });
+    try {
+      const { data, error } = await sb.rpc('leave_couple_space', {
+        p_couple_id: cid,
+      });
+      if (error) return { ok: false, error: formatErrorVi(error) };
+
+      const prevStatus = (data as { previous_status?: string } | null)?.previous_status;
+      get().unsubscribeRealtime();
+      await clearSnapshotsAndMeta().catch(() => {});
+      if (uid) await clearOfflineQueueForUser(uid).catch(() => {});
+      const remainingQueue = await getOfflineQueue().catch(() => []);
+      set({
+        couple: null,
+        members: [],
+        pets: [],
+        farm: null,
+        farmPlots: [],
+        farmAnimals: [],
+        farmFactories: [],
+        factoryJobs: [],
+        fishCollection: [],
+        sharedMemories: [],
+        recentEvents: [],
+        worldBuildings: [],
+        partnerOnline: false,
+        inventories: {},
+        orders: [],
+        buildings: [],
+        decorations: [],
+        missions: [],
+        achievements: [],
+        moods: [],
+        messages: [],
+        diaries: [],
+        questionAnswers: [],
+        notifications: [],
+        focusPetRequest: null,
+        notificationNavRequest: null,
+        offlineQueue: remainingQueue,
+        activeTab: 'world',
+        syncStatus: 'idle',
+      });
+      get().pushToast(
+        'info',
+        prevStatus === 'pending_confirm'
+          ? 'Đã hủy yêu cầu ghép đôi.'
+          : 'Đã rời khỏi không gian cặp đôi.'
+      );
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: formatErrorVi(err) };
+    } finally {
+      set({ coupleLoading: false });
+    }
+  },
+
   refreshBootstrap: async (coupleIdArg, silent = false) => {
     const sb = getSupabase();
     const cid = coupleIdArg ?? get().couple?.id;
@@ -1035,12 +1159,87 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         },
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'couples', filter: `id=eq.${coupleId}` }, (p) => {
+        if (p.eventType === 'DELETE') {
+          get().unsubscribeRealtime();
+          void clearSnapshotsAndMeta().catch(() => {});
+          set({
+            couple: null,
+            members: [],
+            pets: [],
+            farm: null,
+            farmPlots: [],
+            farmAnimals: [],
+            farmFactories: [],
+            factoryJobs: [],
+            fishCollection: [],
+            sharedMemories: [],
+            recentEvents: [],
+            worldBuildings: [],
+            partnerOnline: false,
+            inventories: {},
+            orders: [],
+            buildings: [],
+            decorations: [],
+            missions: [],
+            achievements: [],
+            moods: [],
+            messages: [],
+            diaries: [],
+            questionAnswers: [],
+            notifications: [],
+            activeTab: 'world',
+            syncStatus: 'idle',
+          });
+          get().pushToast('info', 'Không gian cặp đôi đã được xóa.');
+          return;
+        }
         const nextCouple = p.new as Couple | null;
         if (nextCouple?.id) {
           set({ couple: nextCouple });
         }
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'couple_members', filter }, () => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'couple_members', filter }, (p) => {
+        const myId = get().user?.id;
+        const nextRow = p.new as Partial<CoupleMember> | null;
+        const oldRow = p.old as Partial<CoupleMember> | null;
+        const affectedSelfLeft =
+          Boolean(myId) &&
+          ((nextRow?.user_id === myId && nextRow?.status === 'left') ||
+            (p.eventType === 'DELETE' && oldRow?.user_id === myId));
+        if (affectedSelfLeft) {
+          get().unsubscribeRealtime();
+          void clearSnapshotsAndMeta().catch(() => {});
+          set({
+            couple: null,
+            members: [],
+            pets: [],
+            farm: null,
+            farmPlots: [],
+            farmAnimals: [],
+            farmFactories: [],
+            factoryJobs: [],
+            fishCollection: [],
+            sharedMemories: [],
+            recentEvents: [],
+            worldBuildings: [],
+            partnerOnline: false,
+            inventories: {},
+            orders: [],
+            buildings: [],
+            decorations: [],
+            missions: [],
+            achievements: [],
+            moods: [],
+            messages: [],
+            diaries: [],
+            questionAnswers: [],
+            notifications: [],
+            activeTab: 'world',
+            syncStatus: 'idle',
+          });
+          get().pushToast('info', 'Bạn không còn thuộc không gian cặp đôi này.');
+          return;
+        }
         void get().refreshBootstrap(coupleId, true);
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'pets', filter }, (p) => {
