@@ -34,8 +34,10 @@ import {
   createTogetherGardenGame,
   destroyTogetherGardenGame,
   pauseTogetherGardenGame,
+  resizeTogetherGardenGame,
   resumeTogetherGardenGame,
 } from '@/game/core/GameEngine';
+import { useViewportLayout } from './useViewportLayout';
 import { engineEvents, setLatestWorldSnapshot, uiEvents } from '@/game/core/eventBus';
 import {
   createDefaultDemoWorld,
@@ -103,6 +105,8 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const hydrateTimerRef = useRef<number | null>(null);
+  const viewport = useViewportLayout();
+  const isCompactLandscape = viewport.isCompactLandscape;
 
   // Real Supabase store state
   const user = useGameStore((s) => s.user);
@@ -446,6 +450,47 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       pauseTogetherGardenGame();
     }
   }, [isActive, ready]);
+
+  // Keep Phaser canvas synchronized with container size, orientation changes & dynamic mobile viewports
+  useEffect(() => {
+    if (!ready || !isActive) return;
+    const el = containerRef.current;
+    if (!el) return;
+
+    let rafId = 0;
+    let settleTimer = 0;
+    const syncSize = () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(() => {
+        resizeTogetherGardenGame(el);
+      });
+    };
+
+    const onOrientationChange = () => {
+      syncSize();
+      if (settleTimer) window.clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(() => resizeTogetherGardenGame(el, true), 180);
+    };
+
+    const observer =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => syncSize()) : null;
+    observer?.observe(el);
+
+    window.addEventListener('orientationchange', onOrientationChange, { passive: true });
+    window.addEventListener('resize', syncSize, { passive: true });
+    window.visualViewport?.addEventListener('resize', syncSize, { passive: true });
+
+    syncSize();
+
+    return () => {
+      observer?.disconnect();
+      if (rafId) window.cancelAnimationFrame(rafId);
+      if (settleTimer) window.clearTimeout(settleTimer);
+      window.removeEventListener('orientationchange', onOrientationChange);
+      window.removeEventListener('resize', syncSize);
+      window.visualViewport?.removeEventListener('resize', syncSize);
+    };
+  }, [ready, isActive]);
 
   // Mount Phaser 4.3.0 Game once
   useEffect(() => {
@@ -1415,9 +1460,323 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const seedItems = activeWorld.items.filter((i) => i.category === 'seed' && i.buy_price > 0);
   const sellableItems = activeWorld.items.filter((i) => i.sell_price > 0 && (activeInventories[i.id] ?? 0) > 0);
 
+  const hudSafeClass = demoOnly ? 'tg-hud-safe-inset' : 'tg-hud-safe-x py-1.5 sm:py-2';
+  const showDesktopLabels = !isCompactLandscape && viewport.width >= 640;
+  const isTwoRowPortraitTop = !isCompactLandscape && viewport.width < 560;
+  const showDemoHint = demoOnly && !isCompactLandscape && viewport.height >= 600;
+  const isWheelOpen = Boolean(wheel);
+
+  const renderStationTrayPanel = (compact = false) => {
+    if (stationTray?.kind === 'farm') {
+      return (
+        <div
+          className={`p-2.5 rounded-2xl bg-[#fffaf5]/96 border border-[#a9d9b7] shadow-xl space-y-2 anim-pop overflow-y-auto ${
+            compact
+              ? 'w-[224px] max-w-[40vw] max-h-full'
+              : 'w-full sm:w-auto sm:max-w-[340px] max-h-[38dvh] ml-auto'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-black text-[#2e6e44] truncate">🧰 Trạm Dụng Cụ Nông Trại</p>
+            <button
+              onClick={() => setStationTray(null)}
+              aria-label="Đóng trạm"
+              className="w-8 h-8 -my-1 -mr-1 rounded-full grid place-items-center hover:bg-[#eef7f0] shrink-0"
+            >
+              <X className="w-4 h-4 text-[#4e3128]" />
+            </button>
+          </div>
+          {/* Seed Shelf */}
+          <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            {activeWorld.crops.slice(0, 8).map((crop) => {
+              const qty = activeInventories[crop.seed_item_id] ?? 0;
+              const active = farmTool === 'seed' && activeSeedCropId === crop.id;
+              return (
+                <button
+                  key={crop.id}
+                  onClick={() => {
+                    setActiveSeedCropId(crop.id);
+                    setFarmTool('seed');
+                    uiEvents.emit('farm:setTool', { tool: 'seed', cropId: crop.id });
+                  }}
+                  className={`shrink-0 min-w-[42px] min-h-[42px] px-2 py-1 rounded-xl text-[10px] font-extrabold flex flex-col items-center justify-center border ${
+                    active ? 'bg-[#e55e82] border-[#e55e82] text-white' : 'bg-white border-[#d7e8d2] text-[#4e3128]'
+                  }`}
+                >
+                  <span className="text-sm leading-tight">{CROP_EMOJI[crop.id] ?? '🌱'}</span>
+                  <span className="leading-tight">{qty}</span>
+                </button>
+              );
+            })}
+          </div>
+          {/* Tools Row */}
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => {
+                setFarmTool('harvest');
+                uiEvents.emit('farm:setTool', { tool: 'harvest' });
+              }}
+              className={`flex-1 min-h-[38px] px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 border ${
+                farmTool === 'harvest' ? 'bg-[#e55e82] text-white border-[#e55e82]' : 'bg-[#fef6dc] text-[#7a5210] border-[#ebd08a]'
+              }`}
+            >
+              <Scissors className="w-3.5 h-3.5 shrink-0" /> Liềm
+            </button>
+            <button
+              onClick={() => {
+                setFarmTool('water');
+                uiEvents.emit('farm:setTool', { tool: 'water' });
+              }}
+              className={`flex-1 min-h-[38px] px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 border ${
+                farmTool === 'water' ? 'bg-[#e55e82] text-white border-[#e55e82]' : 'bg-[#e6f6ff] text-[#28688c] border-[#aed8f0]'
+              }`}
+            >
+              <Droplets className="w-3.5 h-3.5 shrink-0" /> Tưới
+            </button>
+            <button
+              onClick={() => {
+                setFarmTool('select');
+                uiEvents.emit('farm:setTool', { tool: 'select' });
+              }}
+              aria-label="Chế độ di chuyển camera"
+              className={`min-w-[38px] min-h-[38px] px-2.5 py-1.5 rounded-xl text-[10px] font-extrabold border grid place-items-center ${
+                farmTool === 'select' ? 'bg-[#442c38] text-white border-[#442c38]' : 'bg-white text-[#442c38] border-[#e6d5dc]'
+              }`}
+            >
+              <MousePointer2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    if (stationTray?.kind === 'pen' && stationTray.penId) {
+      const pen = getPenById(stationTray.penId);
+      if (!pen) return null;
+      const feedQty = activeInventories[pen.feedItemId] ?? 0;
+      return (
+        <div
+          className={`p-2.5 rounded-2xl bg-[#fffaf5]/96 border border-[#f2c4d2] shadow-xl space-y-2 anim-pop overflow-y-auto ${
+            compact
+              ? 'w-[224px] max-w-[40vw] max-h-full'
+              : 'w-full sm:w-auto sm:max-w-[320px] max-h-[38dvh] ml-auto'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-black text-[#4e3128] truncate">
+              {pen.emoji} Trạm Chăm Sóc — {pen.nameVi}
+            </p>
+            <button
+              onClick={() => setStationTray(null)}
+              aria-label="Đóng trạm chuồng"
+              className="w-8 h-8 -my-1 -mr-1 rounded-full grid place-items-center hover:bg-[#fdf0f3] shrink-0"
+            >
+              <X className="w-4 h-4 text-[#4e3128]" />
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              onClick={() => {
+                setFarmTool(pen.feedItemId);
+                uiEvents.emit('farm:setTool', { tool: pen.feedItemId });
+              }}
+              className={`min-h-[44px] px-2 py-1.5 rounded-xl text-[10px] font-extrabold border flex flex-col items-center justify-center gap-0.5 ${
+                farmTool === pen.feedItemId
+                  ? 'bg-[#e55e82] text-white border-[#e55e82]'
+                  : 'bg-[#fff4dc] text-[#7c4d14] border-[#ebd08a]'
+              }`}
+            >
+              <span className="text-sm">🌾</span>
+              <span className="truncate max-w-full">
+                {pen.feedLabelVi} ({feedQty})
+              </span>
+            </button>
+            <button
+              onClick={() => {
+                setFarmTool(pen.collectTool);
+                uiEvents.emit('farm:setTool', { tool: pen.collectTool });
+              }}
+              className={`min-h-[44px] px-2 py-1.5 rounded-xl text-[10px] font-extrabold border flex flex-col items-center justify-center gap-0.5 ${
+                farmTool === pen.collectTool
+                  ? 'bg-[#e55e82] text-white border-[#e55e82]'
+                  : 'bg-[#eef8f0] text-[#2c6e40] border-[#a9d9b7]'
+              }`}
+            >
+              <span className="text-sm">{pen.collectToolEmoji}</span>
+              <span className="truncate max-w-full">{pen.collectToolLabelVi}</span>
+            </button>
+          </div>
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            <button
+              onClick={() => {
+                setShopTab('animals');
+                setShowShopModal(true);
+              }}
+              className="text-[10px] font-bold text-[#e55e82] underline py-1"
+            >
+              + Mua thêm vật nuôi
+            </button>
+            <button
+              onClick={() => {
+                setFarmTool('select');
+                uiEvents.emit('farm:setTool', { tool: 'select' });
+              }}
+              className="px-2.5 py-1 rounded-lg bg-[#f3e8ec] text-[10px] font-bold text-[#442c38]"
+            >
+              Di chuyển camera
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    return null;
+  };
+
+  const renderPetSelectorButtons = (vertical = false) =>
+    activePets.map((p) => {
+      const active = p.id === activePetId;
+      const icon =
+        p.species === 'bunny'
+          ? '🐰'
+          : p.species === 'panda'
+            ? '🐼'
+            : p.species === 'fox'
+              ? '🦊'
+              : p.species === 'dog' || p.species === 'shiba'
+                ? '🐶'
+                : '🐱';
+      return (
+        <button
+          key={p.id}
+          onClick={() => {
+            setSelectedPetId(p.id);
+            uiEvents.emit('pet:select', { petId: p.id });
+            uiEvents.emit('camera:reset', undefined);
+          }}
+          className={`shrink-0 ${
+            vertical ? 'px-2 py-1 min-h-[30px]' : 'px-3 py-1.5 min-h-[38px] tg-touch-target'
+          } rounded-full text-[11px] sm:text-xs font-extrabold border shadow-sm flex items-center gap-1 whitespace-nowrap transition-all ${
+            active
+              ? 'bg-[#e55e82] text-white border-[#e55e82]'
+              : 'bg-[#fffaf5]/92 text-[#442c38] border-[#f2dce2]'
+          }`}
+        >
+          <span className="shrink-0">{icon}</span>
+          <span className="truncate">{p.name}</span>
+        </button>
+      );
+    });
+
+  const renderQuickCareButtons = (compact = false) => {
+    if (!activePet) return null;
+    const baseBtn = compact
+      ? 'w-full min-h-[30px] px-2 py-1 rounded-xl text-[10px] font-extrabold border shadow-sm active:scale-95 flex items-center justify-start gap-1 whitespace-nowrap'
+      : 'shrink-0 min-h-[38px] tg-touch-target px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold border shadow-sm active:scale-95 whitespace-nowrap';
+    return (
+      <>
+        <button
+          onClick={() => uiEvents.emit('pet:command', { petId: activePet.id, command: 'feed' })}
+          className={`${baseBtn} bg-[#fffaf5]/94 border-[#f2dce2] text-[#442c38]`}
+        >
+          {compact ? '🍖 ' : ''}Cho ăn
+        </button>
+        <button
+          onClick={() => uiEvents.emit('pet:command', { petId: activePet.id, command: 'bathe' })}
+          className={`${baseBtn} ${
+            activeBathUses > 0
+              ? 'bg-[#e6f6ff]/95 border-[#b2dcf2] text-[#2a6f94]'
+              : 'bg-rose-50/95 border-rose-300 text-rose-600'
+          }`}
+        >
+          🫧 {compact ? `Tắm (${activeBathUses})` : `Tắm (${activeBathUses})`}
+        </button>
+        <button
+          onClick={() => uiEvents.emit('pet:command', { petId: activePet.id, command: 'play' })}
+          className={`${baseBtn} bg-[#fffaf5]/94 border-[#f2dce2] text-[#442c38]`}
+        >
+          {compact ? '⚽ Chơi' : 'Chơi bóng'}
+        </button>
+        {activeScene === 'yard' && (
+          <button
+            onClick={() => uiEvents.emit('fishing:start', { petId: activePet.id })}
+            className={`${baseBtn} ${
+              activeRodUses > 0
+                ? 'bg-[#eef8f0]/95 border-[#a9d9b7] text-[#36754b]'
+                : 'bg-rose-50/95 border-rose-300 text-rose-600'
+            }`}
+          >
+            {compact ? `🎣 Câu (${activeRodUses})` : `🎣 Câu cá (${activeRodUses})`}
+          </button>
+        )}
+        <button
+          onClick={() => uiEvents.emit('pet:command', { petId: activePet.id, command: 'sleep' })}
+          className={`${baseBtn} bg-[#fffaf5]/94 border-[#f2dce2] text-[#442c38]`}
+        >
+          {compact ? '💤 ' : ''}Ngủ
+        </button>
+      </>
+    );
+  };
+
+  const renderZoomButtons = (compact = false) => {
+    const sizeCls = compact
+      ? 'w-9 h-9 tg-touch-target'
+      : 'w-10 h-10 sm:w-9 sm:h-9 tg-touch-target';
+    return (
+      <>
+        <button
+          onClick={() => uiEvents.emit('camera:zoom', { delta: 0.22 })}
+          className={`${sizeCls} rounded-full bg-[#fffaf5]/94 border border-[#f2dce2] shadow-sm grid place-items-center text-[#442c38] active:scale-95`}
+          aria-label="Phóng to"
+        >
+          <Plus className="w-4 h-4" />
+        </button>
+        <button
+          onClick={() => uiEvents.emit('camera:zoom', { delta: -0.22 })}
+          className={`${sizeCls} rounded-full bg-[#fffaf5]/94 border border-[#f2dce2] shadow-sm grid place-items-center text-[#442c38] active:scale-95`}
+          aria-label="Thu nhỏ"
+        >
+          <Minus className="w-4 h-4" />
+        </button>
+        <button
+          onClick={() => uiEvents.emit('camera:reset', undefined)}
+          className={`${sizeCls} rounded-full bg-[#fffaf5]/94 border border-[#f2dce2] shadow-sm grid place-items-center text-[#442c38] active:scale-95`}
+          aria-label="Căn giữa thú cưng"
+        >
+          <Compass className="w-4 h-4" />
+        </button>
+      </>
+    );
+  };
+
+  // Clamp interaction wheel safely within the active container (never clips off-screen on 360px height)
+  const wheelStyle: React.CSSProperties | undefined = wheel
+    ? {
+        left: `${Math.max(
+          112,
+          Math.min(
+            (containerRef.current?.clientWidth || viewport.width) - 112,
+            wheel.screenX
+          )
+        )}px`,
+        top: `${Math.max(
+          isCompactLandscape ? 54 : 64,
+          Math.min(
+            (containerRef.current?.clientHeight || viewport.height) - 12,
+            wheel.screenY
+          )
+        )}px`,
+        maxHeight: 'calc(100% - 76px)',
+      }
+    : undefined;
+
   return (
     <div
-      className={`relative w-full overflow-hidden select-none bg-[#88bf68] ${demoOnly ? 'h-dvh' : 'h-[calc(100dvh-56px)]'}`}
+      data-layout-mode={isCompactLandscape ? 'landscape' : 'portrait'}
+      className={`relative w-full overflow-hidden select-none bg-[#88bf68] ${
+        demoOnly ? 'tg-world-viewport' : 'h-full'
+      }`}
       style={{ touchAction: 'none' }}
     >
       {/* Full-viewport Phaser 4.3.0 Canvas */}
@@ -1442,628 +1801,568 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 
       {/* Demo Toast */}
       {demoToast && (
-        <div className="fixed top-20 inset-x-4 z-50 flex justify-center pointer-events-none">
-          <div className="px-4 py-2 rounded-2xl bg-[#fffaf5]/95 border border-[#f2dce2] shadow-lg text-xs font-extrabold text-[#442c38]">
+        <div className="fixed tg-toast-offset z-50 flex justify-center pointer-events-none">
+          <div className="px-4 py-2 rounded-2xl bg-[#fffaf5]/95 border border-[#f2dce2] shadow-lg text-xs font-extrabold text-[#442c38] max-w-sm text-center">
             {demoToast}
           </div>
         </div>
       )}
 
-      {/* Compact Top Floating HUD */}
-      <div className="absolute top-2.5 inset-x-2 sm:top-3 sm:inset-x-3 z-20 flex items-start justify-between gap-1.5 sm:gap-2 pointer-events-none">
-        <div {...stopCanvasEvent} className="flex flex-wrap items-center gap-1 sm:gap-1.5 pointer-events-auto min-w-0">
-          {demoOnly && (
-            <>
-              <button
-                onClick={onExitDemo}
-                className="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full bg-[#fff5e4]/95 border border-[#eccb96] text-[10px] sm:text-[11px] font-black text-[#a66718] shadow-sm backdrop-blur whitespace-nowrap shrink-0"
-                title="Quay lại hướng dẫn kết nối Supabase"
-              >
-                DEMO
-              </button>
-              <div className="flex items-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full bg-[#fffaf5]/92 border border-[#f2dce2] text-[11px] sm:text-xs font-extrabold text-[#c87d1a] shadow-sm backdrop-blur">
-                <Coins className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-                <span>{activeWorld.couple?.coins ?? 0}</span>
-              </div>
-              <div className="flex items-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full bg-[#fffaf5]/92 border border-[#f2dce2] text-[11px] sm:text-xs font-extrabold text-[#e55e82] shadow-sm backdrop-blur">
-                <Heart className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-current" />
-                <span>{activeWorld.couple?.hearts ?? 0}</span>
-              </div>
-            </>
-          )}
-          {!demoOnly && (
-            <button
-              onClick={() => {
-                setCoopTab('activity');
-                setShowCoopModal(true);
-              }}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-[11px] font-extrabold shadow-sm backdrop-blur active:scale-95 transition-transform ${
-                partnerOnline
-                  ? 'bg-[#e6f8ed]/95 border-[#8fd4a7] text-[#286c40]'
-                  : 'bg-[#fffaf5]/92 border-[#f2dce2] text-[#442c38]'
-              }`}
-              title="Xem hoạt động đôi, nhiệm vụ & kỷ niệm chung"
-            >
-              <span className={`w-2 h-2 rounded-full ${partnerOnline ? 'bg-[#3db868] animate-pulse' : 'bg-[#c9b4bc]'}`} />
-              <span>
-                {partnerOnline
-                  ? `${activeWorld.partnerName ? activeWorld.partnerName : 'Người yêu'} online`
-                  : 'Đợi người yêu'}
-              </span>
-              {missions.some((m) => !m.claimed && m.progress >= m.target) && (
-                <span className="ml-0.5 w-2 h-2 rounded-full bg-[#e55e82]" />
-              )}
-            </button>
-          )}
-          {demoOnly && (
-            <button
-              onClick={() => {
-                setCoopTab('memories');
-                setShowCoopModal(true);
-              }}
-              className="px-2.5 py-1.5 rounded-full bg-[#fff0f4]/95 border border-[#f2c4d2] text-[11px] font-extrabold text-[#b83d62] shadow-sm backdrop-blur"
-            >
-              💞 Kỷ niệm đôi
-            </button>
-          )}
-          {fpsInfo && (
-            <span className="hidden sm:inline-flex px-2 py-1 rounded-full bg-[#2a2026]/65 text-white text-[10px] font-bold">
-              {fpsInfo.fps} FPS • {fpsInfo.renderer}
-            </span>
-          )}
-        </div>
-
-        {/* Shop/Build + Scene Switch + Audio + Low Perf */}
-        <div {...stopCanvasEvent} className="flex items-center gap-1 sm:gap-1.5 pointer-events-auto shrink-0">
-          {activeScene === 'yard' && (
-            <>
-              <button
-                onClick={() => setShowStorageModal(true)}
-                aria-label="Kho Nông Trại"
-                className="px-2 sm:px-2.5 py-1.5 rounded-full bg-[#fdf1e8]/96 border border-[#e8bfa0] shadow-sm text-xs font-extrabold text-[#824424] flex items-center gap-1 whitespace-nowrap active:scale-95 transition-transform"
-                title="Quản lý & nâng cấp Silo / Kho Nông Trại"
-              >
-                <span>🏚️</span>
-                <span className="hidden sm:inline">Kho</span>
-                <span className="text-[10px] opacity-80">{storageSummary.barnUsed}/{storageSummary.barnCapacity}</span>
-              </button>
-              <button
-                onClick={() => setShowOrdersModal(true)}
-                aria-label="Đơn hàng"
-                className="relative px-2 sm:px-2.5 py-1.5 rounded-full bg-[#eef8f0]/96 border border-[#a9d9b7] shadow-sm text-xs font-extrabold text-[#2e6e44] flex items-center gap-1 whitespace-nowrap active:scale-95 transition-transform"
-              >
-                <Truck className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">Đơn hàng</span>
-                {ordersReadyCount > 0 && (
-                  <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#e55e82] text-white text-[9px] font-black grid place-items-center shadow-sm">
-                    {ordersReadyCount}
-                  </span>
-                )}
-              </button>
-              <button
-                onClick={() => {
-                  const next = !buildEditYard;
-                  setBuildEditYard(next);
-                  setFarmTool(next ? 'build_edit' : 'select');
-                  uiEvents.emit('world:toggleBuildEdit', { enabled: next });
-                }}
-                aria-label={buildEditYard ? 'Xong sắp xếp' : 'Sắp xếp nông trại'}
-                className={`px-2 sm:px-2.5 py-1.5 rounded-full border shadow-sm text-xs font-extrabold flex items-center gap-1 whitespace-nowrap active:scale-95 transition-transform ${
-                  buildEditYard
-                    ? 'bg-[#e55e82] border-[#e55e82] text-white'
-                    : 'bg-[#fffaf5]/94 border-[#f2dce2] text-[#442c38]'
-                }`}
-                title="Sắp xếp & di chuyển nhà máy, chuồng trại, decor"
-              >
-                <Hammer className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">{buildEditYard ? 'Xong' : 'Sắp xếp'}</span>
-              </button>
-              <button
-                onClick={() => {
-                  setShopTab(inventoryBuildings.length > 0 ? 'build' : 'seeds');
-                  setShowShopModal(true);
-                }}
-                aria-label="Cửa hàng"
-                className="relative px-2 sm:px-3 py-1.5 rounded-full bg-[#fff2e6]/96 border border-[#f0c79e] shadow-sm text-xs font-extrabold text-[#9a5318] flex items-center gap-1 whitespace-nowrap active:scale-95 transition-transform"
-              >
-                <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">Cửa hàng</span>
-                {inventoryBuildings.length > 0 && (
-                  <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#5ca674] text-white text-[9px] font-black grid place-items-center shadow-sm">
-                    {inventoryBuildings.length}
-                  </span>
-                )}
-              </button>
-            </>
-          )}
-
-          <button
-            onClick={() => uiEvents.emit('world:switchScene', { scene: activeScene === 'yard' ? 'house' : 'yard' })}
-            className="px-2 sm:px-3 py-1.5 rounded-full bg-[#fffaf5]/94 border border-[#f2dce2] shadow-sm text-[11px] sm:text-xs font-extrabold text-[#442c38] flex items-center gap-1 whitespace-nowrap shrink-0 active:scale-95 transition-transform"
+      {/* Unified Non-Blocking Responsive HUD Overlay (Portrait & Landscape) */}
+      <div className={`absolute inset-0 z-20 flex flex-col justify-between pointer-events-none ${hudSafeClass}`}>
+        {/* ═══ TOP HUD BAR + CONTEXTUAL BANNERS (zero overlapping fixed offsets) ═══ */}
+        <div className="shrink-0 flex flex-col gap-1.5 min-w-0">
+          <div
+            className={
+              isTwoRowPortraitTop
+                ? 'flex flex-col gap-1 min-w-0'
+                : 'flex items-center justify-between gap-1.5 min-w-0'
+            }
           >
-            {activeScene === 'yard' ? <Home className="w-3.5 h-3.5 text-[#e55e82] shrink-0" /> : <Trees className="w-3.5 h-3.5 text-[#4f9966] shrink-0" />}
-            <span>{activeScene === 'yard' ? 'Vào nhà' : 'Ra vườn'}</span>
-          </button>
-
-          {activeScene === 'house' && (
-            <button
-              onClick={() => {
-                const next = !editHouse;
-                setEditHouse(next);
-                uiEvents.emit('house:toggleEditMode', { enabled: next });
-              }}
-              className={`px-2.5 sm:px-3 py-1.5 rounded-full border shadow-sm text-xs font-extrabold flex items-center gap-1 whitespace-nowrap shrink-0 active:scale-95 transition-transform ${
-                editHouse
-                  ? 'bg-[#e55e82] border-[#e55e82] text-white'
-                  : 'bg-[#fffaf5]/94 border-[#f2dce2] text-[#442c38]'
-              }`}
+            {/* Left status cluster */}
+            <div
+              {...stopCanvasEvent}
+              className="flex items-center justify-between sm:justify-start gap-1 pointer-events-auto min-w-0 shrink"
             >
-              <Paintbrush className="w-3.5 h-3.5 shrink-0" />
-              <span>{editHouse ? 'Xong' : 'Bài trí'}</span>
-            </button>
-          )}
-
-          <button
-            onClick={() => {
-              const next = !soundOn;
-              setSoundOn(next);
-              soundEngine.setEnabled(next);
-              soundEngine.unlock();
-            }}
-            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#fffaf5]/92 border border-[#f2dce2] shadow-sm grid place-items-center text-[#442c38] shrink-0"
-            aria-label="Bật tắt âm thanh"
-          >
-            {soundOn ? <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4 opacity-50" />}
-          </button>
-
-          <button
-            onClick={() => {
-              const next = !lowPerf;
-              setLowPerf(next);
-              uiEvents.emit('settings:perf', { lowPerfMode: next });
-              notify('info', next ? 'Đã bật chế độ tiết kiệm pin.' : 'Đã bật hiệu ứng đầy đủ.');
-            }}
-            className={`hidden sm:grid w-8 h-8 rounded-full border shadow-sm place-items-center shrink-0 ${
-              lowPerf ? 'bg-[#dff2e5] border-[#5ca674] text-[#357a4c]' : 'bg-[#fffaf5]/92 border-[#f2dce2] text-[#442c38]'
-            }`}
-            aria-label="Chế độ tiết kiệm pin"
-          >
-            <BatteryCharging className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-
-      {/* Interactive Fishing Action Banner */}
-      {(fishingPhase === 'walking' || fishingPhase === 'casting' || fishingPhase === 'waiting' || fishingPhase === 'bite' || fishingPhase === 'reeling') && (
-        <div {...stopCanvasEvent} className="absolute top-16 inset-x-4 z-30 flex justify-center pointer-events-none">
-          <div className="pointer-events-auto flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#fffaf5]/96 border-2 border-[#7dc4e0] shadow-xl anim-pop">
-            {fishingPhase === 'bite' ? (
-              <button
-                onClick={() => uiEvents.emit('fishing:reel', undefined)}
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#f27c9c] to-[#f29e44] text-white text-sm font-black shadow-md animate-bounce"
-              >
-                🎣 CÁ CẮN CÂU! Kéo cần ngay!
-              </button>
-            ) : (
-              <span className="text-xs font-extrabold text-[#2f6d8c]">
-                {fishingPhase === 'walking'
-                  ? '🐾 Bé đang chạy ra bến câu cá...'
-                  : fishingPhase === 'casting'
-                    ? '🎣 Đang vung cần thả phao...'
-                    : fishingPhase === 'reeling'
-                      ? '✨ Đang kéo cần & xác minh với máy chủ...'
-                      : '🫧 Đang chờ cá cắn câu... (chờ dấu "!")'}
-              </span>
-            )}
-            <button
-              onClick={() => uiEvents.emit('fishing:cancel', undefined)}
-              className="px-2.5 py-1.5 rounded-xl bg-[#f3e6ea] text-[11px] font-bold text-[#6e4a56]"
-            >
-              Hủy
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* House Edit Mode Transform Bar (Flip / Rotate / Reset) */}
-      {activeScene === 'house' && editHouse && selectedHouseFurn && (
-        <div {...stopCanvasEvent} className="absolute top-16 inset-x-3 z-30 flex justify-center pointer-events-none">
-          <div className="pointer-events-auto flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-[#fffaf5]/96 border border-[#f2dce2] shadow-xl anim-pop">
-            <span className="text-[11px] font-black text-[#442c38] pr-1 max-w-[120px] truncate">
-              {selectedHouseFurn.label}
-            </span>
-            <button
-              onClick={() => uiEvents.emit('house:transformSelected', { flip: true })}
-              className="px-2.5 py-1.5 rounded-xl bg-[#fdf0f3] text-[#442c38] text-[11px] font-extrabold flex items-center gap-1"
-            >
-              <FlipHorizontal2 className="w-3.5 h-3.5" />
-              Lật
-            </button>
-            <button
-              onClick={() => uiEvents.emit('house:transformSelected', { rotateDelta: 90 })}
-              className="px-2.5 py-1.5 rounded-xl bg-[#fdf0f3] text-[#442c38] text-[11px] font-extrabold flex items-center gap-1"
-            >
-              <RotateCw className="w-3.5 h-3.5" />
-              Xoay
-            </button>
-            <button
-              onClick={() => uiEvents.emit('house:transformSelected', { reset: true })}
-              className="px-2.5 py-1.5 rounded-xl bg-[#f3ece4] text-[#6e5242] text-[11px] font-extrabold flex items-center gap-1"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Gốc
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Yard Free-Building Placement Control Bar */}
-      {activeScene === 'yard' && placingBuildingId && (
-        <div {...stopCanvasEvent} className="absolute top-16 inset-x-3 z-30 flex justify-center pointer-events-none">
-          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 px-3 py-2 rounded-2xl bg-[#fffaf5]/96 border-2 border-[#5ca674] shadow-xl anim-pop">
-            <span className="text-[11px] font-black text-[#2e6e44] pr-1">
-              {selectedYardBuilding?.nameVi ?? 'Đặt công trình'}
-            </span>
-            <button
-              onClick={() => uiEvents.emit('world:rotateActive', {})}
-              className="px-2.5 py-1.5 rounded-xl bg-[#f3ece4] text-[#5e4434] text-[11px] font-extrabold flex items-center gap-1"
-            >
-              <RotateCw className="w-3.5 h-3.5" />
-              Xoay
-            </button>
-            <button
-              onClick={() => uiEvents.emit('world:rotateActive', { flip: true })}
-              className="px-2.5 py-1.5 rounded-xl bg-[#f3ece4] text-[#5e4434] text-[11px] font-extrabold flex items-center gap-1"
-            >
-              <FlipHorizontal2 className="w-3.5 h-3.5" />
-              Lật
-            </button>
-            {selectedYardBuilding && !selectedYardBuilding.essential && (
-              <button
-                onClick={() => void handleStoreBuilding(selectedYardBuilding.id)}
-                className="px-2.5 py-1.5 rounded-xl bg-[#fff2e6] text-[#9a5318] text-[11px] font-extrabold flex items-center gap-1"
-              >
-                <Package className="w-3.5 h-3.5" />
-                Cất kho
-              </button>
-            )}
-            <button
-              onClick={() => uiEvents.emit('world:cancelPlacement', undefined)}
-              className="px-2.5 py-1.5 rounded-xl bg-[#f3e6ea] text-[#6e4a56] text-[11px] font-extrabold"
-            >
-              Hủy
-            </button>
-            <button
-              onClick={() => uiEvents.emit('world:confirmPlacement', undefined)}
-              className="px-3 py-1.5 rounded-xl bg-[#5ca674] text-white text-[11px] font-black flex items-center gap-1 shadow-sm"
-            >
-              <Check className="w-3.5 h-3.5" />
-              Đặt ngay
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Station-Driven Tool Tray (Farm Tool Station & Animal Care Station) */}
-      {activeScene === 'yard' && !buildEditYard && (
-        <div
-          {...stopCanvasEvent}
-          className={`absolute right-2.5 z-30 flex flex-col items-end gap-1.5 pointer-events-auto ${
-            demoOnly ? 'bottom-[136px] sm:bottom-14' : 'bottom-[154px] sm:bottom-20'
-          }`}
-        >
-          {/* Active Tool Indicator moved to top-center so it never overlaps zoom buttons or drag targets */}
-          {farmTool !== 'select' && (
-            <div className="fixed top-14 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#e55e82] text-white text-[11px] font-extrabold shadow-lg anim-pop whitespace-nowrap">
-              <span>
-                {farmTool === 'seed'
-                  ? `Đang kéo gieo ${CROP_EMOJI[activeSeedCropId] ?? '🌱'}`
-                  : farmTool === 'harvest'
-                    ? 'Đang kéo liềm gặt'
-                    : farmTool === 'water'
-                      ? 'Đang kéo bình tưới'
-                      : farmTool === 'feed_poultry'
-                        ? 'Kéo cám gà vào gà/vịt'
-                        : farmTool === 'feed_cattle'
-                          ? 'Kéo cám bò vào bò/cừu/heo'
-                          : farmTool === 'collect_egg'
-                            ? 'Kéo giỏ qua trứng'
-                            : farmTool === 'collect_milk'
-                              ? 'Kéo xô qua sữa'
-                              : farmTool === 'collect_wool'
-                                ? 'Kéo kéo qua len'
-                                : 'Kéo khay qua thịt heo'}
-              </span>
-              <button
-                onClick={() => {
-                  setFarmTool('select');
-                  uiEvents.emit('farm:setTool', { tool: 'select' });
-                }}
-                className="px-2 py-0.5 rounded-full bg-white/25 hover:bg-white/35 text-[10px]"
-              >
-                Xong
-              </button>
-            </div>
-          )}
-
-          {/* Open Station Tray Panel */}
-          {stationTray?.kind === 'farm' && (
-            <div className="p-2.5 rounded-2xl bg-[#fffaf5]/96 border border-[#a9d9b7] shadow-xl space-y-2 max-w-[92vw] anim-pop">
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-[11px] font-black text-[#2e6e44]">🧰 Trạm Dụng Cụ Nông Trại</p>
-                <button onClick={() => setStationTray(null)} aria-label="Đóng trạm">
-                  <X className="w-3.5 h-3.5 text-[#4e3128]" />
-                </button>
-              </div>
-              {/* Seed Shelf */}
-              <div className="flex gap-1 overflow-x-auto pb-0.5">
-                {activeWorld.crops.slice(0, 8).map((crop) => {
-                  const qty = activeInventories[crop.seed_item_id] ?? 0;
-                  const active = farmTool === 'seed' && activeSeedCropId === crop.id;
-                  return (
+              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0">
+                {demoOnly && (
+                  <>
                     <button
-                      key={crop.id}
-                      onClick={() => {
-                        setActiveSeedCropId(crop.id);
-                        setFarmTool('seed');
-                        uiEvents.emit('farm:setTool', { tool: 'seed', cropId: crop.id });
-                      }}
-                      className={`shrink-0 px-2 py-1.5 rounded-xl text-[10px] font-extrabold flex flex-col items-center border ${
-                        active ? 'bg-[#e55e82] border-[#e55e82] text-white' : 'bg-white border-[#d7e8d2] text-[#4e3128]'
-                      }`}
+                      onClick={onExitDemo}
+                      className={`shrink-0 ${
+                        isCompactLandscape ? 'min-h-[32px] px-2' : 'min-h-[34px] px-2.5'
+                      } rounded-full bg-[#fff5e4]/95 border border-[#eccb96] text-[10px] sm:text-[11px] font-black text-[#a66718] shadow-sm backdrop-blur whitespace-nowrap flex items-center`}
+                      title="Quay lại hướng dẫn kết nối Supabase"
                     >
-                      <span className="text-sm">{CROP_EMOJI[crop.id] ?? '🌱'}</span>
-                      <span>{qty}</span>
+                      DEMO
                     </button>
-                  );
-                })}
+                    <div
+                      className={`shrink-0 ${
+                        isCompactLandscape ? 'min-h-[32px] px-2' : 'min-h-[34px] px-2.5'
+                      } flex items-center gap-1 rounded-full bg-[#fffaf5]/92 border border-[#f2dce2] text-[11px] font-extrabold text-[#c87d1a] shadow-sm backdrop-blur`}
+                    >
+                      <Coins className="w-3.5 h-3.5 shrink-0" />
+                      <span>{activeWorld.couple?.coins ?? 0}</span>
+                    </div>
+                    <div
+                      className={`shrink-0 ${
+                        isCompactLandscape ? 'min-h-[32px] px-2' : 'min-h-[34px] px-2.5'
+                      } flex items-center gap-1 rounded-full bg-[#fffaf5]/92 border border-[#f2dce2] text-[11px] font-extrabold text-[#e55e82] shadow-sm backdrop-blur`}
+                    >
+                      <Heart className="w-3.5 h-3.5 fill-current shrink-0" />
+                      <span>{activeWorld.couple?.hearts ?? 0}</span>
+                    </div>
+                  </>
+                )}
+                {!demoOnly && (
+                  <button
+                    onClick={() => {
+                      setCoopTab('activity');
+                      setShowCoopModal(true);
+                    }}
+                    className={`shrink-0 ${
+                      isCompactLandscape ? 'min-h-[32px] px-2' : 'min-h-[34px] px-2.5'
+                    } flex items-center gap-1.5 rounded-full border text-[11px] font-extrabold shadow-sm backdrop-blur active:scale-95 transition-transform whitespace-nowrap ${
+                      partnerOnline
+                        ? 'bg-[#e6f8ed]/95 border-[#8fd4a7] text-[#286c40]'
+                        : 'bg-[#fffaf5]/92 border-[#f2dce2] text-[#442c38]'
+                    }`}
+                    title="Xem hoạt động đôi, nhiệm vụ & kỷ niệm chung"
+                  >
+                    <span className={`w-2 h-2 rounded-full shrink-0 ${partnerOnline ? 'bg-[#3db868] animate-pulse' : 'bg-[#c9b4bc]'}`} />
+                    <span className="truncate max-w-[130px] sm:max-w-none">
+                      {partnerOnline
+                        ? `${activeWorld.partnerName ? activeWorld.partnerName : 'Online'}`
+                        : viewport.isNarrow
+                          ? 'Đợi'
+                          : 'Đợi người yêu'}
+                    </span>
+                    {missions.some((m) => !m.claimed && m.progress >= m.target) && (
+                      <span className="ml-0.5 w-2 h-2 rounded-full bg-[#e55e82] shrink-0" />
+                    )}
+                  </button>
+                )}
+                {demoOnly && (
+                  <button
+                    onClick={() => {
+                      setCoopTab('memories');
+                      setShowCoopModal(true);
+                    }}
+                    className={`shrink-0 ${
+                      isCompactLandscape ? 'min-h-[32px] px-2' : 'min-h-[34px] px-2.5'
+                    } rounded-full bg-[#fff0f4]/95 border border-[#f2c4d2] text-[11px] font-extrabold text-[#b83d62] shadow-sm backdrop-blur whitespace-nowrap`}
+                  >
+                    {isCompactLandscape || isTwoRowPortraitTop ? '💞 Đôi' : '💞 Kỷ niệm đôi'}
+                  </button>
+                )}
+                {fpsInfo && !isCompactLandscape && (
+                  <span className="hidden md:inline-flex shrink-0 px-2 py-1 rounded-full bg-[#2a2026]/65 text-white text-[10px] font-bold">
+                    {fpsInfo.fps} FPS • {fpsInfo.renderer}
+                  </span>
+                )}
               </div>
-              {/* Tools Row */}
-              <div className="flex items-center gap-1.5">
+
+              {/* Sound toggle sits neatly on top-right of Row 1 in two-row portrait mode */}
+              {isTwoRowPortraitTop && (
                 <button
                   onClick={() => {
-                    setFarmTool('harvest');
-                    uiEvents.emit('farm:setTool', { tool: 'harvest' });
+                    const next = !soundOn;
+                    setSoundOn(next);
+                    soundEngine.setEnabled(next);
+                    soundEngine.unlock();
                   }}
-                  className={`flex-1 px-2.5 py-1.5 rounded-xl text-[10px] font-extrabold flex items-center justify-center gap-1 border ${
-                    farmTool === 'harvest' ? 'bg-[#e55e82] text-white border-[#e55e82]' : 'bg-[#fef6dc] text-[#7a5210] border-[#ebd08a]'
-                  }`}
+                  className="shrink-0 w-[34px] h-[34px] rounded-full bg-[#fffaf5]/92 border border-[#f2dce2] shadow-sm grid place-items-center text-[#442c38]"
+                  aria-label="Bật tắt âm thanh"
                 >
-                  <Scissors className="w-3.5 h-3.5" /> Liềm
+                  {soundOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 opacity-50" />}
                 </button>
+              )}
+            </div>
+
+            {/* Right action cluster — fits 100% visibly on 2-row narrow portrait OR single scrollable row on landscape/tablet */}
+            <div
+              {...stopCanvasEvent}
+              className={`flex items-center gap-1 overflow-x-auto no-scrollbar pointer-events-auto shrink-0 ${
+                isTwoRowPortraitTop ? 'justify-end w-full' : 'py-0.5'
+              }`}
+            >
+              {activeScene === 'yard' && (
+                <>
+                  <button
+                    onClick={() => setShowStorageModal(true)}
+                    aria-label="Kho Nông Trại"
+                    className={`shrink-0 ${
+                      isCompactLandscape ? 'min-h-[34px] px-2' : 'min-h-[36px] px-2 sm:px-2.5'
+                    } rounded-full bg-[#fdf1e8]/96 border border-[#e8bfa0] shadow-sm text-xs font-extrabold text-[#824424] flex items-center gap-1 whitespace-nowrap active:scale-95 transition-transform`}
+                    title="Quản lý & nâng cấp Silo / Kho Nông Trại"
+                  >
+                    <span>🏚️</span>
+                    {showDesktopLabels && <span>Kho</span>}
+                    <span className="text-[10px] opacity-80">
+                      {storageSummary.barnUsed}/{storageSummary.barnCapacity}
+                    </span>
+                  </button>
+                  <button
+                    onClick={() => setShowOrdersModal(true)}
+                    aria-label="Đơn hàng"
+                    className={`relative shrink-0 ${
+                      isCompactLandscape ? 'min-h-[34px] min-w-[34px] px-2' : 'min-h-[36px] min-w-[36px] px-2 sm:px-2.5'
+                    } rounded-full bg-[#eef8f0]/96 border border-[#a9d9b7] shadow-sm text-xs font-extrabold text-[#2e6e44] flex items-center justify-center gap-1 whitespace-nowrap active:scale-95 transition-transform`}
+                  >
+                    <Truck className="w-3.5 h-3.5 shrink-0" />
+                    {showDesktopLabels && <span>Đơn hàng</span>}
+                    {ordersReadyCount > 0 && (
+                      <span className="ml-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#e55e82] text-white text-[9px] font-black grid place-items-center shadow-sm">
+                        {ordersReadyCount}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    onClick={() => {
+                      const next = !buildEditYard;
+                      setBuildEditYard(next);
+                      setFarmTool(next ? 'build_edit' : 'select');
+                      uiEvents.emit('world:toggleBuildEdit', { enabled: next });
+                    }}
+                    aria-label={buildEditYard ? 'Xong sắp xếp' : 'Sắp xếp nông trại'}
+                    className={`shrink-0 ${
+                      isCompactLandscape ? 'min-h-[34px] min-w-[34px] px-2' : 'min-h-[36px] min-w-[36px] px-2 sm:px-2.5'
+                    } rounded-full border shadow-sm text-xs font-extrabold flex items-center justify-center gap-1 whitespace-nowrap active:scale-95 transition-transform ${
+                      buildEditYard
+                        ? 'bg-[#e55e82] border-[#e55e82] text-white'
+                        : 'bg-[#fffaf5]/94 border-[#f2dce2] text-[#442c38]'
+                    }`}
+                    title="Sắp xếp & di chuyển nhà máy, chuồng trại, decor"
+                  >
+                    <Hammer className="w-3.5 h-3.5 shrink-0" />
+                    {showDesktopLabels && <span>{buildEditYard ? 'Xong' : 'Sắp xếp'}</span>}
+                  </button>
+                  <button
+                    onClick={() => {
+                      setShopTab(inventoryBuildings.length > 0 ? 'build' : 'seeds');
+                      setShowShopModal(true);
+                    }}
+                    aria-label="Cửa hàng"
+                    className={`relative shrink-0 ${
+                      isCompactLandscape ? 'min-h-[34px] min-w-[34px] px-2' : 'min-h-[36px] min-w-[36px] px-2 sm:px-3'
+                    } rounded-full bg-[#fff2e6]/96 border border-[#f0c79e] shadow-sm text-xs font-extrabold text-[#9a5318] flex items-center justify-center gap-1 whitespace-nowrap active:scale-95 transition-transform`}
+                  >
+                    <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                    {showDesktopLabels && <span>Cửa hàng</span>}
+                    {inventoryBuildings.length > 0 && (
+                      <span className="ml-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#5ca674] text-white text-[9px] font-black grid place-items-center shadow-sm">
+                        {inventoryBuildings.length}
+                      </span>
+                    )}
+                  </button>
+                </>
+              )}
+
+              <button
+                onClick={() => uiEvents.emit('world:switchScene', { scene: activeScene === 'yard' ? 'house' : 'yard' })}
+                className={`shrink-0 ${
+                  isCompactLandscape ? 'min-h-[34px] px-2.5' : 'min-h-[36px] px-2.5 sm:px-3'
+                } rounded-full bg-[#fffaf5]/94 border border-[#f2dce2] shadow-sm text-[11px] sm:text-xs font-extrabold text-[#442c38] flex items-center gap-1 whitespace-nowrap active:scale-95 transition-transform`}
+              >
+                {activeScene === 'yard' ? (
+                  <Home className="w-3.5 h-3.5 text-[#e55e82] shrink-0" />
+                ) : (
+                  <Trees className="w-3.5 h-3.5 text-[#4f9966] shrink-0" />
+                )}
+                <span>{activeScene === 'yard' ? 'Vào nhà' : 'Ra vườn'}</span>
+              </button>
+
+              {activeScene === 'house' && (
                 <button
                   onClick={() => {
-                    setFarmTool('water');
-                    uiEvents.emit('farm:setTool', { tool: 'water' });
+                    const next = !editHouse;
+                    setEditHouse(next);
+                    uiEvents.emit('house:toggleEditMode', { enabled: next });
                   }}
-                  className={`flex-1 px-2.5 py-1.5 rounded-xl text-[10px] font-extrabold flex items-center justify-center gap-1 border ${
-                    farmTool === 'water' ? 'bg-[#e55e82] text-white border-[#e55e82]' : 'bg-[#e6f6ff] text-[#28688c] border-[#aed8f0]'
+                  className={`shrink-0 ${
+                    isCompactLandscape ? 'min-h-[34px] px-2.5' : 'min-h-[36px] px-2.5 sm:px-3'
+                  } rounded-full border shadow-sm text-xs font-extrabold flex items-center gap-1 whitespace-nowrap active:scale-95 transition-transform ${
+                    editHouse
+                      ? 'bg-[#e55e82] border-[#e55e82] text-white'
+                      : 'bg-[#fffaf5]/94 border-[#f2dce2] text-[#442c38]'
                   }`}
                 >
-                  <Droplets className="w-3.5 h-3.5" /> Bình tưới
+                  <Paintbrush className="w-3.5 h-3.5 shrink-0" />
+                  <span>{editHouse ? 'Xong' : 'Bài trí'}</span>
                 </button>
+              )}
+
+              {!isTwoRowPortraitTop && (
+                <button
+                  onClick={() => {
+                    const next = !soundOn;
+                    setSoundOn(next);
+                    soundEngine.setEnabled(next);
+                    soundEngine.unlock();
+                  }}
+                  className={`shrink-0 ${
+                    isCompactLandscape ? 'w-[34px] h-[34px]' : 'w-9 h-9'
+                  } rounded-full bg-[#fffaf5]/92 border border-[#f2dce2] shadow-sm grid place-items-center text-[#442c38]`}
+                  aria-label="Bật tắt âm thanh"
+                >
+                  {soundOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 opacity-50" />}
+                </button>
+              )}
+
+              <button
+                onClick={() => {
+                  const next = !lowPerf;
+                  setLowPerf(next);
+                  uiEvents.emit('settings:perf', { lowPerfMode: next });
+                  notify('info', next ? 'Đã bật chế độ tiết kiệm pin.' : 'Đã bật hiệu ứng đầy đủ.');
+                }}
+                className={`hidden md:grid shrink-0 w-9 h-9 rounded-full border shadow-sm place-items-center ${
+                  lowPerf ? 'bg-[#dff2e5] border-[#5ca674] text-[#357a4c]' : 'bg-[#fffaf5]/92 border-[#f2dce2] text-[#442c38]'
+                }`}
+                aria-label="Chế độ tiết kiệm pin"
+              >
+                <BatteryCharging className="w-4 h-4" />
+              </button>
+
+              {!demoOnly && (
+                <button
+                  onClick={() => {
+                    if (!document.fullscreenElement) void document.documentElement.requestFullscreen?.().catch(() => {});
+                    else void document.exitFullscreen?.().catch(() => {});
+                  }}
+                  className={`hidden sm:grid shrink-0 ${
+                    isCompactLandscape ? 'w-[34px] h-[34px]' : 'w-9 h-9'
+                  } rounded-full bg-[#fffaf5]/90 border border-[#f2dce2] shadow-sm place-items-center text-[#442c38]`}
+                  title="Toàn màn hình"
+                  aria-label="Toàn màn hình"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Stacked contextual banners directly below top bar (never overlap top bar or each other!) */}
+          {(activeScene === 'yard' && !buildEditYard && farmTool !== 'select') && (
+            <div className="flex justify-center pointer-events-none">
+              <div
+                {...stopCanvasEvent}
+                className="pointer-events-auto flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#e55e82] text-white text-[11px] font-extrabold shadow-lg anim-pop max-w-full"
+              >
+                <span className="truncate">
+                  {farmTool === 'seed'
+                    ? `Đang kéo gieo ${CROP_EMOJI[activeSeedCropId] ?? '🌱'}`
+                    : farmTool === 'harvest'
+                      ? 'Đang kéo liềm gặt'
+                      : farmTool === 'water'
+                        ? 'Đang kéo bình tưới'
+                        : farmTool === 'feed_poultry'
+                          ? 'Kéo cám gà vào gà/vịt'
+                          : farmTool === 'feed_cattle'
+                            ? 'Kéo cám bò vào bò/cừu/heo'
+                            : farmTool === 'collect_egg'
+                              ? 'Kéo giỏ qua trứng'
+                              : farmTool === 'collect_milk'
+                                ? 'Kéo xô qua sữa'
+                                : farmTool === 'collect_wool'
+                                  ? 'Kéo kéo qua len'
+                                  : 'Kéo khay qua thịt heo'}
+                </span>
                 <button
                   onClick={() => {
                     setFarmTool('select');
                     uiEvents.emit('farm:setTool', { tool: 'select' });
                   }}
-                  className={`px-2.5 py-1.5 rounded-xl text-[10px] font-extrabold border ${
-                    farmTool === 'select' ? 'bg-[#442c38] text-white border-[#442c38]' : 'bg-white text-[#442c38] border-[#e6d5dc]'
-                  }`}
+                  className="shrink-0 px-2 py-0.5 rounded-full bg-white/25 hover:bg-white/35 text-[10px]"
                 >
-                  <MousePointer2 className="w-3.5 h-3.5" />
+                  Xong
                 </button>
               </div>
             </div>
           )}
 
-          {stationTray?.kind === 'pen' && stationTray.penId && (() => {
-            const pen = getPenById(stationTray.penId);
-            if (!pen) return null;
-            const feedQty = activeInventories[pen.feedItemId] ?? 0;
-            return (
-              <div className="p-2.5 rounded-2xl bg-[#fffaf5]/96 border border-[#f2c4d2] shadow-xl space-y-2 max-w-[92vw] anim-pop">
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-[11px] font-black text-[#4e3128]">{pen.emoji} Trạm Chăm Sóc — {pen.nameVi}</p>
-                  <button onClick={() => setStationTray(null)} aria-label="Đóng trạm chuồng">
-                    <X className="w-3.5 h-3.5 text-[#4e3128]" />
+          {(fishingPhase === 'walking' || fishingPhase === 'casting' || fishingPhase === 'waiting' || fishingPhase === 'bite' || fishingPhase === 'reeling') && (
+            <div className="flex justify-center pointer-events-none">
+              <div
+                {...stopCanvasEvent}
+                className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 px-3 py-2 rounded-2xl bg-[#fffaf5]/96 border-2 border-[#7dc4e0] shadow-xl anim-pop max-w-full"
+              >
+                {fishingPhase === 'bite' ? (
+                  <button
+                    onClick={() => uiEvents.emit('fishing:reel', undefined)}
+                    className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#f27c9c] to-[#f29e44] text-white text-xs sm:text-sm font-black shadow-md animate-bounce"
+                  >
+                    🎣 CÁ CẮN CÂU! Kéo cần ngay!
                   </button>
+                ) : (
+                  <span className="text-[11px] sm:text-xs font-extrabold text-[#2f6d8c]">
+                    {fishingPhase === 'walking'
+                      ? '🐾 Bé đang chạy ra bến câu cá...'
+                      : fishingPhase === 'casting'
+                        ? '🎣 Đang vung cần thả phao...'
+                        : fishingPhase === 'reeling'
+                          ? '✨ Đang kéo cần & xác minh với máy chủ...'
+                          : '🫧 Đang chờ cá cắn câu... (chờ dấu "!")'}
+                  </span>
+                )}
+                <button
+                  onClick={() => uiEvents.emit('fishing:cancel', undefined)}
+                  className="px-2.5 py-1.5 rounded-xl bg-[#f3e6ea] text-[11px] font-bold text-[#6e4a56]"
+                >
+                  Hủy
+                </button>
+              </div>
+            </div>
+          )}
+
+          {activeScene === 'house' && editHouse && selectedHouseFurn && (
+            <div className="flex justify-center pointer-events-none">
+              <div
+                {...stopCanvasEvent}
+                className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 px-3 py-1.5 rounded-2xl bg-[#fffaf5]/96 border border-[#f2dce2] shadow-xl anim-pop max-w-full"
+              >
+                <span className="text-[11px] font-black text-[#442c38] pr-1 max-w-[120px] truncate">
+                  {selectedHouseFurn.label}
+                </span>
+                <button
+                  onClick={() => uiEvents.emit('house:transformSelected', { flip: true })}
+                  className="px-2.5 py-1.5 rounded-xl bg-[#fdf0f3] text-[#442c38] text-[11px] font-extrabold flex items-center gap-1 min-h-[34px]"
+                >
+                  <FlipHorizontal2 className="w-3.5 h-3.5" />
+                  Lật
+                </button>
+                <button
+                  onClick={() => uiEvents.emit('house:transformSelected', { rotateDelta: 90 })}
+                  className="px-2.5 py-1.5 rounded-xl bg-[#fdf0f3] text-[#442c38] text-[11px] font-extrabold flex items-center gap-1 min-h-[34px]"
+                >
+                  <RotateCw className="w-3.5 h-3.5" />
+                  Xoay
+                </button>
+                <button
+                  onClick={() => uiEvents.emit('house:transformSelected', { reset: true })}
+                  className="px-2.5 py-1.5 rounded-xl bg-[#f3ece4] text-[#6e5242] text-[11px] font-extrabold flex items-center gap-1 min-h-[34px]"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Gốc
+                </button>
+              </div>
+            </div>
+          )}
+
+          {activeScene === 'yard' && placingBuildingId && (
+            <div className="flex justify-center pointer-events-none">
+              <div
+                {...stopCanvasEvent}
+                className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 px-3 py-1.5 rounded-2xl bg-[#fffaf5]/96 border-2 border-[#5ca674] shadow-xl anim-pop max-w-full"
+              >
+                <span className="text-[11px] font-black text-[#2e6e44] pr-1">
+                  {selectedYardBuilding?.nameVi ?? 'Đặt công trình'}
+                </span>
+                <button
+                  onClick={() => uiEvents.emit('world:rotateActive', {})}
+                  className="px-2.5 py-1.5 rounded-xl bg-[#f3ece4] text-[#5e4434] text-[11px] font-extrabold flex items-center gap-1 min-h-[34px]"
+                >
+                  <RotateCw className="w-3.5 h-3.5" />
+                  Xoay
+                </button>
+                <button
+                  onClick={() => uiEvents.emit('world:rotateActive', { flip: true })}
+                  className="px-2.5 py-1.5 rounded-xl bg-[#f3ece4] text-[#5e4434] text-[11px] font-extrabold flex items-center gap-1 min-h-[34px]"
+                >
+                  <FlipHorizontal2 className="w-3.5 h-3.5" />
+                  Lật
+                </button>
+                {selectedYardBuilding && !selectedYardBuilding.essential && (
+                  <button
+                    onClick={() => void handleStoreBuilding(selectedYardBuilding.id)}
+                    className="px-2.5 py-1.5 rounded-xl bg-[#fff2e6] text-[#9a5318] text-[11px] font-extrabold flex items-center gap-1 min-h-[34px]"
+                  >
+                    <Package className="w-3.5 h-3.5" />
+                    Cất kho
+                  </button>
+                )}
+                <button
+                  onClick={() => uiEvents.emit('world:cancelPlacement', undefined)}
+                  className="px-2.5 py-1.5 rounded-xl bg-[#f3e6ea] text-[#6e4a56] text-[11px] font-extrabold min-h-[34px]"
+                >
+                  Hủy
+                </button>
+                <button
+                  onClick={() => uiEvents.emit('world:confirmPlacement', undefined)}
+                  className="px-3 py-1.5 rounded-xl bg-[#5ca674] text-white text-[11px] font-black flex items-center gap-1 shadow-sm min-h-[34px]"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  Đặt ngay
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* ═══ MIDDLE PLAY AREA: Landscape 3-column rails OR Portrait zoom control ═══ */}
+        {isCompactLandscape ? (
+          <div className="flex-1 min-h-0 flex items-stretch justify-between gap-2 pt-1.5">
+            {/* LEFT RAIL: Pet selector (compact wrap strip) + Quick Care (sleek vertical stack) */}
+            <div
+              {...stopCanvasEvent}
+              className="pointer-events-auto flex flex-col justify-end items-start gap-1.5 max-w-[32vw] max-h-full overflow-y-auto no-scrollbar pr-0.5"
+            >
+              <div className="flex flex-wrap gap-1 max-w-[184px]">{renderPetSelectorButtons(true)}</div>
+              {activePet && (
+                <div className="grid grid-cols-1 gap-1 w-[108px]">{renderQuickCareButtons(true)}</div>
+              )}
+            </div>
+
+            {/* CENTER: Open unobstructed game canvas */}
+            <div className="flex-1 min-w-0 pointer-events-none" />
+
+            {/* RIGHT RAIL: Station side drawer (if open) + Zoom & Station button */}
+            <div className="flex items-end gap-1.5 max-h-full min-w-0">
+              {activeScene === 'yard' && !buildEditYard && stationTray && (
+                <div {...stopCanvasEvent} className="pointer-events-auto max-h-full flex items-end">
+                  {renderStationTrayPanel(true)}
                 </div>
-                <div className="grid grid-cols-2 gap-1.5">
+              )}
+
+              <div
+                {...stopCanvasEvent}
+                className="pointer-events-auto flex flex-col justify-end items-end gap-1.5 max-h-full overflow-y-auto no-scrollbar shrink-0"
+              >
+                <div className="flex flex-col gap-1.5 items-end">{renderZoomButtons(true)}</div>
+                {activeScene === 'yard' && !buildEditYard && !stationTray && (
                   <button
-                    onClick={() => {
-                      setFarmTool(pen.feedItemId);
-                      uiEvents.emit('farm:setTool', { tool: pen.feedItemId });
-                    }}
-                    className={`px-2.5 py-2 rounded-xl text-[10px] font-extrabold border flex flex-col items-center gap-0.5 ${
-                      farmTool === pen.feedItemId
-                        ? 'bg-[#e55e82] text-white border-[#e55e82]'
-                        : 'bg-[#fff4dc] text-[#7c4d14] border-[#ebd08a]'
-                    }`}
+                    onClick={() => setStationTray({ kind: 'farm' })}
+                    className="min-h-[36px] px-2.5 py-1.5 rounded-full bg-[#fffaf5]/95 border border-[#a9d9b7] shadow-md text-[10px] font-extrabold text-[#2e6e44] flex items-center gap-1 whitespace-nowrap active:scale-95"
                   >
-                    <span className="text-sm">🌾</span>
-                    <span>{pen.feedLabelVi} ({feedQty})</span>
+                    <Sprout className="w-3.5 h-3.5 shrink-0" />
+                    <span>Trạm dụng cụ</span>
                   </button>
-                  <button
-                    onClick={() => {
-                      setFarmTool(pen.collectTool);
-                      uiEvents.emit('farm:setTool', { tool: pen.collectTool });
-                    }}
-                    className={`px-2.5 py-2 rounded-xl text-[10px] font-extrabold border flex flex-col items-center gap-0.5 ${
-                      farmTool === pen.collectTool
-                        ? 'bg-[#e55e82] text-white border-[#e55e82]'
-                        : 'bg-[#eef8f0] text-[#2c6e40] border-[#a9d9b7]'
-                    }`}
-                  >
-                    <span className="text-sm">{pen.collectToolEmoji}</span>
-                    <span>{pen.collectToolLabelVi}</span>
-                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : (
+          /* PORTRAIT & DESKTOP: open center with mid-right zoom buttons */
+          <div className="flex-1 min-h-0 flex items-center justify-end pointer-events-none py-2">
+            <div {...stopCanvasEvent} className="pointer-events-auto flex flex-col gap-2">
+              {renderZoomButtons(false)}
+            </div>
+          </div>
+        )}
+
+        {/* ═══ BOTTOM DOCK (Portrait & Desktop ONLY; zero magic offsets!) ═══ */}
+        {!isCompactLandscape && (
+          <div className="shrink-0 flex flex-col gap-1.5 min-w-0">
+            {/* Open station tray docked cleanly above bottom controls */}
+            {activeScene === 'yard' && !buildEditYard && stationTray && (
+              <div {...stopCanvasEvent} className="pointer-events-auto">
+                {renderStationTrayPanel(false)}
+              </div>
+            )}
+
+            <div className="flex items-end justify-between gap-2 min-w-0">
+              {/* Pet selector + Quick care scrollable rows */}
+              <div
+                {...stopCanvasEvent}
+                className="pointer-events-auto flex flex-col gap-1.5 flex-1 min-w-0"
+              >
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                  {renderPetSelectorButtons(false)}
                 </div>
-                <div className="flex items-center justify-between gap-2 pt-0.5">
+                {activePet && (
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                    {renderQuickCareButtons(false)}
+                  </div>
+                )}
+              </div>
+
+              {/* Compact Station Trigger button on right */}
+              {activeScene === 'yard' && !buildEditYard && !stationTray && (
+                <button
+                  {...stopCanvasEvent}
+                  onClick={() => setStationTray({ kind: 'farm' })}
+                  className="pointer-events-auto shrink-0 min-h-[38px] tg-touch-target px-3 py-1.5 rounded-full bg-[#fffaf5]/95 border border-[#a9d9b7] shadow-md text-[11px] font-extrabold text-[#2e6e44] flex items-center gap-1.5 whitespace-nowrap active:scale-95"
+                >
+                  <Sprout className="w-3.5 h-3.5 shrink-0" />
+                  <span>{viewport.isNarrow ? 'Dụng cụ' : 'Trạm dụng cụ'}</span>
+                </button>
+              )}
+            </div>
+
+            {showDemoHint && (
+              <div className="flex items-center justify-center pointer-events-none pt-0.5">
+                <div className="pointer-events-auto px-3 py-1 rounded-2xl bg-[#fffaf5]/90 border border-[#f2dce2] shadow-sm text-[10px] sm:text-[11px] font-bold text-[#5a3b48] flex items-center gap-2 max-w-full">
+                  <span className="truncate">
+                    Kéo để tham quan Nhà • Chuồng Bò • Nhà Máy Hay Day • Hồ Câu Cá • Ruộng Hoa
+                  </span>
                   <button
-                    onClick={() => {
-                      setShopTab('animals');
-                      setShowShopModal(true);
-                    }}
-                    className="text-[10px] font-bold text-[#e55e82] underline"
+                    onClick={() => notify('info', 'Hãy kết nối Supabase để mở Hộp thư & đồng bộ 2 máy!')}
+                    className="hidden sm:inline-flex items-center gap-1 text-[#e55e82] font-extrabold shrink-0"
                   >
-                    + Mua thêm vật nuôi
-                  </button>
-                  <button
-                    onClick={() => {
-                      setFarmTool('select');
-                      uiEvents.emit('farm:setTool', { tool: 'select' });
-                    }}
-                    className="px-2 py-0.5 rounded-lg bg-[#f3e8ec] text-[10px] font-bold text-[#442c38]"
-                  >
-                    Di chuyển camera
+                    <Mail className="w-3.5 h-3.5" />
+                    Hộp thư
                   </button>
                 </div>
               </div>
-            );
-          })()}
-
-          {/* Compact Dock Buttons to Open Farm Station */}
-          {!stationTray && (
-            <button
-              onClick={() => setStationTray({ kind: 'farm' })}
-              className="px-3 py-1.5 rounded-full bg-[#fffaf5]/95 border border-[#a9d9b7] shadow-md text-[11px] font-extrabold text-[#2e6e44] flex items-center gap-1.5 active:scale-95"
-            >
-              <Sprout className="w-3.5 h-3.5" />
-              <span>Trạm dụng cụ</span>
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Pet Switcher & Quick Care Controls (bottom-left floating) */}
-      <div {...stopCanvasEvent} className={`absolute left-3 z-20 flex flex-col gap-1.5 pointer-events-auto ${demoOnly ? 'bottom-14' : 'bottom-20'}`}>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {activePets.map((p) => {
-            const active = p.id === activePetId;
-            const icon = p.species === 'bunny' ? '🐰' : p.species === 'panda' ? '🐼' : p.species === 'fox' ? '🦊' : p.species === 'dog' || p.species === 'shiba' ? '🐶' : '🐱';
-            return (
-              <button
-                key={p.id}
-                onClick={() => {
-                  setSelectedPetId(p.id);
-                  uiEvents.emit('pet:select', { petId: p.id });
-                  uiEvents.emit('camera:reset', undefined);
-                }}
-                className={`px-3 py-1.5 rounded-full text-xs font-extrabold border shadow-sm flex items-center gap-1 transition-all ${
-                  active
-                    ? 'bg-[#e55e82] text-white border-[#e55e82] scale-105'
-                    : 'bg-[#fffaf5]/92 text-[#442c38] border-[#f2dce2]'
-                }`}
-              >
-                <span>{icon}</span>
-                <span>{p.name}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {activePet && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              onClick={() => uiEvents.emit('pet:command', { petId: activePet.id, command: 'feed' })}
-              className="px-2.5 py-1.5 rounded-xl bg-[#fffaf5]/92 border border-[#f2dce2] text-[11px] font-extrabold text-[#442c38] shadow-sm active:scale-95"
-            >
-              Cho ăn
-            </button>
-            <button
-              onClick={() => uiEvents.emit('pet:command', { petId: activePet.id, command: 'bathe' })}
-              className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-extrabold shadow-sm active:scale-95 ${
-                activeBathUses > 0
-                  ? 'bg-[#e6f6ff]/95 border-[#b2dcf2] text-[#2a6f94]'
-                  : 'bg-rose-50/95 border-rose-300 text-rose-600'
-              }`}
-            >
-              🫧 Tắm ({activeBathUses})
-            </button>
-            <button
-              onClick={() => uiEvents.emit('pet:command', { petId: activePet.id, command: 'play' })}
-              className="px-2.5 py-1.5 rounded-xl bg-[#fffaf5]/92 border border-[#f2dce2] text-[11px] font-extrabold text-[#442c38] shadow-sm active:scale-95"
-            >
-              Chơi bóng
-            </button>
-            {activeScene === 'yard' && (
-              <button
-                onClick={() => uiEvents.emit('fishing:start', { petId: activePet.id })}
-                className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-extrabold shadow-sm active:scale-95 ${
-                  activeRodUses > 0
-                    ? 'bg-[#eef8f0]/95 border-[#a9d9b7] text-[#36754b]'
-                    : 'bg-rose-50/95 border-rose-300 text-rose-600'
-                }`}
-              >
-                🎣 Câu cá ({activeRodUses})
-              </button>
             )}
-            <button
-              onClick={() => uiEvents.emit('pet:command', { petId: activePet.id, command: 'sleep' })}
-              className="px-2.5 py-1.5 rounded-xl bg-[#fffaf5]/92 border border-[#f2dce2] text-[11px] font-extrabold text-[#442c38] shadow-sm active:scale-95"
-            >
-              Ngủ
-            </button>
           </div>
         )}
       </div>
 
-      {/* Camera Zoom Controls (mid-right floating) */}
-      <div {...stopCanvasEvent} className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 flex flex-col gap-1.5 pointer-events-auto">
-        <button
-          onClick={() => uiEvents.emit('camera:zoom', { delta: 0.22 })}
-          className="w-9 h-9 rounded-full bg-[#fffaf5]/92 border border-[#f2dce2] shadow-sm grid place-items-center text-[#442c38] active:scale-95"
-          aria-label="Phóng to"
-        >
-          <Plus className="w-4 h-4" />
-        </button>
-        <button
-          onClick={() => uiEvents.emit('camera:zoom', { delta: -0.22 })}
-          className="w-9 h-9 rounded-full bg-[#fffaf5]/92 border border-[#f2dce2] shadow-sm grid place-items-center text-[#442c38] active:scale-95"
-          aria-label="Thu nhỏ"
-        >
-          <Minus className="w-4 h-4" />
-        </button>
-        <button
-          onClick={() => uiEvents.emit('camera:reset', undefined)}
-          className="w-9 h-9 rounded-full bg-[#fffaf5]/92 border border-[#f2dce2] shadow-sm grid place-items-center text-[#442c38] active:scale-95"
-          aria-label="Căn giữa thú cưng"
-        >
-          <Compass className="w-4 h-4" />
-        </button>
-      </div>
-
-      {/* Tiny Demo Hint Bar */}
-      {demoOnly && (
-        <div className="absolute bottom-2 inset-x-3 z-20 flex items-center justify-center pointer-events-none">
-          <div className="pointer-events-auto px-3 py-1.5 rounded-2xl bg-[#fffaf5]/92 border border-[#f2dce2] shadow-md text-[10px] sm:text-[11px] font-bold text-[#5a3b48] flex items-center gap-2.5">
-            <span>Kéo để tham quan Nhà • Chuồng Bò • Nhà Máy Hay Day • Hồ Câu Cá • Ruộng Hoa</span>
-            <button
-              onClick={() => notify('info', 'Hãy kết nối Supabase để mở Hộp thư & đồng bộ 2 máy!')}
-              className="hidden sm:inline-flex items-center gap-1 text-[#e55e82] font-extrabold"
-            >
-              <Mail className="w-3.5 h-3.5" />
-              Hộp thư
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Floating Interaction Wheel */}
-      {wheel && (
+      {isWheelOpen && wheel && (
         <div
           {...stopCanvasEvent}
-          className="absolute z-30 -translate-x-1/2 -translate-y-full pointer-events-auto anim-pop"
-          style={{ left: wheel.screenX, top: wheel.screenY }}
+          className="absolute z-30 -translate-x-1/2 -translate-y-full pointer-events-auto anim-pop flex flex-col"
+          style={wheelStyle}
         >
-          <div className="min-w-[196px] max-w-[250px] rounded-2xl bg-[#fffaf5]/96 border border-[#f2dce2] shadow-xl p-2.5 backdrop-blur-md">
+          <div className="min-w-[196px] max-w-[min(256px,calc(100vw-24px))] rounded-2xl bg-[#fffaf5]/96 border border-[#f2dce2] shadow-xl p-2.5 backdrop-blur-md overflow-y-auto">
             <div className="flex items-start justify-between gap-2 pb-1.5 mb-1.5 border-b border-[#f2dce2]">
               <div className="min-w-0">
                 <p className="text-xs font-black text-[#442c38] truncate">{wheel.title}</p>
                 {wheel.subtitle && <p className="text-[10px] font-bold text-[#8a6a78]">{wheel.subtitle}</p>}
               </div>
-              <button onClick={() => setWheel(null)} className="text-[#8a6a78] p-0.5" aria-label="Đóng menu">
+              <button onClick={() => setWheel(null)} className="text-[#8a6a78] p-1 rounded-full hover:bg-[#fdf0f3]" aria-label="Đóng menu">
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -2073,7 +2372,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                   key={act.id}
                   onClick={() => handleWheelAction(act.id)}
                   disabled={act.disabled}
-                  className="px-2.5 py-2 rounded-xl bg-[#fdf0f3] hover:bg-[#fbd8e1] text-[11px] font-extrabold text-[#442c38] active:scale-95 transition-transform"
+                  className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-[#fdf0f3] hover:bg-[#fbd8e1] text-[11px] font-extrabold text-[#442c38] active:scale-95 transition-transform"
                 >
                   {act.label}
                 </button>
@@ -2085,8 +2384,8 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 
       {/* Fishing Catch Result Celebration Modal */}
       {caughtResult && (
-        <div {...stopCanvasEvent} className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
-          <div className="w-full max-w-xs card-cozy p-5 text-center space-y-3 anim-pop">
+        <div {...stopCanvasEvent} className="tg-modal-backdrop">
+          <div className="w-full max-w-xs card-cozy p-4 sm:p-5 text-center space-y-2.5 anim-pop tg-modal-panel overflow-y-auto">
             <div className={`inline-flex px-3 py-1 rounded-full text-[11px] font-black ${RARITY_BADGE[caughtResult.fish.rarity] ?? ''}`}>
               {caughtResult.fish.rarityLabelVi}
             </div>
@@ -2128,8 +2427,8 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 
       {/* Order Board & Delivery Truck Modal */}
       {showCoopModal && (
-        <div {...stopCanvasEvent} className="fixed inset-0 z-50 bg-black/45 flex items-end sm:items-center justify-center p-3">
-          <div className="w-full max-w-md card-cozy p-4 space-y-3 anim-pop max-h-[85dvh] flex flex-col">
+        <div {...stopCanvasEvent} className="tg-modal-backdrop">
+          <div className="w-full max-w-md card-cozy p-4 space-y-3 anim-pop tg-modal-panel">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-black flex items-center gap-1.5">
                 <Heart className="w-4 h-4 text-[var(--accent-pink)] fill-current" />
@@ -2283,8 +2582,8 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       )}
 
       {showOrdersModal && (
-        <div {...stopCanvasEvent} className="fixed inset-0 z-50 bg-black/45 flex items-end sm:items-center justify-center p-3">
-          <div className="w-full max-w-md card-cozy p-4 space-y-3 anim-pop max-h-[85dvh] flex flex-col">
+        <div {...stopCanvasEvent} className="tg-modal-backdrop">
+          <div className="w-full max-w-md card-cozy p-4 space-y-3 anim-pop tg-modal-panel">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-black flex items-center gap-1.5">
                 <Truck className="w-4 h-4 text-[var(--accent-mint)]" />
@@ -2346,8 +2645,8 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 
       {/* Hay Day Multi-Slot Factory Production Modal */}
       {openFactoryDef && openFactoryState && (
-        <div {...stopCanvasEvent} className="fixed inset-0 z-50 bg-black/45 flex items-end sm:items-center justify-center p-3">
-          <div className="w-full max-w-sm card-cozy p-4 space-y-3 anim-pop max-h-[86dvh] flex flex-col">
+        <div {...stopCanvasEvent} className="tg-modal-backdrop">
+          <div className="w-full max-w-sm card-cozy p-4 space-y-3 anim-pop tg-modal-panel">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 min-w-0">
                 <img
@@ -2469,24 +2768,24 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 
       {/* Unified Farm Shop, Factories, Garden Decor & Fish Log Modal */}
       {showShopModal && (
-        <div {...stopCanvasEvent} className="fixed inset-0 z-50 bg-black/45 flex items-end sm:items-center justify-center p-3">
-          <div className="w-full max-w-md card-cozy p-4 space-y-3 anim-pop max-h-[85dvh] flex flex-col">
-            <div className="flex items-center justify-between gap-2">
+        <div {...stopCanvasEvent} className="tg-modal-backdrop">
+          <div className="w-full max-w-md card-cozy p-4 space-y-2.5 anim-pop tg-modal-panel">
+            <div className="flex items-center justify-between gap-2 shrink-0">
               <div className="min-w-0">
                 <h2 className="text-base font-black flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4 text-[var(--accent-amber)]" />
-                  Cửa Hàng &amp; Mở Rộng
+                  <Sparkles className="w-4 h-4 text-[var(--accent-amber)] shrink-0" />
+                  <span className="truncate">Cửa Hàng &amp; Mở Rộng</span>
                 </h2>
                 <p className="text-[10px] font-bold text-[var(--text-secondary)]">
                   🌾 Kho nông sản: {storageSummary.siloUsed}/{storageSummary.siloCapacity} • 🧺 Kho thành phẩm: {storageSummary.barnUsed}/{storageSummary.barnCapacity}
                 </p>
               </div>
-              <button onClick={() => setShowShopModal(false)} aria-label="Đóng">
+              <button onClick={() => setShowShopModal(false)} aria-label="Đóng" className="w-9 h-9 rounded-full grid place-items-center hover:bg-[var(--bg-surface-soft)] shrink-0">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="flex flex-wrap gap-1 p-1 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)]">
+            <div className="flex flex-nowrap overflow-x-auto no-scrollbar gap-1 p-1 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] shrink-0">
               {(
                 [
                   { key: 'seeds', label: 'Hạt giống', icon: Sprout },
@@ -2854,15 +3153,15 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 
       {/* Enhanced Seed Picker Modal (shows icons, stock, growth time + instant Buy!) */}
       {seedModalPlotId && (
-        <div {...stopCanvasEvent} className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-3">
-          <div className="w-full max-w-sm card-cozy p-4 space-y-3 anim-pop max-h-[82dvh] flex flex-col">
-            <div className="flex items-center justify-between">
+        <div {...stopCanvasEvent} className="tg-modal-backdrop">
+          <div className="w-full max-w-sm card-cozy p-4 space-y-3 anim-pop tg-modal-panel">
+            <div className="flex items-center justify-between shrink-0">
               <h2 className="text-sm font-black">Chọn hạt giống để gieo</h2>
-              <button onClick={() => setSeedModalPlotId(null)} aria-label="Đóng">
+              <button onClick={() => setSeedModalPlotId(null)} aria-label="Đóng" className="w-9 h-9 rounded-full grid place-items-center hover:bg-[var(--bg-surface-soft)]">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-2 overflow-y-auto pr-1">
+            <div className="grid grid-cols-2 gap-2 flex-1 min-h-0 overflow-y-auto pr-1">
               {activeWorld.crops.map((crop) => {
                 const qty = activeInventories[crop.seed_item_id] ?? 0;
                 const seedItem = activeWorld.items.find((i) => i.id === crop.seed_item_id);
@@ -2907,15 +3206,15 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 
       {/* Food Picker Modal */}
       {foodModalPetId && (
-        <div {...stopCanvasEvent} className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-3">
-          <div className="w-full max-w-sm card-cozy p-4 space-y-3 anim-pop">
-            <div className="flex items-center justify-between">
+        <div {...stopCanvasEvent} className="tg-modal-backdrop">
+          <div className="w-full max-w-sm card-cozy p-4 space-y-3 anim-pop tg-modal-panel">
+            <div className="flex items-center justify-between shrink-0">
               <h2 className="text-sm font-black">Chọn món cho thú cưng</h2>
-              <button onClick={() => setFoodModalPetId(null)} aria-label="Đóng">
+              <button onClick={() => setFoodModalPetId(null)} aria-label="Đóng" className="w-9 h-9 rounded-full grid place-items-center hover:bg-[var(--bg-surface-soft)]">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2 flex-1 min-h-0 overflow-y-auto pr-0.5">
               {foodItems.map((food) => {
                 const qty = activeWorld.inventories[food.id] ?? 0;
                 return (
@@ -2952,13 +3251,13 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 
       {/* Silo & Barn Storage Management Modal (Kho Nông Trại) */}
       {showStorageModal && (
-        <div {...stopCanvasEvent} className="fixed inset-0 z-50 bg-black/45 flex items-end sm:items-center justify-center p-3">
-          <div className="w-full max-w-md card-cozy p-4 space-y-3 anim-pop max-h-[85dvh] flex flex-col">
-            <div className="flex items-center justify-between">
+        <div {...stopCanvasEvent} className="tg-modal-backdrop">
+          <div className="w-full max-w-md card-cozy p-4 space-y-3 anim-pop tg-modal-panel">
+            <div className="flex items-center justify-between shrink-0">
               <h2 className="text-base font-black flex items-center gap-1.5">
                 🏚️ Kho Nông Trại &amp; Silo
               </h2>
-              <button onClick={() => setShowStorageModal(false)} aria-label="Đóng kho">
+              <button onClick={() => setShowStorageModal(false)} aria-label="Đóng kho" className="w-9 h-9 rounded-full grid place-items-center hover:bg-[var(--bg-surface-soft)]">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -3058,21 +3357,6 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
         </div>
       )}
 
-      {/* Fullscreen helper badge on desktop */}
-      {!demoOnly && (
-        <button
-          {...stopCanvasEvent}
-          onClick={() => {
-            if (!document.fullscreenElement) void document.documentElement.requestFullscreen?.().catch(() => {});
-            else void document.exitFullscreen?.().catch(() => {});
-          }}
-          className="hidden sm:grid absolute right-3 top-14 z-20 w-8 h-8 rounded-full bg-[#fffaf5]/90 border border-[#f2dce2] shadow-sm place-items-center text-[#442c38]"
-          title="Toàn màn hình"
-          aria-label="Toàn màn hình"
-        >
-          <Maximize2 className="w-3.5 h-3.5" />
-        </button>
-      )}
     </div>
   );
 };

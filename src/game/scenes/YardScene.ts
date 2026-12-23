@@ -214,6 +214,8 @@ export class YardScene extends Phaser.Scene {
   private camStartScrollX = 0;
   private camStartScrollY = 0;
   private lastPinchDist: number | null = null;
+  private lastCamMid: { x: number; y: number } = { x: 960, y: 660 };
+  private lastViewportSize: { width: number; height: number } = { width: 0, height: 0 };
   private minZoom = 0.48;
   private maxZoom = 1.9;
 
@@ -280,7 +282,11 @@ export class YardScene extends Phaser.Scene {
     this.updateResponsiveZoomBounds();
     cam.setZoom(this.getIdealZoom());
     const isPortrait = this.scale.height > this.scale.width;
-    cam.centerOn(isPortrait ? 580 : 960, isPortrait ? 600 : 660);
+    const initMidX = isPortrait ? 580 : 960;
+    const initMidY = isPortrait ? 600 : 660;
+    cam.centerOn(initMidX, initMidY);
+    this.lastCamMid = { x: initMidX, y: initMidY };
+    this.lastViewportSize = { width: this.scale.width, height: this.scale.height };
     if (data?.fromHouse) {
       cam.fadeIn(320, 255, 248, 242);
     }
@@ -2518,14 +2524,17 @@ export class YardScene extends Phaser.Scene {
     const cam = this.cameras.main;
     const screenX = (pet.x - cam.worldView.x) * cam.zoom;
     const screenY = (pet.y - 54 - cam.worldView.y) * cam.zoom;
+    const padX = Math.min(126, Math.max(88, this.scale.width * 0.25));
+    const minY = Math.min(180, Math.max(96, this.scale.height * 0.34));
+    const maxY = Math.max(minY, this.scale.height - Math.min(130, Math.max(52, this.scale.height * 0.22)));
 
     engineEvents.emit('wheel:open', {
       kind: 'pet',
       targetId: pet.petId,
       title: pet.petName,
       subtitle: `No ${pet.hunger}% • Vui ${pet.happiness}% • Sạch ${pet.hygiene}% • NL ${pet.energy}%`,
-      screenX: Phaser.Math.Clamp(screenX, 132, Math.max(132, this.scale.width - 132)),
-      screenY: Phaser.Math.Clamp(screenY, 210, Math.max(210, this.scale.height - 170)),
+      screenX: Phaser.Math.Clamp(screenX, padX, Math.max(padX, this.scale.width - padX)),
+      screenY: Phaser.Math.Clamp(screenY, minY, maxY),
       actions: [
         { id: 'pet', label: 'Vuốt ve' },
         { id: 'feed', label: 'Cho ăn' },
@@ -2567,12 +2576,15 @@ export class YardScene extends Phaser.Scene {
     const cam = this.cameras.main;
     const screenX = (def.x - cam.worldView.x) * cam.zoom;
     const screenY = (def.y - 46 - cam.worldView.y) * cam.zoom;
+    const padX = Math.min(126, Math.max(88, this.scale.width * 0.25));
+    const minY = Math.min(180, Math.max(96, this.scale.height * 0.34));
+    const maxY = Math.max(minY, this.scale.height - Math.min(130, Math.max(52, this.scale.height * 0.22)));
     engineEvents.emit('wheel:open', {
       kind: 'object',
       targetId: def.id,
       title: def.label,
-      screenX: Phaser.Math.Clamp(screenX, 132, Math.max(132, this.scale.width - 132)),
-      screenY: Phaser.Math.Clamp(screenY, 210, Math.max(210, this.scale.height - 170)),
+      screenX: Phaser.Math.Clamp(screenX, padX, Math.max(padX, this.scale.width - padX)),
+      screenY: Phaser.Math.Clamp(screenY, minY, maxY),
       actions: def.actions.map((a) => ({ id: a.id, label: a.label })),
     });
   }
@@ -2951,13 +2963,46 @@ export class YardScene extends Phaser.Scene {
   }
 
   private onResize(): void {
-    this.updateResponsiveZoomBounds();
+    if (this.isShuttingDown || !this.cameras?.main || !this.scale) return;
+    const w = this.scale.width;
+    const h = this.scale.height;
+    if (w <= 0 || h <= 0) return;
+
+    const prevW = this.lastViewportSize.width || w;
+    const prevH = this.lastViewportSize.height || h;
+    const sizeChanged = Math.abs(w - prevW) > 1 || Math.abs(h - prevH) > 1;
+    const majorResize = Math.abs(w - prevW) > 32 || Math.abs(h - prevH) > 32;
+
+    // Reset active pinch delta so resize never causes a sudden zoom spike
+    this.lastPinchDist = null;
+    if (majorResize) {
+      engineEvents.emit('wheel:close', undefined);
+    }
+
     const cam = this.cameras.main;
-    if (cam.zoom < this.minZoom) cam.setZoom(this.minZoom);
+    this.updateResponsiveZoomBounds();
+    const clampedZoom = Phaser.Math.Clamp(cam.zoom, this.minZoom, this.maxZoom);
+    if (Math.abs(clampedZoom - cam.zoom) > 0.001) {
+      cam.setZoom(clampedZoom);
+    }
+    cam.setBounds(0, 0, YARD_WIDTH, YARD_HEIGHT);
+
+    // Keep the previously viewed world center anchored across orientation/size changes
+    if (sizeChanged) {
+      const targetX = this.lastCamMid.x || this.getActivePet()?.x || (h > w ? 580 : 960);
+      const targetY = this.lastCamMid.y || this.getActivePet()?.y || (h > w ? 600 : 660);
+      cam.centerOn(targetX, targetY);
+      this.lastCamMid = { x: cam.midPoint.x, y: cam.midPoint.y };
+    }
+    this.lastViewportSize = { width: w, height: h };
   }
 
   override update(time: number, rawDelta: number): void {
     const delta = Math.min(Math.max(0, rawDelta), 100);
+    const activeCam = this.cameras.main;
+    if (activeCam && activeCam.width > 0 && activeCam.height > 0) {
+      this.lastCamMid = { x: activeCam.midPoint.x, y: activeCam.midPoint.y };
+    }
     if (this.wasdKeys) {
       const ae = typeof document !== 'undefined' ? document.activeElement : null;
       const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA');

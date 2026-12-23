@@ -23,15 +23,15 @@ export const NotificationsModal: React.FC<{ onClose: () => void }> = ({ onClose 
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-3">
-      <div className="w-full max-w-sm card-cozy p-5 space-y-3 anim-pop max-h-[80dvh] flex flex-col">
-        <div className="flex items-center justify-between">
+    <div className="tg-modal-backdrop">
+      <div className="w-full max-w-sm card-cozy p-4 sm:p-5 space-y-3 anim-pop tg-modal-panel">
+        <div className="flex items-center justify-between shrink-0">
           <h2 className="text-base font-extrabold">Thông báo</h2>
-          <button onClick={onClose}>
+          <button onClick={onClose} className="w-9 h-9 rounded-full grid place-items-center hover:bg-[var(--bg-surface-soft)]" aria-label="Đóng">
             <X className="w-5 h-5" />
           </button>
         </div>
-        <div className="overflow-y-auto space-y-2 flex-1">
+        <div className="overflow-y-auto space-y-2 flex-1 min-h-0 pr-0.5">
           {notifications.map((n) => (
             <button
               key={n.id}
@@ -99,14 +99,15 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-3">
-      <div className="w-full max-w-sm card-cozy p-5 space-y-4 anim-pop max-h-[85dvh] overflow-y-auto">
-        <div className="flex items-center justify-between">
+    <div className="tg-modal-backdrop">
+      <div className="w-full max-w-sm card-cozy p-4 sm:p-5 anim-pop tg-modal-panel">
+        <div className="flex items-center justify-between shrink-0 pb-3">
           <h2 className="text-base font-extrabold">Cài đặt &amp; Tài khoản</h2>
-          <button onClick={onClose}>
+          <button onClick={onClose} className="w-9 h-9 rounded-full grid place-items-center hover:bg-[var(--bg-surface-soft)]" aria-label="Đóng">
             <X className="w-5 h-5" />
           </button>
         </div>
+        <div className="overflow-y-auto flex-1 min-h-0 space-y-4 pr-0.5">
 
         {/* Profile */}
         <div className="space-y-2.5">
@@ -228,6 +229,7 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
         <p className="text-[10px] text-center text-[var(--text-muted)]">
           Together Garden v{import.meta.env.VITE_APP_VERSION ?? '0.5.0'} • Capacitor-ready PWA
         </p>
+        </div>
       </div>
     </div>
   );

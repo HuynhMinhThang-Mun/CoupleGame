@@ -84,7 +84,7 @@ export const HomeDashboard: React.FC = () => {
   };
 
   return (
-    <div className="max-w-lg mx-auto px-3.5 pt-3 pb-24 space-y-4">
+    <div className="max-w-lg mx-auto px-3.5 safe-px pt-3 tg-page-pb space-y-4">
       {/* Love Counter Hero */}
       <section className="card-cozy p-5 bg-gradient-to-br from-[#ffe5ec] via-[#fff5ec] to-[#e7f6ea] dark:from-[#3d2536] dark:via-[#2c212b] dark:to-[#1f3228] relative overflow-hidden">
         <div className="flex items-center justify-between gap-2 mb-3">
