@@ -217,4 +217,42 @@ test.describe('Responsive Mobile Portrait & Landscape Gameplay', () => {
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
+
+  test('root document never creates nested html/body scroll containers that block vertical swipe', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop-chrome', 'Runs once');
+    await page.setViewportSize({ width: 390, height: 640 });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: /Together Garden/i })).toBeVisible();
+
+    const scrollCheck = await page.evaluate(() => {
+      const htmlStyle = window.getComputedStyle(document.documentElement);
+      const bodyStyle = window.getComputedStyle(document.body);
+      return {
+        htmlOverflowX: htmlStyle.overflowX,
+        htmlOverflowY: htmlStyle.overflowY,
+        bodyOverflowX: bodyStyle.overflowX,
+        bodyOverflowY: bodyStyle.overflowY,
+        scrollingElementIsHtml: document.scrollingElement === document.documentElement,
+      };
+    });
+
+    expect(scrollCheck.htmlOverflowY).toBe('visible');
+    expect(scrollCheck.bodyOverflowY).toBe('visible');
+    expect(scrollCheck.scrollingElementIsHtml).toBe(true);
+
+    // Inject tall scrollable content inside an .tg-app-shell check to confirm native viewport scrolling works
+    await page.evaluate(() => {
+      const filler = document.createElement('div');
+      filler.className = 'tg-app-shell';
+      filler.style.height = '1800px';
+      filler.id = '__scroll_test_filler';
+      document.body.appendChild(filler);
+    });
+    await page.mouse.move(195, 320);
+    await page.mouse.wheel(0, 500);
+    await page.waitForTimeout(150);
+    const scrolledY = await page.evaluate(() => window.scrollY);
+    expect(scrolledY).toBeGreaterThan(200);
+    await page.evaluate(() => document.getElementById('__scroll_test_filler')?.remove());
+  });
 });

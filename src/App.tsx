@@ -168,7 +168,7 @@ export const App: React.FC = () => {
             <Suspense fallback={<LoadingSkeleton />}>
               {(worldMounted || activeTab === 'world') && (
                 <div
-                  className={activeTab === 'world' ? 'w-full h-full' : 'hidden'}
+                  className={activeTab === 'world' ? 'w-full h-full' : 'hidden pointer-events-none'}
                   aria-hidden={activeTab !== 'world'}
                 >
                   <GameWorldScreen isActive={activeTab === 'world'} />

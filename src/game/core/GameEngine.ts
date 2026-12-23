@@ -136,6 +136,8 @@ export function pauseTogetherGardenGame(): void {
   try {
     activeGame.loop.sleep();
     activeGame.input.enabled = false;
+    if (activeGame.input.touch) activeGame.input.touch.enabled = false;
+    if (activeGame.canvas) activeGame.canvas.style.touchAction = '';
   } catch {
     // ignore if shutting down
   }
@@ -148,6 +150,8 @@ export function resumeTogetherGardenGame(parent?: HTMLElement | null): void {
   if (!activeGame) return;
   try {
     activeGame.input.enabled = true;
+    if (activeGame.input.touch) activeGame.input.touch.enabled = true;
+    if (activeGame.canvas) activeGame.canvas.style.touchAction = 'none';
     activeGame.loop.wake();
     resizeTogetherGardenGame(parent ?? activeParent, true);
   } catch {
