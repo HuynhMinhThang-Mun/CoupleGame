@@ -14,6 +14,7 @@ import {
   type FishingCollectionEntry,
   type YardPlacedDecor,
 } from './catalogV3';
+import { createStarterWorldBuildings, type WorldBuildingItem } from './placementGrid';
 
 /**
  * Local sandbox/demo snapshot ONLY used when the user explicitly enters
@@ -35,6 +36,7 @@ export interface DemoWorldState {
   orders: OrderItem[];
   factories: FactoryRuntimeState[];
   yardDecor: YardPlacedDecor[];
+  worldBuildings: WorldBuildingItem[];
   fishCollection: FishingCollectionEntry[];
   savedAt: string;
 }
@@ -55,8 +57,11 @@ export const DEMO_ITEMS: ItemCatalog[] = [
   { id: 'crop_sugarcane', name_vi: 'Mía Ngọt', category: 'crop', buy_price: 0, sell_price: 36, unlock_level: 2, description_vi: 'Khúc mía mọng nước ngọt lành.', sort_order: 35 },
   { id: 'crop_sunflower', name_vi: 'Hướng Dương', category: 'crop', buy_price: 0, sell_price: 45, unlock_level: 2, description_vi: 'Hoa hướng dương rực rỡ.', sort_order: 36 },
   { id: 'prod_egg', name_vi: 'Trứng Gà Tươi', category: 'animal_product', buy_price: 0, sell_price: 32, unlock_level: 1, description_vi: 'Trứng gà vàng ươm.', sort_order: 50 },
+  { id: 'prod_duck_egg', name_vi: 'Trứng Vịt', category: 'animal_product', buy_price: 0, sell_price: 44, unlock_level: 2, description_vi: 'Trứng vịt béo ngậy.', sort_order: 51 },
   { id: 'prod_milk', name_vi: 'Sữa Bò Tươi', category: 'animal_product', buy_price: 0, sell_price: 65, unlock_level: 2, description_vi: 'Bình sữa ấm thơm dịu.', sort_order: 52 },
+  { id: 'prod_pork', name_vi: 'Thịt Heo Tươi', category: 'animal_product', buy_price: 0, sell_price: 95, unlock_level: 4, description_vi: 'Thịt heo sạch từ chuồng heo hồng.', sort_order: 53 },
   { id: 'prod_wool', name_vi: 'Len Cừu Mềm', category: 'animal_product', buy_price: 0, sell_price: 78, unlock_level: 3, description_vi: 'Cuộn len trắng xốp.', sort_order: 54 },
+  { id: 'prod_goat_milk', name_vi: 'Sữa Dê', category: 'animal_product', buy_price: 0, sell_price: 82, unlock_level: 4, description_vi: 'Sữa dê bổ dưỡng.', sort_order: 55 },
   { id: 'feed_poultry', name_vi: 'Cám Gà Vàng', category: 'crafted', buy_price: 0, sell_price: 18, unlock_level: 1, description_vi: 'Xay từ lúa mì tại Máy Xay Cám.', sort_order: 60 },
   { id: 'feed_cattle', name_vi: 'Cám Bò Sữa', category: 'crafted', buy_price: 0, sell_price: 26, unlock_level: 1, description_vi: 'Xay từ lúa mì & cà rốt.', sort_order: 61 },
   { id: 'ing_flour', name_vi: 'Bột Mì Mịn', category: 'crafted', buy_price: 0, sell_price: 22, unlock_level: 1, description_vi: 'Nguyên liệu nướng bánh thơm.', sort_order: 62 },
@@ -72,9 +77,15 @@ export const DEMO_ITEMS: ItemCatalog[] = [
   { id: 'food_milk', name_vi: 'Sữa Ấm Bé Cưng', category: 'pet_food', buy_price: 24, sell_price: 10, unlock_level: 1, description_vi: '+26 No, +16 Năng lượng.', sort_order: 92 },
   { id: 'food_gourmet', name_vi: 'Súp Đặc Biệt', category: 'pet_food', buy_price: 40, sell_price: 18, unlock_level: 2, description_vi: '+48 No, +18 Vui.', sort_order: 93 },
   { id: 'deco_sofa_cloud', name_vi: 'Sofa Đám Mây', category: 'furniture', buy_price: 140, sell_price: 40, unlock_level: 1, description_vi: 'Sofa kem êm ái.', sort_order: 130 },
-  { id: 'deco_lamp_moon', name_vi: 'Đèn Mặt Trăng', category: 'furniture', buy_price: 95, sell_price: 30, unlock_level: 1, description_vi: 'Ánh sáng ấm áp.', sort_order: 131 },
-  { id: 'deco_pet_bed', name_vi: 'Nệm Ngủ Đám Mây', category: 'furniture', buy_price: 110, sell_price: 30, unlock_level: 1, description_vi: 'Chiếc nệm êm riêng cho thú cưng.', sort_order: 134 },
-  { id: 'deco_plant_monstera', name_vi: 'Chậu Cây Xanh', category: 'decoration', buy_price: 65, sell_price: 20, unlock_level: 1, description_vi: 'Cây xanh trang trí nhà.', sort_order: 133 },
+  { id: 'deco_table_wood', name_vi: 'Bàn Trà Gỗ', category: 'furniture', buy_price: 90, sell_price: 25, unlock_level: 1, description_vi: 'Bàn trà gỗ ấm áp.', sort_order: 131 },
+  { id: 'deco_lamp_moon', name_vi: 'Đèn Mặt Trăng', category: 'furniture', buy_price: 95, sell_price: 30, unlock_level: 1, description_vi: 'Ánh sáng ấm áp.', sort_order: 132 },
+  { id: 'deco_bed_cozy', name_vi: 'Giường Ngủ Ấm Áp', category: 'furniture', buy_price: 180, sell_price: 55, unlock_level: 1, description_vi: 'Giường đôi êm dịu.', sort_order: 133 },
+  { id: 'deco_wardrobe_wood', name_vi: 'Tủ Quần Áo Gỗ', category: 'furniture', buy_price: 130, sell_price: 40, unlock_level: 1, description_vi: 'Tủ gỗ đựng phụ kiện.', sort_order: 134 },
+  { id: 'deco_kitchen_mini', name_vi: 'Quầy Bếp Bánh Nhỏ', category: 'furniture', buy_price: 160, sell_price: 48, unlock_level: 1, description_vi: 'Góc bếp thơm lừng.', sort_order: 135 },
+  { id: 'deco_pet_bed', name_vi: 'Nệm Ngủ Đám Mây', category: 'furniture', buy_price: 110, sell_price: 30, unlock_level: 1, description_vi: 'Chiếc nệm êm riêng cho thú cưng.', sort_order: 136 },
+  { id: 'deco_food_bowl', name_vi: 'Bát Ăn Trong Nhà', category: 'furniture', buy_price: 40, sell_price: 12, unlock_level: 1, description_vi: 'Bát ăn gốm xinh xắn.', sort_order: 137 },
+  { id: 'deco_pet_ball', name_vi: 'Bóng Đồ Chơi', category: 'furniture', buy_price: 35, sell_price: 10, unlock_level: 1, description_vi: 'Bóng nảy vui nhộn.', sort_order: 138 },
+  { id: 'deco_plant_monstera', name_vi: 'Chậu Cây Xanh', category: 'decoration', buy_price: 65, sell_price: 20, unlock_level: 1, description_vi: 'Cây xanh trang trí nhà.', sort_order: 139 },
 ];
 
 export const DEMO_CROPS: CropCatalog[] = [
@@ -236,11 +247,24 @@ export function createDefaultDemoWorld(): DemoWorldState {
         species: 'sheep',
         name: 'Cừu Mây',
         product_item_id: 'prod_wool',
-        production_seconds: 50,
+        production_seconds: 45,
         fed_at: now,
         product_ready_at: pastReady,
         happiness: 88,
         total_collected: 2,
+      },
+      {
+        id: 'demo-animal-pig',
+        couple_id: 'demo-couple-local',
+        farm_id: 'demo-farm-local',
+        species: 'pig',
+        name: 'Heo Hồng',
+        product_item_id: 'prod_pork',
+        production_seconds: 50,
+        fed_at: null,
+        product_ready_at: null,
+        happiness: 80,
+        total_collected: 1,
       },
     ],
     inventories: {
@@ -258,6 +282,8 @@ export function createDefaultDemoWorld(): DemoWorldState {
       crop_sugarcane: 3,
       prod_egg: 3,
       prod_milk: 2,
+      feed_poultry: 4,
+      feed_cattle: 4,
       food_biscuit: 5,
       food_milk: 3,
       fertilizer_organic: 4,
@@ -307,6 +333,7 @@ export function createDefaultDemoWorld(): DemoWorldState {
       { slotIndex: 1, decorId: 'deco_flower_bed' },
       { slotIndex: 4, decorId: 'deco_lantern_garden' },
     ],
+    worldBuildings: createStarterWorldBuildings(),
     fishCollection: [],
     savedAt: now,
   };
@@ -333,6 +360,10 @@ export function loadDemoWorld(): DemoWorldState {
                 }))
               : fresh.factories,
           yardDecor: Array.isArray(parsed.yardDecor) ? parsed.yardDecor : fresh.yardDecor,
+          worldBuildings:
+            Array.isArray(parsed.worldBuildings) && parsed.worldBuildings.length > 0
+              ? parsed.worldBuildings
+              : fresh.worldBuildings,
           fishCollection: Array.isArray(parsed.fishCollection) ? parsed.fishCollection : [],
         };
       }

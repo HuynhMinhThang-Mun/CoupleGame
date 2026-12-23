@@ -339,6 +339,24 @@ export interface GameEventRow {
   created_at: string;
 }
 
+export interface WorldBuildingRow {
+  id: string;
+  couple_id: string;
+  building_key: string;
+  category: 'factory' | 'pen' | 'decor';
+  status: 'placed' | 'inventory';
+  world_x: number;
+  world_y: number;
+  footprint_w: number;
+  footprint_h: number;
+  rotation: number;
+  flipped: boolean;
+  level: number;
+  essential: boolean;
+  placed_by: string | null;
+  updated_at: string;
+}
+
 export interface BootstrapPayload {
   server_time: string;
   couple: Couple;
@@ -352,6 +370,7 @@ export interface BootstrapPayload {
   fish_collection?: FishCollectionRow[];
   shared_memories?: SharedMemoryRow[];
   recent_events?: GameEventRow[];
+  world_buildings?: WorldBuildingRow[];
   inventories: InventoryItem[];
   orders: OrderItem[];
   buildings: Building[];

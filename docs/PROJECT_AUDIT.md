@@ -1,8 +1,8 @@
 # PROJECT AUDIT — COUPLEGAME (v0.3.0 → v0.4.0)
 
-> Ngày kiểm tra: `2026-12-23`
-> Branch: `main` (`a6c900f`)
-> Kiểm tra trực tiếp trên source code thực tế (`src/`, `supabase/`, `tests/`, `scripts/`).
+> Ngày kiểm tra: `2026-12-23` (Cập nhật sau v0.6.0)
+> Branch: `feat/v0.6-hayday-overhaul` (từ baseline `main` `7069081`)
+> Ghi chú: Toàn bộ 7 lỗ hổng v0.3.0 đã được khắc phục ở v0.4.0–v0.6.0; xem thêm chi tiết kiểm thử v0.6.0 tại `TEST_REPORT.md` và `PROJECT_STATUS.md`.
 
 ---
 

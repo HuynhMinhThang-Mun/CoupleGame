@@ -1,34 +1,50 @@
-# TEST REPORT — COUPLEGAME (v0.4.0)
+# TEST REPORT — TOGETHER GARDEN (v0.6.0)
 
 > Ngày kiểm thử: `2026-12-23`
-> Branch: `main`
+> Branch: `feat/v0.6-hayday-overhaul`
 
-## 1. Automated Verification (`npm run verify`)
+## 1. Automated Verification
 | Hạng mục | Lệnh | Kết quả |
 | :--- | :--- | :--- |
-| TypeScript Strict | `npm run typecheck` | **PASS** (0 lỗi) |
-| SQL & Security Audit | `npm run test:sql` | **PASS** (33 bảng, **33/33 bật RLS**, 7 migrations, **0 rò rỉ secret**) |
-| Unit & Integration Tests | `npm run test` (Vitest) | **PASS** (5 test files / **28/28 tests**) |
-| Production Build + PWA | `npm run build` | **PASS** (`dist/sw.js`, 110 precache entries / 5675.06 KiB) |
+| TypeScript Strict | `npm.cmd run typecheck` | **PASS** (0 lỗi) |
+| SQL & Security Audit (static) | `npm.cmd run test:sql` | **PASS** (`37 tables, 37 RLS-enabled, 11 migrations, 0 secret leaks`) |
+| Unit & Simulation Tests | `npm.cmd run test` (Vitest) | **PASS** (`10 test files / 57/57 tests`) |
+| Production Build + PWA | `npm.cmd run build` | **PASS** (`dist/sw.js`, `113 precache entries / 5766.32 KiB`) |
+| Playwright E2E (3 viewports) | `npx.cmd playwright test --workers=3` | **PASS** (`12/12 tests`, 0 console errors, 0 asset 404s) |
 
-### Chi tiết các test suite Vitest
-- `tests/unit/serverTime.test.ts` (5 tests) — PASS
-- `tests/unit/offlineQueue.test.ts` (4 tests) — PASS
-- `tests/unit/supabaseUrl.test.ts` (4 tests) — PASS
-- `tests/unit/gameWorld.test.ts` (13 tests — bao gồm test mới v0.4.0: `corn`/`soybean`/`sugarcane`, multi-slot factory queue sorting, order board & delivery truck zero-overlap) — PASS
-- `tests/unit/gameArt.test.tsx` (2 tests) — PASS
+### Chi tiết các test suite Vitest mới & cập nhật
+- `tests/unit/economySimulation.test.ts` (5 tests) — PASS: kiểm chứng vòng lặp hoàn hạt giống, phân tầng Early/Mid/Late, biên lợi nhuận đơn hàng xe tải, phân tách 4 chuồng vật nuôi, Silo/Barn storage.
+- `tests/unit/placementGrid.test.ts` (3 tests) — PASS: bắt lưới 32px, xoay footprint, zero-overlap trên starter buildings, chặn đặt ngoài map/ao/ruộng/công trình khác.
+- `tests/unit/persistenceOverhaul.test.ts` (4 tests) — PASS: ánh xạ đủ 9 nội thất `HouseScene` không trùng slot, hydrate rotation/flip, khôi phục pet `world_scene/x/y/facing/action` & scene khởi tạo khi reload.
+- `tests/unit/remediationV051.test.ts` (11 tests) — PASS (đã cập nhật 3 assert shape để kiểm tra thêm `rotation` & `action`).
+- `tests/unit/gameWorld.test.ts` (13 tests) — PASS (đã cập nhật kiểm tra zero-overlap cho 4 chuồng & 4 nhà máy).
+- Các suite cũ khác (`serverTime`, `offlineQueue`, `supabaseUrl`, `auditRegression`, `gameArt`) — PASS 100%.
 
-## 2. Playwright E2E & Responsive Checks (`npm run test:e2e`)
-Chạy trên cả 3 thiết bị: `desktop-chrome`, `mobile-android`, `mobile-ios`:
-- PWA Manifest & PNG icons & Service Worker (`/sw.js`): **PASS (3/3)**
-- Auth/Setup screen render, 0 horizontal overflow, 0 console/page errors: **PASS (3/3)** (sau khi sửa selector `button[type="submit"]` tương thích khi `.env.local` đã gắn Supabase)
-- Interactive 2D Farm World (mở thế giới 2D → kiểm tra asset load → mở Bảng Đơn Hàng Xe Tải → giao đơn hàng & cộng xu/tim → mở Cửa Hàng & Nhà Máy → mở Máy Xay Cám → xếp hàng sản xuất `1/2 ô`): **PASS (3/3)**, 0 console errors, 0 failed asset URLs!
+## 2. Playwright E2E & Visual QA (Demo Mode — Chrome, Android, iOS)
+Tất cả **12/12 bài test** PASS trên `desktop-chrome`, `mobile-android`, `mobile-ios`:
+- `tests/e2e/hayday-overhaul.spec.ts` (3/3):
+  - Khởi động YardScene với 4 chuồng riêng biệt, nhà máy, thanh công cụ kéo thả, bảng đơn hàng.
+  - Quét cọ `Thu hoạch` & `Gieo hạt` trên lưới đất không gây xung đột camera/lỗi console.
+  - Mở Shop (`Kho nông sản: 56/60 • Kho thành phẩm: 25/50`) → tab `Xây dựng` → mua `Bồn Hoa Pastel` (70 xu) → vào **Ghost Placement Preview** (lưới 32px + khung đỏ/xanh) → bấm `Hủy` xác nhận vật phẩm còn nguyên trong kho (`Cửa hàng (1)`).
+  - Chuyển `Vào nhà` → bật `Bài trí` → reload trang → **tự mở lại đúng `HouseScene`** (vì `pet.world_scene === 'house'`) → quay lại `Ra vườn` → kiểm tra mobile landscape `844×390`.
+- `tests/e2e/pwa-and-responsive.spec.ts` (9/9):
+  - PWA manifest, icons, service worker `/sw.js`, Auth/Setup screen, Order Board truck delivery, Factory queue `1/2 ô`.
 
-## 3. Visual QA Screenshots (Đã kiểm tra trực quan)
-- `test-results/v4-desktop-world.png` (`1280×720`): Nhà, thú cưng (`Mochi`, `Bơ`, `Bông`), hồ sen + bến câu, **Bảng Đơn Hàng (`3 sẵn sàng!`)**, **Cửa hàng**, **Máy Xay Cám (`Chế biến 0/2`)**, **Lò Bánh Mì**, **Ruộng ngô/dâu chín (`Thu hoạch!`)** hiển thị sắc nét, không chồng lấn, **60 FPS • WebGL**.
-- `test-results/v4-mobile-world.png` (`390×844`): Responsive gọn gàng, 0 tràn màn hình, HUD nổi rõ ràng, xe tải giao hàng hiển thị ở phía Nam.
-- `test-results/v4-orders-modal.png` & `test-results/v4-factory-queue.png`: Xu tăng từ **680 → 775 (+95)**, tim tăng **48 → 52 (+4)** ngay sau khi bấm giao đơn hàng bằng xe tải!
+### Lỗi thật đã phát hiện & sửa nhờ kiểm tra screenshot
+1. **Phaser 4.3.0 transition pet visibility bug**: Sau khi chuyển `YardScene → HouseScene`, `this.sys.isActive()` vẫn trả `false` bên trong `create()` và callback `scene:changed` đầu tiên, làm `applySnapshot()` bỏ qua spawn thú cưng (`petsSize: 0`). Đã sửa bằng cờ `isShuttingDown || isTransitioning` trong cả `HouseScene.ts` và `YardScene.ts`.
+2. **Mobile portrait HUD overlap & clipping**: Đã xếp thanh công cụ nông trại gọn gàng phía trên thanh thú cưng trên màn `<640px`, thu gọn nút top bar để vừa khít `390px`, và wrap tab trong Shop modal.
 
-## 4. Hạn chế kiểm thử (Báo cáo trung thực)
-- **Migration `20261223000007_hayday_farm_core.sql`** đã vượt qua kiểm tra tĩnh SQL & Security Audit (33/33 bảng bật RLS, `FOR UPDATE`, `idempotency_keys`, UTC server time), **chưa được áp dụng trực tiếp lên Supabase Production** vì không có quyền `psql`/backup DB production trong môi trường này.
-- **Kiểm thử multiplayer hai tài khoản thật song song trên Supabase Cloud** (A trồng ngô → B thấy Realtime, race condition đồng thời hai trình duyệt thật) cần thực hiện sau khi bạn chạy migration `0007` trên Supabase SQL Editor.
+### Screenshots đã kiểm tra trực quan
+- `test-results/v6-desktop-yard.png` (`1280×720`): 4 chuồng riêng biệt (`Bãi Cỏ Cừu & Dê`, `Chuồng Heo Hồng` với heo hồng...), nhà máy gió `Máy Xay Cám (0/2)`, thanh công cụ `Chọn | Gieo | Gặt | Tưới | Cám gà (4) | Cám bò (4)`.
+- `test-results/v6-mobile-portrait-yard.png` (`390×844`): Zero overlap, top bar vừa khít 390px.
+- `test-results/v6-build-shop.png`: Tab `Xây dựng` hiển thị rõ cấp mở khóa (`Cần cấp 4` cho Chuồng Heo Hồng) & dung lượng kho Silo/Barn.
+- `test-results/v6-placement-ghost.png`: Lưới đặt 32px + ghost box **đỏ** khi đè lên ruộng, `71 FPS • WebGL`, badge `Cửa hàng (1)`.
+- `test-results/v6-house-edit.png`: **`Mochi` hiển thị đúng tại `(520, 590)`** trong phòng khách cùng đủ 9 món nội thất (`71 FPS • WebGL`).
+- `test-results/v6-mobile-landscape-yard.png` (`844×390`): **`Mochi`, `Bơ`, `Bông`** hiển thị đầy đủ sau reload & quay về `YardScene` (`80 FPS • WebGL`).
+
+## 3. Phân biệt rõ phần đã verify vs cần kiểm thử trên Supabase thật
+- **Đã verify tự động**: TypeScript strict, SQL static security audit, unit/simulation tests (57/57), production build + PWA, Playwright E2E + visual screenshots trong Demo Mode (3 thiết bị giả lập).
+- **Chưa verify live (cần bạn chạy migration `0011` & test thật)**:
+  - Concurrent PostgreSQL transactions cho `buy_world_building`, `place_world_building`, `store_world_building`, `save_decoration_layout` (p_rotation), `harvest_plot` (seed return), `interact_farm_animal` (feed).
+  - RLS cross-couple isolation & Realtime sync đồng thời trên 2 thiết bị thật (A kéo nội thất / đặt nhà máy → B thấy ngay).
+  - Mất mạng 4G/Wi-Fi thật và khôi phục trên điện thoại Android/iOS.

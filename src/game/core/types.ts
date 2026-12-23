@@ -12,6 +12,15 @@ import type {
 
 export type WorldSceneKey = 'BootScene' | 'PreloadScene' | 'YardScene' | 'HouseScene';
 
+export type FarmToolMode =
+  | 'select'
+  | 'seed'
+  | 'harvest'
+  | 'water'
+  | 'feed_poultry'
+  | 'feed_cattle'
+  | 'build_edit';
+
 export type PetAnimState =
   | 'idle'
   | 'walk'
@@ -123,6 +132,7 @@ export interface WorldSnapshotForEngine {
   soundEnabled: boolean;
   factories?: import('./catalogV3').FactoryRuntimeState[];
   yardDecor?: import('./catalogV3').YardPlacedDecor[];
+  worldBuildings?: import('./placementGrid').WorldBuildingItem[];
   ordersCount?: number;
   ordersReadyCount?: number;
   partnerOnline?: boolean;
@@ -153,9 +163,14 @@ export interface EngineToUIEvents {
   'modal:open': { modal: 'mailbox' | 'shop' | 'bag' | 'missions' | 'couple' | 'pet_style' | 'seed_picker' | 'food_picker' | 'furniture_picker'; targetId?: string; slotIndex?: number };
   'pet:actionRequest': { petId: string; action: PetActionType; itemId?: string | null; worldX: number; worldY: number; scene: 'yard' | 'house'; facing: FacingDir };
   'pet:positionCheckpoint': { petId: string; scene: 'yard' | 'house'; x: number; y: number; facing: FacingDir; action: PetAnimState };
-  'plot:interactRequest': { plotId: string; action: 'water' | 'fertilize' | 'harvest' | 'plant' | 'unlock'; cropId?: string; plotIndex: number };
-  'animal:interactRequest': { animalId: string; action: 'feed' | 'collect' };
-  'decoration:moved': { room: Decoration['room']; itemId: string; slotIndex: number; x: number; y: number; flipped: boolean };
+  'plot:interactRequest': { plotId: string; action: 'water' | 'fertilize' | 'harvest' | 'plant' | 'unlock'; cropId?: string; plotIndex: number; silentBatch?: boolean };
+  'animal:interactRequest': { animalId: string; action: 'feed' | 'collect'; feedItemId?: string; useFallbackCoins?: boolean; silentBatch?: boolean };
+  'decoration:moved': { requestId: string; room: Decoration['room']; itemId: string; slotIndex: number; x: number; y: number; flipped: boolean; rotation: number };
+  'house:selectedFurniture': { furnId: string; label: string; flipped: boolean; rotation: number } | null;
+  'building:moved': { id: string; buildingKey: string; x: number; y: number; rotation: number; flipped: boolean };
+  'building:placementResult': { placed: boolean; buildingId?: string; reason?: string };
+  'building:selected': { id: string; buildingKey: string; nameVi: string; category: 'factory' | 'pen' | 'decor'; rotation: number; flipped: boolean; essential?: boolean } | null;
+  'farm:toolResult': { action: 'plant' | 'harvest' | 'water' | 'feed'; count: number };
   'broadcast:petMove': RemotePetEvent;
   'broadcast:playerCursor': { x: number; y: number; scene: 'yard' | 'house' };
   'fps:update': { fps: number; renderer: string };
@@ -192,6 +207,15 @@ export interface UIToEngineEvents {
   'camera:reset': undefined;
   'house:toggleEditMode': { enabled: boolean };
   'house:placeFurniture': { itemId: string; slotIndex?: number };
+  'house:transformSelected': { flip?: boolean; rotateDelta?: number; reset?: boolean };
+  'decoration:saveResult': { requestId: string; ok: boolean; decoration?: Decoration; error?: string };
+  'farm:setTool': { tool: FarmToolMode; cropId?: string };
+  'world:toggleBuildEdit': { enabled: boolean };
+  'world:startPlacement': { buildingId: string };
+  'world:cancelPlacement': undefined;
+  'world:confirmPlacement': undefined;
+  'world:rotateActive': { flip?: boolean };
+  'world:storeActive': { buildingId?: string };
   'settings:audio': { enabled: boolean };
   'settings:perf': { lowPerfMode: boolean };
   'remote:petEvent': RemotePetEvent;

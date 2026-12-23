@@ -1,10 +1,18 @@
 # NGHIÊN CỨU HAY DAY & THIẾT KẾ LẠI CHO COUPLEGAME
 
-> Ngày nghiên cứu: `2026-12-23`
+> Ngày nghiên cứu: `2026-12-23` (Cập nhật v0.6.0 — đối chiếu Edit Mode & Free Placement)
 > Nguồn tham khảo chính thức:
 > - [Supercell — Hay Day](https://supercell.com/en/games/hayday/)
 > - [Google Play — Hay Day](https://play.google.com/store/apps/details?id=com.supercell.hayday)
 > - [Supercell Support — Hay Day](https://support.supercell.com/hay-day/en/)
+> - [Supercell Support — Edit Mode](https://support.supercell.com/hay-day/en/articles/edit-mode.html)
+> - [Phaser 4 Docs](https://docs.phaser.io/)
+> - [Supabase Docs](https://supabase.com/docs)
+
+### Cập nhật kiểm chứng v0.6.0
+- **Edit Mode & Essential Items**: Học hỏi nguyên tắc của Hay Day Edit Mode — các công trình thiết yếu (`chicken_coop`, `feed_mill`) không thể bị xóa/cất kho để tránh kẹt gameplay, còn đồ trang trí và công trình phụ có thể cất vào Kho xây dựng hoặc di chuyển/xoay tự do trên lưới 32px (`world_buildings`).
+- **Kéo thả gieo / gặt / tưới / cho ăn**: Đã tách biệt input bằng thanh công cụ (`FarmToolMode`) và `dragDistanceThreshold` để không bao giờ xung đột với kéo camera (theo khuyến nghị Phaser 4 Input docs).
+- **Bảo mật & đồng bộ**: Tất cả RPC mới (`buy_world_building`, `place_world_building`, `store_world_building`) dùng transaction-level `pg_advisory_xact_lock`, RLS `is_active_couple_member`, và `REVOKE ALL` từ `PUBLIC/anon/authenticated` trước khi `GRANT` allowlist.
 
 Lưu ý bản quyền: Tài liệu này chỉ phân tích cơ chế gameplay ở mức khái quát để định hướng thiết kế nguyên bản cho **CoupleGame (Together Garden)**. Tuyệt đối **không** sao chép asset, nhân vật, bản đồ, giao diện, âm thanh hay mã nguồn độc quyền của Hay Day.
 

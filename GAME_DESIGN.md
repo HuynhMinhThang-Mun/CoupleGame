@@ -1,16 +1,16 @@
-# GAME DESIGN DOCUMENT — TOGETHER GARDEN (2D Interactive Edition)
+# GAME DESIGN DOCUMENT — TOGETHER GARDEN (v0.6.0 Hay Day-Inspired Edition)
 
 ## 1. Tầm nhìn & Thể loại
 **Together Garden** là trò chơi mô phỏng 2D tương tác thực sự dành riêng cho hai người yêu nhau, kết hợp:
 - **Couple Simulation**: Không gian chung riêng tư (tối đa 2 tài khoản/couple), đếm ngày yêu, tâm trạng, hộp thư, nhật ký và hỏi đáp đôi.
-- **Pet Simulation**: Nuôi dưỡng thú cưng có sprite sheet 8 frame riêng (Mèo **Mochi**, Chó Shiba **Bơ**, mở rộng tới Thỏ/Gấu trúc/Cáo/Hamster), 11 trạng thái animation, AI hành vi tự nhiên (FSM) và đồng bộ 2 người.
-- **Cozy Farming (Hay Day-Inspired)**: 16 ô đất trồng trọt (11 loại cây gồm **Ngô, Đậu nành, Mía**), tưới nước, bón phân, thu hoạch chống gian lận giờ máy chủ UTC, chuồng vật nuôi (gà, bò, cừu) tự di chuyển, **4 nhà máy chế biến đa slot (2–5 ô)**, **Bảng Đơn Hàng NPC & Xe Tải Giao Hàng có hoạt ảnh**, **8 ô decor sân vườn** và **hồ sen câu cá**.
-- **House Customization**: Scene nội thất ấm áp với phòng khách, phòng ngủ, bếp, đèn mặt trăng tương tác, và chế độ kéo-thả bài trí lưu bền vững trên máy chủ.
+- **Pet Simulation**: Nuôi dưỡng thú cưng có 5 sprite sheet 8 frame riêng (Mèo **Mochi**, Chó Shiba **Bơ**, Thỏ **Bông**, Gấu trúc, Cáo), 13 trạng thái animation, AI hành vi tự nhiên (FSM), tắm bồn bong bóng, câu cá hồ sen và lưu bền vững `world_scene`/`world_x`/`world_y`/`facing`/`current_action`.
+- **Cozy Farming (Hay Day-Inspired)**: 16 ô đất trồng trọt (11 loại cây), **kéo thả gieo hạt / thu hoạch / tưới nước** không xung đột camera, **4 chuồng vật nuôi riêng biệt** (`chicken_coop`, `cow_pasture`, `sheep_pasture`, `pig_pasture`), **kéo thả cho ăn**, **4 nhà máy chế biến đa slot (2–5 ô)**, **Bảng Đơn Hàng NPC & Xe Tải Giao Hàng có hoạt ảnh**, và **hệ thống xây dựng / di chuyển / xoay tự do** trên lưới 32px (`world_buildings`).
+- **House Customization**: Scene nội thất ấm áp với **9 món nội thất có thể kéo thả, lật ngang, xoay 90°**, lưu bền vững trên máy chủ có xác nhận & rollback.
 
 ## 2. Công nghệ & Kiến trúc
 - **Game Engine**: **Phaser 4.3.0** (`Phaser.AUTO` WebGL + automatic Canvas fallback).
 - **Application Shell**: React 19 + TypeScript (strict) + Vite 6 + Tailwind CSS v4 + Zustand + IndexedDB PWA.
-- **Backend & Realtime**: Supabase PostgreSQL (30 bảng, 30/30 RLS, 23+ RPC `SECURITY DEFINER`, UTC server time, `idempotency_keys`), Realtime **Broadcast** (chuyển động thú cưng throttled ~6 lần/giây) và **Presence** (trạng thái online/vị trí đối phương).
+- **Backend & Realtime**: Supabase PostgreSQL (**37 bảng, 37/37 RLS, 11 migrations**, advisory locks, `idempotency_keys`, UTC server time), Realtime **Broadcast**, **Presence** và **Postgres Changes**.
 - **Phân tách trách nhiệm**:
   - **Phaser** quản lý rendering, camera, pathfinding A*, collision, animation, sprites, VFX, drag-and-drop nội thất và gameplay loop.
   - **React** quản lý Auth, Couple Linking, HUD nổi gọn, modal chọn hạt/thức ăn, Interaction Wheel, Cài đặt và các màn hình quản lý chi tiết.

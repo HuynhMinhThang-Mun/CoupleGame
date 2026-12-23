@@ -51,6 +51,7 @@ import type {
   RecipeCatalog,
   SharedMemoryRow,
   ToastMessage,
+  WorldBuildingRow,
 } from '@/types/game';
 import { uiEvents } from '@/game/core/eventBus';
 import { FISH_CATALOG, type RolledCatch } from '@/game/core/catalogV3';
@@ -91,6 +92,7 @@ interface GameStoreState {
   fishCollection: FishCollectionRow[];
   sharedMemories: SharedMemoryRow[];
   recentEvents: GameEventRow[];
+  worldBuildings: WorldBuildingRow[];
   partnerOnline: boolean;
   inventories: Record<string, number>;
   orders: OrderItem[];
@@ -122,7 +124,10 @@ interface GameStoreState {
   broadcastPetMove: (evt: RemotePetEvent) => void;
   broadcastPresence: (scene: 'yard' | 'house', x: number, y: number) => void;
   savePetWorldPosition: (petId: string, scene: 'yard' | 'house', x: number, y: number, facing: string, action: string) => Promise<{ ok: boolean; error?: string }>;
-  saveDecorationLayout: (room: Decoration['room'], itemId: string, slotIndex: number, x: number, y: number, flipped: boolean) => Promise<{ ok: boolean; error?: string }>;
+  saveDecorationLayout: (room: Decoration['room'], itemId: string, slotIndex: number, x: number, y: number, flipped: boolean, rotation?: number) => Promise<{ ok: boolean; decoration?: Decoration; error?: string }>;
+  buyWorldBuilding: (buildingKey: string) => Promise<{ ok: boolean; building?: WorldBuildingRow; error?: string }>;
+  placeWorldBuilding: (buildingId: string, x: number, y: number, rotation: number, flipped: boolean) => Promise<{ ok: boolean; building?: WorldBuildingRow; error?: string }>;
+  storeWorldBuilding: (buildingId: string) => Promise<{ ok: boolean; error?: string }>;
   setThemeMode: (mode: ThemeMode) => void;
   pushToast: (kind: ToastMessage['kind'], text: string) => void;
   dismissToast: (id: string) => void;
@@ -174,7 +179,7 @@ interface GameStoreState {
   craftRecipe: (recipeId: string) => Promise<boolean>;
   fulfillOrder: (orderId: string) => Promise<boolean>;
   buyAnimal: (species: FarmAnimal['species'], name: string) => Promise<boolean>;
-  interactAnimal: (animalId: string, action: 'feed' | 'collect') => Promise<boolean>;
+  interactAnimal: (animalId: string, action: 'feed' | 'collect', feedItemId?: string) => Promise<boolean>;
   upgradeBuilding: (buildingType: Building['building_type']) => Promise<boolean>;
   placeDecoration: (itemId: string, room: Decoration['room'], slotIndex: number) => Promise<boolean>;
   buildFactory: (factoryId: FarmFactoryRow['factory_id']) => Promise<boolean>;
@@ -253,6 +258,7 @@ function applySnapshotToState(payload: BootstrapPayload) {
     fishCollection: payload.fish_collection ?? [],
     sharedMemories: payload.shared_memories ?? [],
     recentEvents: payload.recent_events ?? [],
+    worldBuildings: payload.world_buildings ?? [],
     inventories: indexInventories(payload.inventories ?? []),
     orders: payload.orders ?? [],
     buildings: payload.buildings ?? [],
@@ -313,6 +319,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   fishCollection: [],
   sharedMemories: [],
   recentEvents: [],
+  worldBuildings: [],
   partnerOnline: false,
   inventories: {},
   orders: [],
@@ -363,9 +370,25 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
   savePetWorldPosition: async (petId, scene, x, y, facing, action) => {
     const sb = getSupabase();
-    if (!sb || !isOnline() || get().demoMode) return { ok: false, error: 'Offline' };
+    if (!sb || get().demoMode) return { ok: false, error: 'Offline' };
+    // Optimistically keep local Zustand pets consistent so scene transitions never spawn stale coords!
+    set((s) => ({
+      pets: s.pets.map((p) =>
+        p.id === petId
+          ? {
+              ...p,
+              world_scene: scene,
+              world_x: x,
+              world_y: y,
+              facing: (facing === 'left' || facing === 'right' || facing === 'up' || facing === 'down' ? facing : p.facing) as Pet['facing'],
+              current_action: action,
+            }
+          : p
+      ),
+    }));
+    if (!isOnline()) return { ok: false, error: 'Offline' };
     try {
-      const { error } = await sb.rpc('save_pet_world_position', {
+      const { data, error } = await sb.rpc('save_pet_world_position', {
         p_pet_id: petId,
         p_world_scene: scene,
         p_world_x: x,
@@ -379,6 +402,12 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         }
         return { ok: false, error: formatErrorVi(error) };
       }
+      const savedPet = (data as { pet?: Pet } | null)?.pet;
+      if (savedPet?.id) {
+        set((s) => ({
+          pets: s.pets.map((p) => (p.id === savedPet.id ? savedPet : p)),
+        }));
+      }
       return { ok: true };
     } catch (err) {
       if (!isNetworkError(err)) {
@@ -388,11 +417,13 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }
   },
 
-  saveDecorationLayout: async (room, itemId, slotIndex, x, y, flipped) => {
+  saveDecorationLayout: async (room, itemId, slotIndex, x, y, flipped, rotation = 0) => {
     const cid = get().couple?.id;
     const sb = getSupabase();
     if (!sb || !cid || !isOnline() || get().demoMode) {
-      return { ok: false, error: 'Cần kết nối mạng để lưu vị trí nội thất.' };
+      const msg = 'Cần kết nối mạng để lưu vị trí nội thất lên máy chủ.';
+      get().pushToast('error', msg);
+      return { ok: false, error: msg };
     }
     try {
       const { data, error } = await sb.rpc('save_decoration_layout', {
@@ -403,6 +434,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         p_pos_x: x,
         p_pos_y: y,
         p_flipped: flipped,
+        p_rotation: rotation,
         p_idempotency_key: createIdempotencyKey('deco_layout'),
       });
       if (error) {
@@ -437,12 +469,76 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         });
       }
       get().pushToast('success', 'Đã lưu bố cục nội thất lên máy chủ!');
-      return { ok: true };
+      return { ok: true, decoration: payload.decoration };
     } catch (err) {
       const msg = formatErrorVi(err);
       get().pushToast('error', msg);
       return { ok: false, error: msg };
     }
+  },
+
+  buyWorldBuilding: async (buildingKey) => {
+    const cid = get().couple?.id;
+    if (!cid) return { ok: false, error: 'Chưa có không gian cặp đôi.' };
+    const res = await get().runRpc(
+      'buy_world_building',
+      { p_couple_id: cid, p_building_key: buildingKey },
+      { labelVi: 'Mua công trình', pendingKey: `buy_wb:${buildingKey}` }
+    );
+    if (!res.ok) return { ok: false, error: res.error };
+    const building = res.data?.building as WorldBuildingRow | undefined;
+    if (building) {
+      set((s) => ({
+        worldBuildings: [...s.worldBuildings.filter((b) => b.id !== building.id), building],
+      }));
+    }
+    get().pushToast('success', 'Đã mua công trình! Mở Kho xây dựng để đặt vào vườn.');
+    return { ok: true, building };
+  },
+
+  placeWorldBuilding: async (buildingId, x, y, rotation, flipped) => {
+    const cid = get().couple?.id;
+    if (!cid) return { ok: false, error: 'Chưa có không gian cặp đôi.' };
+    const res = await get().runRpc(
+      'place_world_building',
+      {
+        p_couple_id: cid,
+        p_building_id: buildingId,
+        p_world_x: x,
+        p_world_y: y,
+        p_rotation: rotation,
+        p_flipped: flipped,
+      },
+      { labelVi: 'Đặt công trình', pendingKey: `place_wb:${buildingId}` }
+    );
+    if (!res.ok) return { ok: false, error: res.error };
+    const building = res.data?.building as WorldBuildingRow | undefined;
+    if (building) {
+      set((s) => ({
+        worldBuildings: [...s.worldBuildings.filter((b) => b.id !== building.id), building],
+      }));
+    }
+    get().pushToast('success', 'Đã lưu vị trí công trình lên máy chủ!');
+    return { ok: true, building };
+  },
+
+  storeWorldBuilding: async (buildingId) => {
+    const cid = get().couple?.id;
+    if (!cid) return { ok: false, error: 'Chưa có không gian cặp đôi.' };
+    const res = await get().runRpc(
+      'store_world_building',
+      { p_couple_id: cid, p_building_id: buildingId },
+      { labelVi: 'Cất công trình vào kho', pendingKey: `store_wb:${buildingId}` }
+    );
+    if (!res.ok) return { ok: false, error: res.error };
+    const building = res.data?.building as WorldBuildingRow | undefined;
+    if (building) {
+      set((s) => ({
+        worldBuildings: [...s.worldBuildings.filter((b) => b.id !== building.id), building],
+      }));
+    }
+    get().pushToast('info', 'Đã cất công trình vào Kho xây dựng.');
+    return { ok: true };
   },
 
   setThemeMode: (mode) => {
@@ -530,6 +626,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           fishCollection: [],
           sharedMemories: [],
           recentEvents: [],
+          worldBuildings: [],
           partnerOnline: false,
           inventories: {},
           orders: [],
@@ -714,6 +811,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       fishCollection: [],
       sharedMemories: [],
       recentEvents: [],
+      worldBuildings: [],
       partnerOnline: false,
       inventories: {},
       orders: [],
@@ -952,6 +1050,18 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
             farmFactories: exists
               ? s.farmFactories.map((f) => (f.factory_id === row.factory_id ? row : f))
               : [...s.farmFactories, row],
+          };
+        });
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'world_buildings', filter }, (p) => {
+        const row = p.new as WorldBuildingRow;
+        if (!row?.id) return;
+        set((s) => {
+          const exists = s.worldBuildings.some((b) => b.id === row.id);
+          return {
+            worldBuildings: exists
+              ? s.worldBuildings.map((b) => (b.id === row.id ? row : b))
+              : [...s.worldBuildings, row],
           };
         });
       })
@@ -1507,10 +1617,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     return res.ok;
   },
 
-  interactAnimal: async (animalId, action) => {
+  interactAnimal: async (animalId, action, feedItemId) => {
     const res = await get().runRpc(
       'interact_farm_animal',
-      { p_animal_id: animalId, p_action: action },
+      { p_animal_id: animalId, p_action: action, ...(feedItemId ? { p_feed_item_id: feedItemId } : {}) },
       {
         labelVi: action === 'feed' ? 'Cho vật nuôi ăn' : 'Thu thập sản phẩm',
         pendingKey: `animal:${animalId}`,

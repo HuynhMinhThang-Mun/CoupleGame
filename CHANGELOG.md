@@ -2,6 +2,28 @@
 
 Mọi thay đổi quan trọng của dự án đều được ghi nhận tại đây.
 
+## [0.6.0] - 2026-12-23 — Hay Day Gameplay Overhaul (P0–P3)
+
+### P0 — Sửa lỗi lưu vị trí nội thất & thú cưng chuyển scene
+- **Nội thất `HouseScene`**: Ánh xạ đầy đủ **9/9 món nội thất di chuyển được** (`HOUSE_DB_ITEM_MAP`) với `slot_index` duy nhất; bổ sung **Lật ngang / Xoay 90° / Khôi phục mặc định**; rollback tự động nếu lưu lỗi; chỉ báo thành công sau khi server xác nhận (`decoration:saveResult`); lưu đầy đủ cả ở Demo Mode.
+- **Thú cưng `YardScene ↔ HouseScene`**: Sửa bug nghiêm trọng Phaser 4.3.0 (`this.sys.isActive()` trả `false` khi chuyển scene qua fade khiến `applySnapshot()` bỏ qua spawn thú cưng — thay bằng `isShuttingDown || isTransitioning`). Thêm checkpoint trước khi chuyển scene, định kỳ trong `HouseScene`, trên `pagehide`/`onShutdown`; tự mở lại đúng scene đã lưu khi reload (`resolveInitialWorldScene`).
+
+### P1 — Trồng trọt kéo thả & 4 chuồng chăn nuôi riêng biệt
+- **Drag-to-Farm Toolbar** (`Chọn | Gieo | Gặt | Tưới | Cám gà | Cám bò`): kéo thả gieo/gặt/tưới liên tiếp không xung đột kéo camera trên Desktop & Mobile; hiệu ứng vật phẩm bay vào rổ kho; hoàn hạt giống khi thu hoạch chống kẹt game.
+- **4 chuồng vật nuôi riêng biệt** (`chicken_coop`, `cow_pasture`, `sheep_pasture`, `pig_pasture`): hàng rào, nền, nhãn trạng thái riêng (`Trống`, `Đói`, `Đang tạo`, `Sẵn sàng`), vật nuôi đi dạo đúng khu vực, kéo thả cho ăn theo đúng loại cám; bổ sung **Thịt Heo (`prod_pork`)**.
+
+### P2 — Hệ thống xây dựng & di chuyển công trình tự do
+- Thêm **`src/game/core/placementGrid.ts`** (lưới 32px, xoay footprint, kiểm tra chồng lấn / ngoài map / ao / nhà / ruộng).
+- Thêm **tab `Xây dựng` + Kho xây dựng + Ghost Placement Preview** (khung xanh/đỏ, Xoay/Lật/Cất kho/Hủy/Đặt ngay) và chế độ **`Sắp xếp`** cho phép di chuyển mọi chuồng, nhà máy và decor; tự tái tính `NavigationGrid` & dời vật nuôi theo chuồng.
+
+### P3 — Cân bằng kinh tế & tiến trình + Migration 0011
+- Thêm **`src/game/core/economyConfig.ts`** cân bằng 3 giai đoạn Early (Lv 1–3) / Mid (Lv 4–7) / Late (Lv 8+), thêm chỉ số **Kho nông sản (Silo) / Kho thành phẩm (Barn)**.
+- Thêm migration additive **`supabase/migrations/20261223000011_hayday_overhaul_freebuild.sql`** (37 bảng / 37 RLS / 11 migrations): bảng `world_buildings`, starter house decor backfill (`ON CONFLICT DO NOTHING`), `prod_pork`, RPC `buy_world_building` / `place_world_building` / `store_world_building`, nâng cấp `save_decoration_layout` (thêm `p_rotation`), `harvest_plot` (hoàn hạt giống), `interact_farm_animal` (cám gia cầm/gia súc), `get_couple_bootstrap` và thu hồi/cấp lại `EXECUTE` theo allowlist chuẩn `0010`.
+
+### Kiểm thử & Responsive
+- Sửa tràn top bar & chồng lấn bottom bar trên Mobile Portrait (`390×844`), wrap tab Shop modal.
+- `typecheck` (0 lỗi), `test:sql` (37/37 RLS, 0 secret leaks), `vitest` (10 files / **57/57 tests**), `build` (113 precache / 5766.32 KiB), `playwright --workers=3` (**12/12 tests**).
+
 ## [0.5.0] - 2026-12-23 — Presence Fix + Milestone 2 & 3 (Co-op Synergy, Memories & Full Pasture)
 
 ### Đã sửa lỗi nghiêm trọng

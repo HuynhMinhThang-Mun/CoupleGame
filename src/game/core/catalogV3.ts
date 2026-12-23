@@ -227,9 +227,9 @@ export const FACTORY_CATALOG: FactoryDef[] = [
     emoji: '🌾',
     texture: 'factory_feed_mill',
     buildCost: 0, // Starter factory built immediately!
-    descriptionVi: 'Cối xay gió nghiền lúa mì thành cám gia súc & bột mì.',
-    x: 1210,
-    y: 745,
+    descriptionVi: 'Cối xay gió nghiền lúa mì/ngô/đậu thành cám gia súc & bột mì.',
+    x: 1216,
+    y: 736,
     scale: 0.94,
     hasWindmillSails: true,
     recipes: [
@@ -290,10 +290,10 @@ export const FACTORY_CATALOG: FactoryDef[] = [
     nameVi: 'Lò Bánh Mì',
     emoji: '🥐',
     texture: 'factory_bakery',
-    buildCost: 160,
+    buildCost: 240,
     descriptionVi: 'Nướng bánh mì thơm, bánh quy thú cưng & bánh kem dâu.',
-    x: 1425,
-    y: 745,
+    x: 1440,
+    y: 736,
     scale: 0.92,
     recipes: [
       {
@@ -342,10 +342,10 @@ export const FACTORY_CATALOG: FactoryDef[] = [
     nameVi: 'Xưởng Sữa',
     emoji: '🧀',
     texture: 'factory_dairy',
-    buildCost: 220,
+    buildCost: 380,
     descriptionVi: 'Chế biến sữa tươi thành bơ vàng, phô mai & sữa ấm.',
-    x: 1640,
-    y: 745,
+    x: 1632,
+    y: 736,
     scale: 0.92,
     recipes: [
       {
@@ -388,10 +388,10 @@ export const FACTORY_CATALOG: FactoryDef[] = [
     nameVi: 'Xưởng Mứt & Ép',
     emoji: '🍓',
     texture: 'factory_jam',
-    buildCost: 260,
-    descriptionVi: 'Nấu mứt dâu ngọt lịm, nước ép cà rốt & súp đặc biệt.',
-    x: 1845,
-    y: 745,
+    buildCost: 520,
+    descriptionVi: 'Nấu mứt dâu ngọt lịm, đường mía, nước ép & súp đặc biệt.',
+    x: 1824,
+    y: 736,
     scale: 0.92,
     recipes: [
       {

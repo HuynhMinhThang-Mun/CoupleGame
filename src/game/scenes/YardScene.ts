@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
-import { engineEvents, getLatestWorldSnapshot, uiEvents } from '../core/eventBus';
+import { engineEvents, getLatestWorldSnapshot, setLatestWorldSnapshot, uiEvents } from '../core/eventBus';
 import type {
+  FarmToolMode,
   PetAnimState,
   RemotePetEvent,
   RemotePresenceState,
@@ -8,7 +9,6 @@ import type {
   WorldSnapshotForEngine,
 } from '../core/types';
 import {
-  ANIMAL_PEN_RECT,
   DELIVERY_TRUCK_SPOT,
   FARM_PLOT_COORDS,
   FISHING_DOCK,
@@ -19,14 +19,23 @@ import {
 } from '../core/worldConfig';
 import {
   FACTORY_CATALOG,
-  YARD_DECOR_CATALOG,
-  YARD_DECOR_SLOTS,
   rollRandomFish,
   type FactoryId,
   type RolledCatch,
-  type FactoryRuntimeState,
-  type YardPlacedDecor,
 } from '../core/catalogV3';
+import {
+  getPenById,
+  getPenForSpecies,
+  type PenId,
+} from '../core/economyConfig';
+import {
+  getBuildableDef,
+  getRotatedFootprint,
+  normalizeRotation,
+  PLACEMENT_GRID_SIZE,
+  validateBuildingPlacement,
+  type WorldBuildingItem,
+} from '../core/placementGrid';
 import { NavigationGrid, type WorldCollider } from '../pathfinding/NavigationGrid';
 import { PetEntity } from '../pets/PetEntity';
 import { buildYardTerrainTexture } from '../world/TerrainGenerator';
@@ -48,6 +57,7 @@ interface PlotVisual {
 interface AnimalVisual {
   id: string;
   species: FarmAnimal['species'];
+  penId: PenId;
   sprite: Phaser.GameObjects.Image;
   shadow: Phaser.GameObjects.Ellipse;
   badge: Phaser.GameObjects.Text;
@@ -56,21 +66,36 @@ interface AnimalVisual {
   waitMs: number;
 }
 
-interface FactoryVisual {
-  id: FactoryId;
+interface PlacedBuildingVisual {
+  item: WorldBuildingItem;
+  container: Phaser.GameObjects.Container;
   sprite: Phaser.GameObjects.Image;
   shadow: Phaser.GameObjects.Ellipse;
+  fenceGfx?: Phaser.GameObjects.Graphics;
   sails?: Phaser.GameObjects.Image;
   label: Phaser.GameObjects.Text;
-  badge: Phaser.GameObjects.Text;
+  badge?: Phaser.GameObjects.Text;
   smokeTimer: number;
 }
 
-interface DecorSlotVisual {
-  slotIndex: number;
-  placeholder: Phaser.GameObjects.Container;
-  decorSprite?: Phaser.GameObjects.Image;
-  decorShadow?: Phaser.GameObjects.Ellipse;
+interface PlacementState {
+  active: boolean;
+  buildingId: string;
+  item: WorldBuildingItem;
+  isNewFromInventory: boolean;
+  x: number;
+  y: number;
+  rotation: number;
+  flipped: boolean;
+  valid: boolean;
+  reason?: string;
+  ghostContainer: Phaser.GameObjects.Container;
+  ghostBox: Phaser.GameObjects.Rectangle;
+  ghostSprite: Phaser.GameObjects.Image;
+  origX: number;
+  origY: number;
+  origRot: number;
+  origFlip: boolean;
 }
 
 interface FishingState {
@@ -86,6 +111,30 @@ interface FishingState {
   alertIcon: Phaser.GameObjects.Image | null;
 }
 
+const CROP_TEX_MAP: Record<string, string> = {
+  strawberry: 'crop_strawberry',
+  carrot: 'crop_carrot',
+  wheat: 'crop_wheat',
+  corn: 'crop_corn',
+  soybean: 'crop_soybean',
+  sugarcane: 'crop_sugarcane',
+  radish: 'crop_radish',
+  tomato: 'crop_tomato',
+  tulip: 'crop_tulip',
+  pumpkin: 'crop_pumpkin',
+  sunflower: 'crop_sunflower',
+};
+
+const PRODUCT_TEX_MAP: Record<string, string> = {
+  prod_egg: 'animal_chicken',
+  prod_duck_egg: 'animal_duck',
+  prod_milk: 'animal_cow',
+  prod_wool: 'animal_sheep',
+  prod_goat_milk: 'animal_goat',
+  prod_pork: 'animal_pig',
+  prod_truffle: 'animal_pig',
+};
+
 export class YardScene extends Phaser.Scene {
   private navGrid!: NavigationGrid;
   private pets = new Map<string, PetEntity>();
@@ -93,13 +142,24 @@ export class YardScene extends Phaser.Scene {
   private objectSprites = new Map<string, Phaser.GameObjects.Image>();
   private plotVisuals = new Map<number, PlotVisual>();
   private animalVisuals = new Map<string, AnimalVisual>();
-  private factoryVisuals = new Map<FactoryId, FactoryVisual>();
-  private decorSlotVisuals = new Map<number, DecorSlotVisual>();
+  private buildingVisuals = new Map<string, PlacedBuildingVisual>();
+  private gridOverlayGfx: Phaser.GameObjects.Graphics | null = null;
+  private placement: PlacementState | null = null;
+  private buildEditMode = false;
+
+  // Farm drag-brush tools (P1-A & P1-B)
+  private activeTool: FarmToolMode = 'select';
+  private selectedSeedCropId = 'wheat';
+  private isPainting = false;
+  private paintedIds = new Set<string>();
+  private paintedCount = 0;
+  private brushCursor: Phaser.GameObjects.Arc | null = null;
+
   private partnerMarker: Phaser.GameObjects.Container | null = null;
   private partnerLabel: Phaser.GameObjects.Text | null = null;
   private partnerTarget: { x: number; y: number } | null = null;
   private lastPresenceEmitAt = 0;
-  private lastCheckpointSig = '';
+  private lastCheckpointSigs = new Map<string, string>();
   private ambientMoteTimer = 0;
   private rippleGraphics: Phaser.GameObjects.Graphics | null = null;
   private fishShadowGraphics: Phaser.GameObjects.Graphics | null = null;
@@ -150,7 +210,9 @@ export class YardScene extends Phaser.Scene {
   private cropRefreshTimer = 0;
   private fpsReportTimer = 0;
   private isTransitioning = false;
+  private isShuttingDown = false;
   private lowPerfMode = false;
+  private onPageHideBound: (() => void) | null = null;
 
   constructor() {
     super('YardScene');
@@ -158,7 +220,13 @@ export class YardScene extends Phaser.Scene {
 
   create(data?: { fromHouse?: boolean; snapshot?: WorldSnapshotForEngine | null }): void {
     this.isTransitioning = false;
+    this.isShuttingDown = false;
     this.isBathingActive = false;
+    this.buildEditMode = false;
+    this.activeTool = 'select';
+    this.isPainting = false;
+    this.paintedIds.clear();
+    this.lastCheckpointSigs.clear();
     this.latestSnapshot = data?.snapshot ?? getLatestWorldSnapshot() ?? this.latestSnapshot;
 
     this.navGrid = new NavigationGrid(YARD_WIDTH, YARD_HEIGHT, 32);
@@ -167,43 +235,49 @@ export class YardScene extends Phaser.Scene {
     const terrainKey = buildYardTerrainTexture(this);
     this.add.image(0, 0, terrainKey).setOrigin(0, 0).setDepth(-100);
 
+    // 1b. Subtle placement grid overlay (visible only in Build Edit / Placement mode)
+    this.gridOverlayGfx = this.add.graphics().setDepth(-70).setVisible(false);
+    this.drawPlacementGrid();
+
     // 2. Animated water ripples & swimming fish shadows in pond
     this.fishShadowGraphics = this.add.graphics().setDepth(-85);
     this.rippleGraphics = this.add.graphics().setDepth(-80);
 
-    // 3. Build decorative fences & collision grid
-    this.buildFencesAndColliders();
-
-    // 4. Spawn all static & interactive world objects
+    // 3. Spawn static interactive world objects (house, pond dock, bath, order board, market, trees)
     for (const def of YARD_OBJECTS) {
       this.spawnWorldObject(def);
     }
 
-    // 5. Spawn Hay Day production factories on brick artisan plaza
-    this.buildFactories();
+    // 4. Static decorative border fences
+    this.buildStaticFences();
 
-    // 6. Spawn non-overlapping garden decoration slots
-    this.buildDecorSlots();
-
-    // 7. Build 16 interactive farm crop plots
+    // 5. Build 16 interactive farm crop plots
     this.buildFarmPlots();
 
-    // 7b. Build cozy Delivery Truck parked near Order Board
+    // 6. Build cozy Delivery Truck parked near Order Board
     this.buildDeliveryTruck();
 
-    // 8. Setup camera bounds & cozy initial framing (centered on house + pet yard + pond + plaza edge)
+    // 7. Build initial navigation colliders (updated dynamically when worldBuildings hydrate/move!)
+    this.rebuildFencesAndColliders();
+
+    // 8. Setup camera bounds & cozy initial framing
     const cam = this.cameras.main;
     cam.setBounds(0, 0, YARD_WIDTH, YARD_HEIGHT);
     this.updateResponsiveZoomBounds();
     cam.setZoom(this.getIdealZoom());
     const isPortrait = this.scale.height > this.scale.width;
-    cam.centerOn(isPortrait ? 580 : 780, isPortrait ? 600 : 620);
+    cam.centerOn(isPortrait ? 580 : 960, isPortrait ? 600 : 660);
     if (data?.fromHouse) {
-      cam.fadeIn(360, 255, 248, 242);
+      cam.fadeIn(320, 255, 248, 242);
     }
 
-    // 9. Partner live presence marker
+    // 9. Partner live presence marker & subtle brush cursor
     this.buildPartnerMarker();
+    this.brushCursor = this.add
+      .circle(0, 0, 22, 0xf27c9c, 0.16)
+      .setStrokeStyle(2.5, 0xe55e82, 0.85)
+      .setDepth(2100)
+      .setVisible(false);
 
     // 10. Wire unified touch/mouse input & camera gestures
     this.setupInput();
@@ -216,13 +290,51 @@ export class YardScene extends Phaser.Scene {
       this.applySnapshot(this.latestSnapshot);
     }
 
+    this.onPageHideBound = () => this.emitPetCheckpoints(true);
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', this.onPageHideBound);
+    }
+
     engineEvents.emit('scene:changed', { scene: 'yard' });
     this.scale.on(Phaser.Scale.Events.RESIZE, this.onResize, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
     this.events.once(Phaser.Scenes.Events.DESTROY, this.onShutdown, this);
   }
 
-  private buildFencesAndColliders(): void {
+  private drawPlacementGrid(): void {
+    const g = this.gridOverlayGfx;
+    if (!g) return;
+    g.clear();
+    g.lineStyle(1, 0xffffff, 0.24);
+    for (let x = 0; x <= YARD_WIDTH; x += PLACEMENT_GRID_SIZE * 2) {
+      g.beginPath();
+      g.moveTo(x, 0);
+      g.lineTo(x, YARD_HEIGHT);
+      g.strokePath();
+    }
+    for (let y = 0; y <= YARD_HEIGHT; y += PLACEMENT_GRID_SIZE * 2) {
+      g.beginPath();
+      g.moveTo(0, y);
+      g.lineTo(YARD_WIDTH, y);
+      g.strokePath();
+    }
+  }
+
+  private buildStaticFences(): void {
+    const addFence = (x: number, y: number, w = 132) => {
+      const f = this.add.image(x, y, 'prop_fence').setOrigin(0.5, 0.9);
+      f.setScale(w / 145, 0.9);
+      f.setDepth(y);
+    };
+    for (let x = 390; x <= 810; x += 140) addFence(x, 125, 140);
+    for (let x = 1160; x <= 1860; x += 140) addFence(x, 145, 140);
+    addFence(280, 1265, 150);
+    addFence(440, 1265, 150);
+    addFence(830, 1265, 150);
+    addFence(990, 1265, 150);
+  }
+
+  private rebuildFencesAndColliders(): void {
     const colliders: WorldCollider[] = [];
 
     // Pond ellipse collider
@@ -235,7 +347,7 @@ export class YardScene extends Phaser.Scene {
       kind: 'ellipse',
     });
 
-    // World object colliders
+    // Static world object colliders
     for (const def of YARD_OBJECTS) {
       if (def.collider) {
         colliders.push({
@@ -249,41 +361,29 @@ export class YardScene extends Phaser.Scene {
       }
     }
 
-    // Factory building colliders
-    for (const f of FACTORY_CATALOG) {
-      colliders.push({
-        id: `factory_${f.id}`,
-        x: f.x - 68,
-        y: f.y - 78,
-        w: 136,
-        h: 82,
-      });
-    }
-
-    // Decorative wooden fences
-    const addFence = (x: number, y: number, w = 132, withCollider = true) => {
-      const f = this.add.image(x, y, 'prop_fence').setOrigin(0.5, 0.9);
-      f.setScale(w / 145, 0.9);
-      f.setDepth(y);
-      if (withCollider) {
-        colliders.push({ id: `fence_${x}_${y}`, x: x - w * 0.48, y: y - 20, w: w * 0.96, h: 22 });
+    // Dynamic colliders for ALL placed worldBuildings (factories, decor; pens stay walkable inside!)
+    for (const bv of this.buildingVisuals.values()) {
+      if (bv.item.status !== 'placed') continue;
+      if (bv.item.category === 'pen') {
+        // Add thin shelter collider near back of pen so pets walk around shelter nicely
+        colliders.push({
+          id: `wb_${bv.item.id}`,
+          x: bv.item.worldX - 64,
+          y: bv.item.worldY - bv.item.footprintH * 0.45,
+          w: 128,
+          h: 52,
+        });
+      } else {
+        const fp = getRotatedFootprint(bv.item.footprintW, bv.item.footprintH, bv.item.rotation);
+        colliders.push({
+          id: `wb_${bv.item.id}`,
+          x: bv.item.worldX - fp.w * 0.44,
+          y: bv.item.worldY - fp.h * 0.44,
+          w: fp.w * 0.88,
+          h: fp.h * 0.82,
+        });
       }
-    };
-
-    // North yard fences
-    for (let x = 390; x <= 810; x += 140) addFence(x, 125, 140, false);
-    for (let x = 1160; x <= 1860; x += 140) addFence(x, 145, 140, false);
-
-    // Animal pasture south rail (leaving wide open gate on the left!)
-    addFence(ANIMAL_PEN_RECT.x + 215, ANIMAL_PEN_RECT.y + ANIMAL_PEN_RECT.h + 4, 150, true);
-    addFence(ANIMAL_PEN_RECT.x + 380, ANIMAL_PEN_RECT.y + ANIMAL_PEN_RECT.h + 4, 150, true);
-    addFence(ANIMAL_PEN_RECT.x + 545, ANIMAL_PEN_RECT.y + ANIMAL_PEN_RECT.h + 4, 150, true);
-
-    // South garden border fences
-    addFence(280, 1265, 150, false);
-    addFence(440, 1265, 150, false);
-    addFence(830, 1265, 150, false);
-    addFence(990, 1265, 150, false);
+    }
 
     this.navGrid.rebuild(colliders, 12, 1);
   }
@@ -317,27 +417,26 @@ export class YardScene extends Phaser.Scene {
       });
     }
 
-    // Helpful crisp cozy zone labels
     const labelMap: Record<string, { text: string; ox: number; oy: number }> = {
       house_main: { text: '🏡 Vào nhà', ox: -54, oy: -12 },
       fishing_dock: { text: '🎣 Câu cá', ox: 0, oy: -48 },
       pet_bath: { text: '🫧 Tắm', ox: 0, oy: -98 },
       market_stall: { text: '🛒 Cửa hàng', ox: 0, oy: -135 },
       order_board: { text: '📋 Đơn hàng', ox: 0, oy: -132 },
-      barn_cow: { text: '🐄 Chuồng Bò', ox: 0, oy: -175 },
-      coop_main: { text: '🐔 Chuồng Gà', ox: 0, oy: -145 },
     };
     const lbl = labelMap[def.id];
     if (lbl) {
-      const tag = this.add.text(def.x + lbl.ox, def.y + lbl.oy, lbl.text, {
-        fontFamily: 'Nunito, sans-serif',
-        fontSize: '11px',
-        fontStyle: 'bold',
-        color: '#5a3642',
-        backgroundColor: 'rgba(255, 250, 244, 0.92)',
-        padding: { x: 8, y: 2 },
-      });
-      tag.setOrigin(0.5, 0.5).setDepth(def.y + 30);
+      this.add
+        .text(def.x + lbl.ox, def.y + lbl.oy, lbl.text, {
+          fontFamily: 'Nunito, sans-serif',
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: '#5a3642',
+          backgroundColor: 'rgba(255, 250, 244, 0.92)',
+          padding: { x: 8, y: 2 },
+        })
+        .setOrigin(0.5, 0.5)
+        .setDepth(def.y + 30);
     }
 
     if (def.id === 'order_board') {
@@ -360,6 +459,7 @@ export class YardScene extends Phaser.Scene {
       Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
       (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
         if (this.isPointerOverHud(pointer) || pointer.getDistance() > 14) return;
+        if (this.placement || this.buildEditMode || this.activeTool !== 'select') return;
         event.stopPropagation();
         soundEngine.unlock();
         soundEngine.playTap();
@@ -371,144 +471,375 @@ export class YardScene extends Phaser.Scene {
     this.objectSprites.set(def.id, img);
   }
 
-  private buildFactories(): void {
-    for (const f of FACTORY_CATALOG) {
-      const shadow = this.add
-        .ellipse(f.x, f.y - 2, 136, 26, 0x3a2a1d, 0.2)
-        .setDepth(f.y - 4);
-      const sprite = this.add.image(f.x, f.y, f.texture).setOrigin(0.5, 0.92).setScale(f.scale);
-      sprite.setDepth(f.y);
-      sprite.setInteractive({ useHandCursor: true });
+  // ============================================================
+  // P2: FREE-PLACEMENT WORLD BUILDINGS (Factories, 4 Pens, Decor)
+  // ============================================================
+  private syncWorldBuildings(items: WorldBuildingItem[]): void {
+    const placedItems = items.filter((b) => b.status === 'placed');
+    const aliveIds = new Set(placedItems.map((b) => b.id));
+    let layoutChanged = false;
 
-      let sails: Phaser.GameObjects.Image | undefined;
-      if (f.hasWindmillSails) {
-        sails = this.add.image(f.x - 10, f.y - 122, 'factory_windmill_sails').setScale(0.76);
-        sails.setDepth(f.y + 6);
+    for (const [id, vis] of this.buildingVisuals) {
+      if (!aliveIds.has(id)) {
+        vis.container.destroy(true);
+        vis.fenceGfx?.destroy();
+        this.buildingVisuals.delete(id);
+        layoutChanged = true;
+      }
+    }
+
+    for (const item of placedItems) {
+      const existing = this.buildingVisuals.get(item.id);
+      if (existing) {
+        const moved =
+          existing.item.worldX !== item.worldX ||
+          existing.item.worldY !== item.worldY ||
+          existing.item.rotation !== item.rotation ||
+          existing.item.flipped !== item.flipped;
+        existing.item = item;
+        if (moved) {
+          this.positionBuildingVisual(existing);
+          layoutChanged = true;
+        }
+        continue;
       }
 
-      const label = this.add
-        .text(f.x, f.y - (f.hasWindmillSails ? 196 : 176), `${f.emoji} ${f.nameVi}`, {
-          fontFamily: 'Nunito, sans-serif',
-          fontSize: '11px',
-          fontStyle: 'bold',
-          color: '#4e3128',
-          backgroundColor: 'rgba(255, 250, 242, 0.92)',
-          padding: { x: 8, y: 2 },
-        })
-        .setOrigin(0.5, 0.5)
-        .setDepth(f.y + 25);
+      const vis = this.createBuildingVisual(item);
+      this.buildingVisuals.set(item.id, vis);
+      layoutChanged = true;
+    }
 
-      const badge = this.add
-        .text(f.x, f.y - 46, '', {
+    if (layoutChanged) {
+      this.rebuildFencesAndColliders();
+    }
+    this.syncFactoryBadges();
+    this.syncPenBadges();
+  }
+
+  private createBuildingVisual(item: WorldBuildingItem): PlacedBuildingVisual {
+    const def = getBuildableDef(item.buildingKey);
+    const scale = def?.scale ?? 0.9;
+    const isPen = item.category === 'pen';
+    const penDef = isPen ? getPenById(item.buildingKey) : undefined;
+
+    const container = this.add.container(item.worldX, item.worldY);
+    const children: Phaser.GameObjects.GameObject[] = [];
+
+    let fenceGfx: Phaser.GameObjects.Graphics | undefined;
+    if (isPen && penDef) {
+      fenceGfx = this.add.graphics().setDepth(-60);
+      this.drawPenHabitat(fenceGfx, item, penDef.groundColor, penDef.borderColor);
+    }
+
+    const shadowY = isPen ? -18 : 22;
+    const shadow = this.add.ellipse(0, shadowY, isPen ? 120 : 126, 26, 0x3a2a1d, 0.2);
+    children.push(shadow);
+
+    const spriteY = isPen ? -20 : 28;
+    const sprite = this.add
+      .image(0, spriteY, item.texture)
+      .setOrigin(0.5, 0.92)
+      .setScale(isPen ? scale * 0.78 : scale)
+      .setFlipX(item.flipped)
+      .setAngle(item.rotation);
+    children.push(sprite);
+
+    let sails: Phaser.GameObjects.Image | undefined;
+    if (item.buildingKey === 'feed_mill') {
+      sails = this.add.image(-10, spriteY - 118, 'factory_windmill_sails').setScale(0.74);
+      children.push(sails);
+    }
+
+    const labelOffsetY = isPen
+      ? -item.footprintH * 0.5 - 12
+      : item.buildingKey === 'feed_mill'
+        ? -165
+        : item.category === 'factory'
+          ? -142
+          : -88;
+    const label = this.add
+      .text(0, labelOffsetY, `${def?.emoji ?? ''} ${item.nameVi}`.trim(), {
+        fontFamily: 'Nunito, sans-serif',
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: '#4e3128',
+        backgroundColor: 'rgba(255, 250, 242, 0.92)',
+        padding: { x: 8, y: 2 },
+      })
+      .setOrigin(0.5, 0.5);
+    children.push(label);
+
+    let badge: Phaser.GameObjects.Text | undefined;
+    if (item.category === 'factory' || isPen) {
+      badge = this.add
+        .text(0, isPen ? item.footprintH * 0.5 - 12 : -18, '', {
           fontFamily: 'Nunito, sans-serif',
           fontSize: '10px',
           fontStyle: 'bold',
           color: '#ffffff',
-          backgroundColor: 'rgba(229, 94, 130, 0.94)',
+          backgroundColor: 'rgba(92, 166, 116, 0.92)',
           padding: { x: 8, y: 3 },
         })
         .setOrigin(0.5, 0.5)
-        .setDepth(f.y + 30)
-        .setVisible(false);
+        .setVisible(item.category === 'factory');
+      children.push(badge);
+    }
 
-      sprite.on(
-        Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
-        (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
-          if (this.isPointerOverHud(pointer) || pointer.getDistance() > 14) return;
-          event.stopPropagation();
-          soundEngine.unlock();
-          soundEngine.playTap();
-          this.pulseSprite(sprite);
-          const fState = this.latestSnapshot?.factories?.find((x) => x.id === f.id);
+    container.add(children);
+    container.setDepth(isPen ? item.worldY - 68 : item.worldY + 18);
+
+    // Hit area on sprite (and full pen bounds in edit mode)
+    sprite.setInteractive({ useHandCursor: true });
+    sprite.on(
+      Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
+      (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
+        if (this.isPointerOverHud(pointer) || pointer.getDistance() > 14) return;
+        if (this.placement) return;
+        event.stopPropagation();
+        soundEngine.unlock();
+        soundEngine.playTap();
+        const latest = this.buildingVisuals.get(item.id)?.item ?? item;
+
+        if (this.buildEditMode) {
+          this.selectBuildingForEdit(latest);
+          return;
+        }
+        if (this.activeTool !== 'select') return;
+
+        this.pulseSprite(sprite);
+        if (latest.category === 'factory') {
+          const fId = latest.buildingKey as FactoryId;
+          const fState = this.latestSnapshot?.factories?.find((x) => x.id === fId);
           if (fState?.isBuilt && fState.readyAt && getRemainingSeconds(fState.readyAt) === 0) {
-            engineEvents.emit('factory:collect', { factoryId: f.id });
+            engineEvents.emit('factory:collect', { factoryId: fId });
           } else {
-            engineEvents.emit('factory:open', { factoryId: f.id });
+            engineEvents.emit('factory:open', { factoryId: fId });
           }
+        } else if (latest.category === 'pen') {
+          engineEvents.emit('farmShop:open', { tab: 'animals' });
+        } else {
+          engineEvents.emit('toast', { kind: 'info', text: `${latest.nameVi} — bật "Sắp xếp" để di chuyển tự do!` });
         }
-      );
-
-      this.factoryVisuals.set(f.id, { id: f.id, sprite, shadow, sails, label, badge, smokeTimer: 0 });
-    }
-  }
-
-  private buildDecorSlots(): void {
-    for (const slot of YARD_DECOR_SLOTS) {
-      const ring = this.add.circle(0, 0, 22, 0xfffaf2, 0.52).setStrokeStyle(2, 0xd49eb2);
-      const plus = this.add
-        .text(0, -1, '+', { fontFamily: 'Nunito, sans-serif', fontSize: '20px', fontStyle: 'bold', color: '#c45b7d' })
-        .setOrigin(0.5, 0.5);
-      const placeholder = this.add.container(slot.x, slot.y, [ring, plus]).setDepth(-50);
-      placeholder.setSize(52, 52);
-      placeholder.setInteractive(new Phaser.Geom.Circle(0, 0, 28), Phaser.Geom.Circle.Contains);
-      if (placeholder.input) placeholder.input.cursor = 'pointer';
-      placeholder.on(
-        Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
-        (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
-          if (this.isPointerOverHud(pointer) || pointer.getDistance() > 14) return;
-          event.stopPropagation();
-          soundEngine.unlock();
-          soundEngine.playTap();
-          engineEvents.emit('decor:slotTapped', { slotIndex: slot.slotIndex });
-        }
-      );
-      this.decorSlotVisuals.set(slot.slotIndex, { slotIndex: slot.slotIndex, placeholder });
-    }
-  }
-
-  private syncDecorSlots(placed: YardPlacedDecor[]): void {
-    for (const slot of YARD_DECOR_SLOTS) {
-      const vis = this.decorSlotVisuals.get(slot.slotIndex);
-      if (!vis) continue;
-      const entry = placed.find((p) => p.slotIndex === slot.slotIndex);
-      const def = entry ? YARD_DECOR_CATALOG.find((d) => d.id === entry.decorId) : undefined;
-
-      if (!def) {
-        vis.placeholder.setVisible(true);
-        vis.decorSprite?.destroy();
-        vis.decorShadow?.destroy();
-        vis.decorSprite = undefined;
-        vis.decorShadow = undefined;
-        continue;
       }
+    );
 
-      vis.placeholder.setVisible(false);
-      if (vis.decorSprite && vis.decorSprite.texture.key === def.texture) continue;
-      vis.decorSprite?.destroy();
-      vis.decorShadow?.destroy();
+    return { item, container, sprite, shadow, fenceGfx, sails, label, badge, smokeTimer: 0 };
+  }
 
-      const shadow = this.add.ellipse(slot.x, slot.y - 2, 86, 22, 0x3a2a1d, 0.18).setDepth(slot.y - 3);
-      const sprite = this.add
-        .image(slot.x, slot.y, def.texture)
-        .setOrigin(0.5, 0.92)
-        .setScale(def.scale)
-        .setDepth(slot.y);
-      sprite.setInteractive({ useHandCursor: true });
-      sprite.on(
-        Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
-        (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
-          if (this.isPointerOverHud(pointer) || pointer.getDistance() > 14) return;
-          event.stopPropagation();
-          soundEngine.unlock();
-          soundEngine.playTap();
-          this.pulseSprite(sprite);
-          engineEvents.emit('decor:slotTapped', { slotIndex: slot.slotIndex });
-        }
-      );
-      vis.decorShadow = shadow;
-      vis.decorSprite = sprite;
+  private drawPenHabitat(
+    g: Phaser.GameObjects.Graphics,
+    item: WorldBuildingItem,
+    groundColorHex: string,
+    borderColorHex: string
+  ): void {
+    const fp = getRotatedFootprint(item.footprintW, item.footprintH, item.rotation);
+    const x = item.worldX - fp.w * 0.5;
+    const y = item.worldY - fp.h * 0.5;
+    const groundColor = Phaser.Display.Color.HexStringToColor(groundColorHex).color;
+    const borderColor = Phaser.Display.Color.HexStringToColor(borderColorHex).color;
+
+    g.clear();
+    // Soft habitat lawn patch
+    g.fillStyle(groundColor, 0.92);
+    g.fillRoundedRect(x, y, fp.w, fp.h, 22);
+    // Double cozy fence border
+    g.lineStyle(5, 0x8b6240, 0.9);
+    g.strokeRoundedRect(x + 2, y + 2, fp.w - 4, fp.h - 4, 22);
+    g.lineStyle(2, borderColor, 0.85);
+    g.strokeRoundedRect(x + 8, y + 8, fp.w - 16, fp.h - 16, 18);
+
+    // Fence posts along edges
+    g.fillStyle(0x6e4a2f, 1);
+    const posts = [
+      [x + 12, y + 12],
+      [x + fp.w - 12, y + 12],
+      [x + 12, y + fp.h - 12],
+      [x + fp.w - 12, y + fp.h - 12],
+      [x + fp.w * 0.5, y + 6],
+      [x + 6, y + fp.h * 0.5],
+      [x + fp.w - 6, y + fp.h * 0.5],
+    ];
+    for (const [px, py] of posts) {
+      g.fillCircle(px!, py!, 5);
     }
   }
 
-  private syncFactories(factories: FactoryRuntimeState[]): void {
-    for (const def of FACTORY_CATALOG) {
-      const vis = this.factoryVisuals.get(def.id);
-      if (!vis) continue;
-      const st = factories.find((x) => x.id === def.id);
-      const built = Boolean(st?.isBuilt);
+  private positionBuildingVisual(vis: PlacedBuildingVisual): void {
+    const { item } = vis;
+    vis.container.setPosition(item.worldX, item.worldY);
+    vis.container.setDepth(item.category === 'pen' ? item.worldY - 68 : item.worldY + 18);
+    vis.sprite.setFlipX(item.flipped).setAngle(item.rotation);
+    if (vis.fenceGfx && item.category === 'pen') {
+      const penDef = getPenById(item.buildingKey);
+      if (penDef) this.drawPenHabitat(vis.fenceGfx, item, penDef.groundColor, penDef.borderColor);
+    }
+    // Keep animals belonging to a moved pen smoothly inside its new position!
+    if (item.category === 'pen') {
+      for (const av of this.animalVisuals.values()) {
+        if (av.penId !== item.buildingKey) continue;
+        const clamped = this.randomPointInPen(item.buildingKey as PenId);
+        av.targetX = clamped.x;
+        av.targetY = clamped.y;
+        av.sprite.setPosition(clamped.x, clamped.y).setDepth(clamped.y);
+        av.shadow.setPosition(clamped.x, clamped.y + 2).setDepth(clamped.y - 2);
+        av.badge.setPosition(clamped.x, clamped.y - 58).setDepth(clamped.y + 20);
+      }
+    }
+  }
 
+  private selectBuildingForEdit(item: WorldBuildingItem): void {
+    engineEvents.emit('building:selected', {
+      id: item.id,
+      buildingKey: item.buildingKey,
+      nameVi: item.nameVi,
+      category: item.category,
+      rotation: item.rotation,
+      flipped: item.flipped,
+      essential: item.essential,
+    });
+    this.beginPlacement(item, false);
+  }
+
+  private beginPlacement(item: WorldBuildingItem, isNewFromInventory: boolean): void {
+    this.cancelPlacement();
+    const startX = isNewFromInventory
+      ? Math.round(this.cameras.main.midPoint.x)
+      : item.worldX;
+    const startY = isNewFromInventory
+      ? Math.round(this.cameras.main.midPoint.y)
+      : item.worldY;
+    const def = getBuildableDef(item.buildingKey);
+    const scale = def?.scale ?? 0.9;
+    const fp = getRotatedFootprint(item.footprintW, item.footprintH, item.rotation);
+
+    const ghostBox = this.add
+      .rectangle(0, 0, fp.w, fp.h, 0x45c46f, 0.28)
+      .setStrokeStyle(3, 0x2f9e55, 0.95);
+    const ghostSprite = this.add
+      .image(0, item.category === 'pen' ? -20 : 28, item.texture)
+      .setOrigin(0.5, 0.92)
+      .setScale(item.category === 'pen' ? scale * 0.78 : scale)
+      .setFlipX(item.flipped)
+      .setAngle(item.rotation)
+      .setAlpha(0.78);
+    const ghostContainer = this.add.container(startX, startY, [ghostBox, ghostSprite]).setDepth(2600);
+
+    // Hide original visual while dragging it
+    const existingVis = this.buildingVisuals.get(item.id);
+    if (existingVis && !isNewFromInventory) {
+      existingVis.container.setAlpha(0.28);
+      existingVis.fenceGfx?.setAlpha(0.28);
+    }
+
+    this.placement = {
+      active: true,
+      buildingId: item.id,
+      item,
+      isNewFromInventory,
+      x: startX,
+      y: startY,
+      rotation: item.rotation,
+      flipped: item.flipped,
+      valid: false,
+      ghostContainer,
+      ghostBox,
+      ghostSprite,
+      origX: item.worldX,
+      origY: item.worldY,
+      origRot: item.rotation,
+      origFlip: item.flipped,
+    };
+
+    this.gridOverlayGfx?.setVisible(true);
+    this.updatePlacementPreview(startX, startY);
+  }
+
+  private updatePlacementPreview(rawX: number, rawY: number): void {
+    const pl = this.placement;
+    if (!pl) return;
+    const placedBuildings = this.latestSnapshot?.worldBuildings ?? [];
+    const check = validateBuildingPlacement({
+      x: rawX,
+      y: rawY,
+      footprintW: pl.item.footprintW,
+      footprintH: pl.item.footprintH,
+      rotation: pl.rotation,
+      ignoreId: pl.buildingId,
+      placedBuildings,
+    });
+    pl.x = check.snappedX;
+    pl.y = check.snappedY;
+    pl.valid = check.valid;
+    pl.reason = check.reason;
+
+    const fp = getRotatedFootprint(pl.item.footprintW, pl.item.footprintH, pl.rotation);
+    pl.ghostContainer.setPosition(check.snappedX, check.snappedY);
+    pl.ghostBox
+      .setSize(fp.w, fp.h)
+      .setFillStyle(check.valid ? 0x45c46f : 0xe55e6a, 0.28)
+      .setStrokeStyle(3, check.valid ? 0x2f9e55 : 0xc93b4b, 0.95);
+    pl.ghostSprite.setFlipX(pl.flipped).setAngle(pl.rotation);
+  }
+
+  private confirmPlacement(): void {
+    const pl = this.placement;
+    if (!pl) return;
+    if (!pl.valid) {
+      engineEvents.emit('toast', { kind: 'error', text: pl.reason ?? 'Vị trí không hợp lệ!' });
+      return;
+    }
+    const { buildingId, item, x, y, rotation, flipped } = pl;
+    this.teardownPlacementVisuals(false);
+    soundEngine.playPlace();
+    engineEvents.emit('building:moved', {
+      id: buildingId,
+      buildingKey: item.buildingKey,
+      x,
+      y,
+      rotation,
+      flipped,
+    });
+    engineEvents.emit('building:placementResult', { placed: true, buildingId });
+    engineEvents.emit('building:selected', null);
+  }
+
+  private cancelPlacement(): void {
+    if (!this.placement) return;
+    this.teardownPlacementVisuals(true);
+    engineEvents.emit('building:placementResult', { placed: false });
+    engineEvents.emit('building:selected', null);
+  }
+
+  private teardownPlacementVisuals(restoreAlpha: boolean): void {
+    const pl = this.placement;
+    if (!pl) return;
+    const existingVis = this.buildingVisuals.get(pl.buildingId);
+    if (existingVis) {
+      existingVis.container.setAlpha(1);
+      existingVis.fenceGfx?.setAlpha(1);
+      if (restoreAlpha) {
+        this.positionBuildingVisual(existingVis);
+      }
+    }
+    pl.ghostContainer.destroy(true);
+    this.placement = null;
+    if (!this.buildEditMode) {
+      this.gridOverlayGfx?.setVisible(false);
+    }
+  }
+
+  private syncFactoryBadges(): void {
+    const factories = this.latestSnapshot?.factories ?? [];
+    for (const vis of this.buildingVisuals.values()) {
+      if (vis.item.category !== 'factory' || !vis.badge) continue;
+      const fId = vis.item.buildingKey as FactoryId;
+      const def = FACTORY_CATALOG.find((f) => f.id === fId);
+      const st = factories.find((x) => x.id === fId);
+      if (!def) continue;
+
+      const built = Boolean(st?.isBuilt);
       if (!built) {
-        vis.sprite.setAlpha(0.52).setTint(0xd9d2cc);
+        vis.sprite.setAlpha(0.54).setTint(0xd9d2cc);
         vis.sails?.setAlpha(0.45);
         vis.badge.setText(`Xây ${def.buildCost} xu`);
         vis.badge.setStyle({ backgroundColor: 'rgba(130, 108, 92, 0.92)' });
@@ -527,30 +858,79 @@ export class YardScene extends Phaser.Scene {
         vis.badge.setText(readyCount > 1 ? `Nhận ${readyCount} món! ✨` : 'Nhận ngay! ✨');
         vis.badge.setStyle({ backgroundColor: 'rgba(229, 94, 130, 0.96)' });
         vis.badge.setVisible(true);
-        continue;
-      }
-
-      if (!st?.activeRecipeId || !st.readyAt) {
+      } else if (!st?.activeRecipeId || !st.readyAt) {
         vis.badge.setText(`Chế biến (0/${slots})`);
         vis.badge.setStyle({ backgroundColor: 'rgba(92, 166, 116, 0.9)' });
         vis.badge.setVisible(true);
-        continue;
-      }
-
-      const rem = getRemainingSeconds(st.readyAt);
-      if (rem === 0) {
-        vis.badge.setText('Nhận ngay! ✨');
-        vis.badge.setStyle({ backgroundColor: 'rgba(229, 94, 130, 0.96)' });
-        vis.badge.setVisible(true);
       } else {
-        const qTxt = jobs.length > 1 ? ` • ${jobs.length}/${slots}` : '';
-        vis.badge.setText(`⏳ ${rem}s${qTxt}`);
-        vis.badge.setStyle({ backgroundColor: 'rgba(226, 155, 56, 0.94)' });
+        const rem = getRemainingSeconds(st.readyAt);
+        if (rem === 0) {
+          vis.badge.setText('Nhận ngay! ✨');
+          vis.badge.setStyle({ backgroundColor: 'rgba(229, 94, 130, 0.96)' });
+        } else {
+          const qTxt = jobs.length > 1 ? ` • ${jobs.length}/${slots}` : '';
+          vis.badge.setText(`⏳ ${rem}s${qTxt}`);
+          vis.badge.setStyle({ backgroundColor: 'rgba(226, 155, 56, 0.94)' });
+        }
         vis.badge.setVisible(true);
       }
     }
   }
 
+  private syncPenBadges(): void {
+    const animals = this.latestSnapshot?.farmAnimals ?? [];
+    for (const vis of this.buildingVisuals.values()) {
+      if (vis.item.category !== 'pen' || !vis.badge) continue;
+      const penAnimals = animals.filter((a) => getPenForSpecies(a.species).id === vis.item.buildingKey);
+      const ready = penAnimals.filter((a) => a.product_ready_at && getRemainingSeconds(a.product_ready_at) === 0).length;
+      const hungry = penAnimals.filter((a) => !a.product_ready_at).length;
+
+      if (penAnimals.length === 0) {
+        vis.badge.setText('Trống — Mua thêm');
+        vis.badge.setStyle({ backgroundColor: 'rgba(130, 110, 96, 0.86)' });
+        vis.badge.setVisible(true);
+      } else if (ready > 0) {
+        vis.badge.setText(`✨ ${ready} sẵn sàng`);
+        vis.badge.setStyle({ backgroundColor: 'rgba(229, 94, 130, 0.95)' });
+        vis.badge.setVisible(true);
+      } else if (hungry > 0) {
+        vis.badge.setText(`🥣 ${hungry} đói`);
+        vis.badge.setStyle({ backgroundColor: 'rgba(226, 155, 56, 0.94)' });
+        vis.badge.setVisible(true);
+      } else {
+        vis.badge.setText(`${penAnimals.length} đang tạo`);
+        vis.badge.setStyle({ backgroundColor: 'rgba(92, 166, 116, 0.9)' });
+        vis.badge.setVisible(true);
+      }
+    }
+  }
+
+  private getPenBounds(penId: PenId): { x: number; y: number; w: number; h: number } {
+    for (const bv of this.buildingVisuals.values()) {
+      if (bv.item.category === 'pen' && bv.item.buildingKey === penId) {
+        const fp = getRotatedFootprint(bv.item.footprintW, bv.item.footprintH, bv.item.rotation);
+        return { x: bv.item.worldX - fp.w * 0.5, y: bv.item.worldY - fp.h * 0.5, w: fp.w, h: fp.h };
+      }
+    }
+    const def = getPenById(penId);
+    const w = def?.width ?? 256;
+    const h = def?.height ?? 160;
+    const cx = def?.defaultX ?? 1280;
+    const cy = def?.defaultY ?? 256;
+    return { x: cx - w * 0.5, y: cy - h * 0.5, w, h };
+  }
+
+  private randomPointInPen(penId: PenId): { x: number; y: number } {
+    const b = this.getPenBounds(penId);
+    return {
+      x: b.x + 42 + Math.random() * Math.max(20, b.w - 84),
+      y: b.y + 62 + Math.random() * Math.max(20, b.h - 88),
+    };
+  }
+
+  // ============================================================
+  // DELIVERY TRUCK & FARM PLOTS
+  // ============================================================
   private buildDeliveryTruck(): void {
     this.truckShadow = this.add
       .ellipse(DELIVERY_TRUCK_SPOT.x, DELIVERY_TRUCK_SPOT.y - 2, 156, 26, 0x3a2a1d, 0.2)
@@ -565,6 +945,7 @@ export class YardScene extends Phaser.Scene {
       Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
       (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
         if (this.isPointerOverHud(pointer) || pointer.getDistance() > 14) return;
+        if (this.placement || this.buildEditMode) return;
         event.stopPropagation();
         soundEngine.unlock();
         soundEngine.playTap();
@@ -581,7 +962,6 @@ export class YardScene extends Phaser.Scene {
     const shadow = this.truckShadow;
     soundEngine.playTruckDeliver();
 
-    // Cheerful bounce before accelerating
     this.tweens.add({
       targets: truck,
       y: DELIVERY_TRUCK_SPOT.y - 10,
@@ -640,6 +1020,7 @@ export class YardScene extends Phaser.Scene {
         Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
         (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
           if (this.isPointerOverHud(pointer) || pointer.getDistance() > 14) return;
+          if (this.placement || this.buildEditMode || this.activeTool !== 'select') return;
           event.stopPropagation();
           soundEngine.unlock();
           soundEngine.playTap();
@@ -657,6 +1038,150 @@ export class YardScene extends Phaser.Scene {
         crop,
         badge,
       });
+    }
+  }
+
+  // Flying item juice toward storage crate!
+  private spawnFlyingItemToCrate(x: number, y: number, textureKey: string, labelText?: string): void {
+    const crate = this.objectSprites.get('farm_storage');
+    const tx = crate?.x ?? 1095;
+    const ty = (crate?.y ?? 1045) - 24;
+    if (this.textures.exists(textureKey)) {
+      const icon = this.add.image(x, y - 16, textureKey).setScale(0.75).setDepth(2400);
+      this.tweens.add({
+        targets: icon,
+        x: tx,
+        y: ty,
+        scale: 0.35,
+        duration: 620,
+        ease: 'Cubic.easeIn',
+        onComplete: () => {
+          icon.destroy();
+          if (crate) this.pulseSprite(crate);
+        },
+      });
+    }
+    if (labelText) {
+      const txt = this.add
+        .text(x, y - 36, labelText, {
+          fontFamily: 'Nunito, sans-serif',
+          fontSize: '12px',
+          fontStyle: 'bold',
+          color: '#2e6e44',
+          stroke: '#fffaf5',
+          strokeThickness: 3,
+        })
+        .setOrigin(0.5, 0.5)
+        .setDepth(2450);
+      this.tweens.add({
+        targets: txt,
+        y: y - 72,
+        alpha: 0,
+        duration: 900,
+        ease: 'Quad.easeOut',
+        onComplete: () => txt.destroy(),
+      });
+    }
+  }
+
+  private applyFarmBrushAt(worldX: number, worldY: number): void {
+    const tool = this.activeTool;
+    if (tool === 'select' || tool === 'build_edit') return;
+
+    const snap = this.latestSnapshot;
+    if (!snap) return;
+
+    if (tool === 'seed' || tool === 'harvest' || tool === 'water') {
+      for (const coord of FARM_PLOT_COORDS) {
+        if (Math.hypot(worldX - coord.x, worldY - coord.y) > 48) continue;
+        const plot = snap.farmPlots.find((p) => p.plot_index === coord.plotIndex);
+        if (!plot || !plot.is_unlocked || this.paintedIds.has(plot.id)) continue;
+
+        if (tool === 'seed' && !plot.crop_id) {
+          const cropDef = snap.crops.find((c) => c.id === this.selectedSeedCropId);
+          if (!cropDef) return;
+          const have = snap.inventories[cropDef.seed_item_id] ?? 0;
+          if (have <= this.paintedCount) {
+            if (this.paintedCount === 0) {
+              engineEvents.emit('toast', { kind: 'info', text: `Hết hạt ${cropDef.name_vi}! Mua thêm ở Cửa hàng nhé.` });
+            }
+            return;
+          }
+          this.paintedIds.add(plot.id);
+          this.paintedCount++;
+          soundEngine.playPlace();
+          this.spawnSparkleAt(coord.x, coord.y - 10);
+          engineEvents.emit('plot:interactRequest', {
+            plotId: plot.id,
+            action: 'plant',
+            cropId: cropDef.id,
+            plotIndex: coord.plotIndex,
+            silentBatch: true,
+          });
+          // Instant optimistic sprout preview
+          const vis = this.plotVisuals.get(coord.plotIndex);
+          if (vis) {
+            vis.crop.setTexture('crop_sprout').setScale(0.86).setVisible(true);
+            this.pulseSprite(vis.soil);
+          }
+          return;
+        }
+
+        if (tool === 'harvest' && plot.crop_id && getRemainingSeconds(plot.ready_at) === 0) {
+          this.paintedIds.add(plot.id);
+          this.paintedCount++;
+          soundEngine.playHarvest();
+          const texKey = CROP_TEX_MAP[plot.crop_id] ?? 'crop_strawberry';
+          this.spawnSparkleAt(coord.x, coord.y - 18);
+          this.spawnFlyingItemToCrate(coord.x, coord.y, texKey, '+2');
+          engineEvents.emit('plot:interactRequest', {
+            plotId: plot.id,
+            action: 'harvest',
+            plotIndex: coord.plotIndex,
+            silentBatch: true,
+          });
+          return;
+        }
+
+        if (tool === 'water' && plot.crop_id && !plot.watered_at && getRemainingSeconds(plot.ready_at) > 0) {
+          this.paintedIds.add(plot.id);
+          this.paintedCount++;
+          soundEngine.playWater();
+          this.spawnWaterAt(coord.x, coord.y - 12);
+          engineEvents.emit('plot:interactRequest', {
+            plotId: plot.id,
+            action: 'water',
+            plotIndex: coord.plotIndex,
+            silentBatch: true,
+          });
+          return;
+        }
+      }
+      return;
+    }
+
+    if (tool === 'feed_poultry' || tool === 'feed_cattle') {
+      for (const av of this.animalVisuals.values()) {
+        if (Math.hypot(worldX - av.sprite.x, worldY - (av.sprite.y - 24)) > 52) continue;
+        if (this.paintedIds.has(av.id)) continue;
+        const animal = snap.farmAnimals.find((a) => a.id === av.id);
+        if (!animal || animal.product_ready_at) continue;
+        const pen = getPenForSpecies(animal.species);
+        if (pen.feedItemId !== tool) continue;
+
+        this.paintedIds.add(animal.id);
+        this.paintedCount++;
+        soundEngine.playEat();
+        this.pulseSprite(av.sprite);
+        this.spawnSparkleAt(av.sprite.x, av.sprite.y - 32);
+        engineEvents.emit('animal:interactRequest', {
+          animalId: animal.id,
+          action: 'feed',
+          feedItemId: pen.feedItemId,
+          silentBatch: true,
+        });
+        return;
+      }
     }
   }
 
@@ -700,6 +1225,7 @@ export class YardScene extends Phaser.Scene {
       soundEngine.unlock();
       if (this.input.pointer1.isDown && this.input.pointer2.isDown) {
         this.isDraggingCam = false;
+        this.isPainting = false;
         this.lastPinchDist = Phaser.Math.Distance.Between(
           this.input.pointer1.x,
           this.input.pointer1.y,
@@ -708,6 +1234,26 @@ export class YardScene extends Phaser.Scene {
         );
         return;
       }
+
+      const worldPt = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+
+      // Placement ghost dragging
+      if (this.placement) {
+        this.updatePlacementPreview(worldPt.x, worldPt.y);
+        this.isPainting = true;
+        return;
+      }
+
+      // Farm drag-brush painting (zero conflict with camera pan!)
+      if (this.activeTool !== 'select' && this.activeTool !== 'build_edit') {
+        this.isPainting = true;
+        this.paintedIds.clear();
+        this.paintedCount = 0;
+        this.brushCursor?.setPosition(worldPt.x, worldPt.y).setVisible(true);
+        this.applyFarmBrushAt(worldPt.x, worldPt.y);
+        return;
+      }
+
       this.isDraggingCam = true;
       this.dragStartX = pointer.x;
       this.dragStartY = pointer.y;
@@ -731,6 +1277,22 @@ export class YardScene extends Phaser.Scene {
         return;
       }
       this.lastPinchDist = null;
+
+      const worldPt = cam.getWorldPoint(pointer.x, pointer.y);
+
+      if (this.placement && pointer.isDown && this.isPainting) {
+        this.updatePlacementPreview(worldPt.x, worldPt.y);
+        return;
+      }
+
+      if (this.activeTool !== 'select' && this.activeTool !== 'build_edit') {
+        this.brushCursor?.setPosition(worldPt.x, worldPt.y).setVisible(true);
+        if (this.isPainting && pointer.isDown) {
+          this.applyFarmBrushAt(worldPt.x, worldPt.y);
+        }
+        return;
+      }
+
       if (this.isDraggingCam && pointer.isDown) {
         const dx = (pointer.x - this.dragStartX) / cam.zoom;
         const dy = (pointer.y - this.dragStartY) / cam.zoom;
@@ -744,8 +1306,27 @@ export class YardScene extends Phaser.Scene {
     this.input.on(
       Phaser.Input.Events.POINTER_UP,
       (pointer: Phaser.Input.Pointer, currentlyOver: Phaser.GameObjects.GameObject[]) => {
+        if (this.isPainting && this.activeTool !== 'select' && this.activeTool !== 'build_edit') {
+          const count = this.paintedCount;
+          if (count > 0) {
+            const actionMap: Record<string, 'plant' | 'harvest' | 'water' | 'feed'> = {
+              seed: 'plant',
+              harvest: 'harvest',
+              water: 'water',
+              feed_poultry: 'feed',
+              feed_cattle: 'feed',
+            };
+            const act = actionMap[this.activeTool];
+            if (act) engineEvents.emit('farm:toolResult', { action: act, count });
+          }
+        }
+        this.isPainting = false;
+        this.paintedIds.clear();
+        this.paintedCount = 0;
         this.isDraggingCam = false;
         this.lastPinchDist = null;
+
+        if (this.placement || this.buildEditMode || this.activeTool !== 'select') return;
         if (this.isPointerOverHud(pointer) || currentlyOver.length > 0 || pointer.getDistance() > 14) return;
         if (pointer.rightButtonReleased()) {
           engineEvents.emit('wheel:close', undefined);
@@ -754,7 +1335,6 @@ export class YardScene extends Phaser.Scene {
         engineEvents.emit('wheel:close', undefined);
         const worldPt = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
 
-        // If user taps inside pond while fishing -> attempt reel!
         const pCx = YARD_POND.x + YARD_POND.w * 0.5;
         const pCy = YARD_POND.y + YARD_POND.h * 0.5;
         const nx = (worldPt.x - pCx) / (YARD_POND.w * 0.52);
@@ -772,7 +1352,6 @@ export class YardScene extends Phaser.Scene {
           this.cancelFishing();
         }
         this.commandPetMoveTo(worldPt.x, worldPt.y);
-        // Broadcast player's latest world tap as live presence position (throttled)
         const nowTs = Date.now();
         if (nowTs - this.lastPresenceEmitAt > 650) {
           this.lastPresenceEmitAt = nowTs;
@@ -816,6 +1395,62 @@ export class YardScene extends Phaser.Scene {
       uiEvents.on('world:switchScene', ({ scene }) => {
         if (scene === 'house') this.enterHouse();
       }),
+      uiEvents.on('farm:setTool', ({ tool, cropId }) => {
+        this.activeTool = tool;
+        if (cropId) this.selectedSeedCropId = cropId;
+        this.brushCursor?.setVisible(tool !== 'select' && tool !== 'build_edit');
+        if (tool === 'seed') {
+          this.brushCursor?.setFillStyle(0x7ccf6e, 0.22).setStrokeStyle(2.5, 0x3b8c42, 0.9);
+          this.cameras.main.pan(1390, 1080, 320, 'Sine.easeOut', true);
+        } else if (tool === 'harvest') {
+          this.brushCursor?.setFillStyle(0xf5c542, 0.24).setStrokeStyle(2.5, 0xd48e1a, 0.9);
+          this.cameras.main.pan(1390, 1080, 320, 'Sine.easeOut', true);
+        } else if (tool === 'water') {
+          this.brushCursor?.setFillStyle(0x63c0e6, 0.24).setStrokeStyle(2.5, 0x2c83ad, 0.9);
+          this.cameras.main.pan(1390, 1080, 320, 'Sine.easeOut', true);
+        } else if (tool === 'feed_poultry' || tool === 'feed_cattle') {
+          this.brushCursor?.setFillStyle(0xf2a65a, 0.24).setStrokeStyle(2.5, 0xc76d1e, 0.9);
+          this.cameras.main.pan(1450, 390, 340, 'Sine.easeOut', true);
+        }
+      }),
+      uiEvents.on('world:toggleBuildEdit', ({ enabled }) => {
+        this.buildEditMode = enabled;
+        this.activeTool = enabled ? 'build_edit' : 'select';
+        this.gridOverlayGfx?.setVisible(enabled || Boolean(this.placement));
+        if (!enabled) {
+          this.cancelPlacement();
+          engineEvents.emit('building:selected', null);
+        }
+        engineEvents.emit('toast', {
+          kind: 'info',
+          text: enabled
+            ? 'Chế độ sắp xếp: chạm nhà máy, chuồng trại hoặc decor để kéo thả/xoay!'
+            : 'Đã khóa bố cục nông trại.',
+        });
+      }),
+      uiEvents.on('world:startPlacement', ({ buildingId }) => {
+        const item = this.latestSnapshot?.worldBuildings?.find((b) => b.id === buildingId);
+        if (!item) return;
+        this.buildEditMode = true;
+        this.activeTool = 'build_edit';
+        this.beginPlacement(item, item.status === 'inventory');
+        if (item.status === 'placed') {
+          this.cameras.main.pan(item.worldX, item.worldY, 320, 'Sine.easeOut', true);
+        }
+      }),
+      uiEvents.on('world:confirmPlacement', () => {
+        this.confirmPlacement();
+      }),
+      uiEvents.on('world:cancelPlacement', () => {
+        this.cancelPlacement();
+      }),
+      uiEvents.on('world:rotateActive', ({ flip }) => {
+        const pl = this.placement;
+        if (!pl) return;
+        if (flip) pl.flipped = !pl.flipped;
+        else pl.rotation = normalizeRotation(pl.rotation + 90);
+        this.updatePlacementPreview(pl.x, pl.y);
+      }),
       uiEvents.on('pet:select', ({ petId }) => {
         this.selectPet(petId);
       }),
@@ -839,12 +1474,8 @@ export class YardScene extends Phaser.Scene {
         }
       }),
       uiEvents.on('fishing:sessionFailed', ({ message }) => {
-        if (this.fishing.phase !== 'idle') {
-          this.cancelFishing(false);
-        }
-        if (message) {
-          engineEvents.emit('toast', { kind: 'error', text: message });
-        }
+        if (this.fishing.phase !== 'idle') this.cancelFishing(false);
+        if (message) engineEvents.emit('toast', { kind: 'error', text: message });
       }),
       uiEvents.on('fishing:serverResult', ({ missed, rolled }) => {
         if (missed || !rolled) {
@@ -945,17 +1576,32 @@ export class YardScene extends Phaser.Scene {
   }
 
   private applySnapshot(snap: WorldSnapshotForEngine): void {
-    if (!this.scene || !this.sys?.isActive()) return;
+    if (!this.scene || this.isShuttingDown || this.isTransitioning) return;
     this.lowPerfMode = snap.lowPerfMode;
     soundEngine.setEnabled(snap.soundEnabled);
 
+    // 1. Sync movable world buildings (4 pens, 4 factories, free decor) FIRST so pens exist before animals
+    if (snap.worldBuildings) {
+      this.syncWorldBuildings(snap.worldBuildings);
+    }
+
+    // 2. Strictly render ONLY pets belonging to 'yard' (zero duplicate ghost pets across scenes!)
     const defaultPositions: ReadonlyArray<[number, number]> = [
       [585, 560],
       [695, 585],
       [485, 610],
       [760, 565],
     ];
-    snap.pets.forEach((p, idx) => {
+    const yardPets = snap.pets.filter((p) => (p.world_scene ?? 'yard') === 'yard');
+    const aliveIds = new Set(yardPets.map((p) => p.id));
+    for (const [id, ent] of this.pets) {
+      if (!aliveIds.has(id)) {
+        ent.destroy();
+        this.pets.delete(id);
+      }
+    }
+
+    yardPets.forEach((p, idx) => {
       const displayStats = computeDisplayPetStats(p);
       const existing = this.pets.get(p.id);
       if (existing) {
@@ -1001,23 +1647,30 @@ export class YardScene extends Phaser.Scene {
           },
         });
         entity.setFacing(spawn.facing);
+        if (!displayStats.isSleeping && spawn.action !== 'idle') {
+          entity.playAnim(spawn.action, true);
+        }
         entity.setWorldObjects(YARD_OBJECTS);
         this.pets.set(p.id, entity);
       }
     });
 
-    if (!this.selectedPetId && snap.pets[0]) {
-      this.selectPet(snap.pets[0].id);
+    if (!this.selectedPetId || !this.pets.has(this.selectedPetId)) {
+      const first = this.pets.keys().next().value;
+      if (first) this.selectPet(first);
     }
 
+    // 3. Sync crop plots
     for (const plot of snap.farmPlots) {
       this.renderPlotState(plot);
     }
 
+    // 4. Sync farm animals inside their SEPARATE species pens
     this.syncFarmAnimals(snap.farmAnimals);
-    if (snap.factories) this.syncFactories(snap.factories);
-    if (snap.yardDecor) this.syncDecorSlots(snap.yardDecor);
+    this.syncFactoryBadges();
+    this.syncPenBadges();
 
+    // 5. Order board badge
     if (this.orderBoardBadge) {
       const ready = snap.ordersReadyCount ?? 0;
       const total = snap.ordersCount ?? 0;
@@ -1032,7 +1685,7 @@ export class YardScene extends Phaser.Scene {
   }
 
   private renderPlotState(plot: FarmPlot): void {
-    if (!this.scene || !this.sys?.isActive()) return;
+    if (!this.scene || this.isShuttingDown) return;
     const vis = this.plotVisuals.get(plot.plot_index);
     if (!vis || !vis.soil.active || !vis.soil.scene) return;
     vis.plotId = plot.id;
@@ -1061,27 +1714,14 @@ export class YardScene extends Phaser.Scene {
 
     vis.crop.setVisible(true);
     if (rem === 0) {
-      const cropTexMap: Record<string, string> = {
-        strawberry: 'crop_strawberry',
-        carrot: 'crop_carrot',
-        wheat: 'crop_wheat',
-        corn: 'crop_corn',
-        soybean: 'crop_soybean',
-        sugarcane: 'crop_sugarcane',
-        radish: 'crop_radish',
-        tomato: 'crop_tomato',
-        tulip: 'crop_tulip',
-        pumpkin: 'crop_pumpkin',
-        sunflower: 'crop_sunflower',
-      };
-      const candidate = cropTexMap[plot.crop_id] ?? 'crop_strawberry';
+      const candidate = CROP_TEX_MAP[plot.crop_id] ?? 'crop_strawberry';
       const texKey = this.textures.exists(candidate) ? candidate : 'crop_strawberry';
       vis.crop.setTexture(texKey).setScale(0.95);
       vis.badge.setText('Thu hoạch!');
       vis.badge.setStyle({ backgroundColor: 'rgba(229, 94, 130, 0.94)' });
       vis.badge.setVisible(true);
-    } else if (progress < 0.45) {
-      vis.crop.setTexture('crop_sprout').setScale(0.9);
+    } else if (progress < 0.42) {
+      vis.crop.setTexture('crop_sprout').setScale(0.88);
       vis.badge.setText(`${rem}s`);
       vis.badge.setStyle({ backgroundColor: 'rgba(92, 166, 116, 0.9)' });
       vis.badge.setVisible(true);
@@ -1103,9 +1743,10 @@ export class YardScene extends Phaser.Scene {
         this.animalVisuals.delete(id);
       }
     }
-    const pad = 64;
+
     for (let i = 0; i < animals.length; i++) {
       const a = animals[i]!;
+      const pen = getPenForSpecies(a.species);
       const rem = a.product_ready_at ? getRemainingSeconds(a.product_ready_at) : 999;
       const existing = this.animalVisuals.get(a.id);
       if (existing) {
@@ -1114,11 +1755,13 @@ export class YardScene extends Phaser.Scene {
           existing.badge.setStyle({ backgroundColor: 'rgba(229, 94, 130, 0.95)' });
           existing.badge.setVisible(true);
         } else if (!a.product_ready_at) {
-          existing.badge.setText('Cho ăn');
+          existing.badge.setText('Đói • Cho ăn');
           existing.badge.setStyle({ backgroundColor: 'rgba(226, 155, 56, 0.92)' });
           existing.badge.setVisible(true);
         } else {
-          existing.badge.setVisible(false);
+          existing.badge.setText(`${rem}s`);
+          existing.badge.setStyle({ backgroundColor: 'rgba(92, 166, 116, 0.85)' });
+          existing.badge.setVisible(true);
         }
         continue;
       }
@@ -1133,51 +1776,56 @@ export class YardScene extends Phaser.Scene {
       };
       const candidateTex = texMap[a.species] ?? 'animal_chicken';
       const texKey = this.textures.exists(candidateTex) ? candidateTex : 'animal_chicken';
-      const ax = ANIMAL_PEN_RECT.x + pad + (i % 4) * 150 + Math.random() * 24;
-      const ay = ANIMAL_PEN_RECT.y + 85 + Math.floor(i / 4) * 76;
+      const pt = this.randomPointInPen(pen.id);
 
       const scaleMap: Record<FarmAnimal['species'], number> = {
-        chicken: 0.8,
-        duck: 0.84,
-        cow: 0.78,
-        pig: 0.86,
-        sheep: 0.8,
-        goat: 0.82,
+        chicken: 0.78,
+        duck: 0.82,
+        cow: 0.76,
+        pig: 0.82,
+        sheep: 0.78,
+        goat: 0.8,
       };
-      const shadow = this.add.ellipse(ax, ay + 2, 46, 14, 0x3b2a1e, 0.2).setDepth(ay - 2);
-      const sprite = this.add.image(ax, ay, texKey).setOrigin(0.5, 0.92).setScale(scaleMap[a.species] ?? 0.8);
-      sprite.setDepth(ay);
+      const shadow = this.add.ellipse(pt.x, pt.y + 2, 42, 13, 0x3b2a1e, 0.2).setDepth(pt.y - 2);
+      const sprite = this.add.image(pt.x, pt.y, texKey).setOrigin(0.5, 0.92).setScale(scaleMap[a.species] ?? 0.8);
+      sprite.setDepth(pt.y);
       sprite.setInteractive({ useHandCursor: true });
 
       const badge = this.add
-        .text(ax, ay - 62, 'Thu hoạch!', {
+        .text(pt.x, pt.y - 46, rem === 0 ? 'Thu hoạch!' : 'Đói • Cho ăn', {
           fontFamily: 'Nunito, sans-serif',
           fontSize: '10px',
           fontStyle: 'bold',
           color: '#ffffff',
-          backgroundColor: 'rgba(226, 155, 56, 0.95)',
+          backgroundColor: rem === 0 ? 'rgba(229, 94, 130, 0.95)' : 'rgba(226, 155, 56, 0.92)',
           padding: { x: 6, y: 2 },
         })
         .setOrigin(0.5, 0.5)
-        .setDepth(ay + 20)
-        .setVisible(rem === 0);
+        .setDepth(pt.y + 20)
+        .setVisible(rem === 0 || !a.product_ready_at);
 
       sprite.on(
         Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
         (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
           if (this.isPointerOverHud(pointer) || pointer.getDistance() > 14) return;
+          if (this.placement || this.buildEditMode || this.activeTool !== 'select') return;
           event.stopPropagation();
           soundEngine.unlock();
           this.pulseSprite(sprite);
-          // Read FRESH animal state from latestSnapshot (fixes stale closure bug!)
           const fresh = this.latestSnapshot?.farmAnimals.find((x) => x.id === a.id) ?? a;
           const nowRem = fresh.product_ready_at ? getRemainingSeconds(fresh.product_ready_at) : 999;
           const action = nowRem === 0 ? 'collect' : 'feed';
-          if (action === 'collect') soundEngine.playHarvest();
-          else soundEngine.playEat();
+          if (action === 'collect') {
+            soundEngine.playHarvest();
+            this.spawnFlyingItemToCrate(sprite.x, sprite.y, PRODUCT_TEX_MAP[fresh.product_item_id] ?? 'prop_crate', '+1');
+          } else {
+            soundEngine.playEat();
+          }
+          const aPen = getPenForSpecies(fresh.species);
           engineEvents.emit('animal:interactRequest', {
             animalId: fresh.id,
             action,
+            feedItemId: action === 'feed' ? aPen.feedItemId : undefined,
           });
         }
       );
@@ -1185,11 +1833,12 @@ export class YardScene extends Phaser.Scene {
       this.animalVisuals.set(a.id, {
         id: a.id,
         species: a.species,
+        penId: pen.id,
         sprite,
         shadow,
         badge,
-        targetX: ax,
-        targetY: ay,
+        targetX: pt.x,
+        targetY: pt.y,
         waitMs: 1500 + Math.random() * 2500,
       });
     }
@@ -1209,10 +1858,8 @@ export class YardScene extends Phaser.Scene {
     const origX = pet.x;
     const origY = pet.y;
 
-    // Gentle camera pan to the wooden bath tub
     this.cameras.main.pan(tubX, tubY - 24, 340, 'Sine.easeOut', true);
 
-    // Hop pet right into the tub!
     this.tweens.add({
       targets: pet,
       x: tubX,
@@ -1224,7 +1871,6 @@ export class YardScene extends Phaser.Scene {
         pet.playAnim('bathe', true);
         soundEngine.playWater();
 
-        // Rubber ducky bobbing on the rim
         const duck = this.add.image(tubX + 34, tubY - 40, 'prop_rubber_duck').setScale(0.65).setDepth(tubY + 12);
         this.tweens.add({
           targets: duck,
@@ -1236,7 +1882,6 @@ export class YardScene extends Phaser.Scene {
           ease: 'Sine.easeInOut',
         });
 
-        // Cute sponge scrubbing smoothly back and forth
         const sponge = this.add.image(tubX - 24, tubY - 58, 'prop_sponge').setScale(0.75).setDepth(tubY + 18);
         this.tweens.add({
           targets: sponge,
@@ -1249,7 +1894,6 @@ export class YardScene extends Phaser.Scene {
           ease: 'Sine.easeInOut',
         });
 
-        // Fluffy white soap suds puffs around the tub
         const suds: Phaser.GameObjects.Arc[] = [];
         for (let i = 0; i < 6; i++) {
           const sx = tubX - 30 + i * 12;
@@ -1266,7 +1910,6 @@ export class YardScene extends Phaser.Scene {
           });
         }
 
-        // Continuous rising iridescent bubbles + scrub sounds
         const bubbleEvent = this.time.addEvent({
           delay: 300,
           repeat: 8,
@@ -1277,7 +1920,6 @@ export class YardScene extends Phaser.Scene {
           },
         });
 
-        // Finish bath: rinse sparkles + joyful hop back onto deck!
         this.time.delayedCall(2900, () => {
           bubbleEvent.remove();
           if (!this.sys?.isActive()) {
@@ -1320,7 +1962,7 @@ export class YardScene extends Phaser.Scene {
   }
 
   // ============================================================
-  // FISHING MINI-GAME & ANIMATION (Dock + Rod + Bobber + Fish Leap!)
+  // FISHING MINI-GAME & ANIMATION
   // ============================================================
   private startFishingCommand(): void {
     const pet = this.getActivePet();
@@ -1369,7 +2011,6 @@ export class YardScene extends Phaser.Scene {
     this.fishing.bobber = this.add.image(startX, startY, 'prop_bobber').setScale(0.95).setDepth(FISHING_DOCK.bobberY + 10);
 
     soundEngine.playFishCast();
-    // Parabolic cast into the lotus pond
     this.tweens.add({
       targets: this.fishing.bobber,
       x: FISHING_DOCK.bobberX,
@@ -1666,7 +2307,7 @@ export class YardScene extends Phaser.Scene {
     else if (actionId === 'open_sell') engineEvents.emit('farmShop:open', { tab: 'sell' });
     else if (actionId === 'open_animals') engineEvents.emit('farmShop:open', { tab: 'animals' });
     else if (actionId === 'open_shop') engineEvents.emit('farmShop:open', { tab: 'seeds' });
-    else if (actionId === 'open_decor_shop') engineEvents.emit('decor:slotTapped', { slotIndex: -1 });
+    else if (actionId === 'open_decor_shop') engineEvents.emit('farmShop:open', { tab: 'decor' });
     else if (actionId === 'open_bag') engineEvents.emit('modal:open', { modal: 'bag' });
     else if (actionId === 'open_couple') engineEvents.emit('modal:open', { modal: 'couple' });
     else if (actionId === 'pick_food') engineEvents.emit('modal:open', { modal: 'food_picker', targetId: this.selectedPetId ?? undefined });
@@ -1753,12 +2394,6 @@ export class YardScene extends Phaser.Scene {
         engineEvents.emit('toast', { kind: 'info', text: 'Đã múc một gầu nước giếng mát lành!' });
         return;
 
-      case 'feed_animals':
-        pet.playAnim('happy', true);
-        pet.emitBurst('heart', 3);
-        engineEvents.emit('toast', { kind: 'info', text: 'Chạm trực tiếp vào gà, bò, vịt, heo, cừu, dê trong bãi cỏ để cho ăn hoặc thu hoạch!' });
-        return;
-
       case 'sit_tea':
         pet.playAnim('sit', true);
         pet.emitBurst('sparkle', 3);
@@ -1782,6 +2417,45 @@ export class YardScene extends Phaser.Scene {
     });
   }
 
+  private emitPetCheckpoints(force = false): void {
+    if (!this.latestSnapshot) return;
+    const nextPets = [...this.latestSnapshot.pets];
+    let changedSnap = false;
+    for (const pet of this.pets.values()) {
+      const px = Math.round(pet.x);
+      const py = Math.round(pet.y);
+      const facing = pet.getFacing();
+      const action = pet.getAnimState() as PetAnimState;
+      const sig = `${pet.petId}|yard|${Math.round(px / 12)}|${Math.round(py / 12)}|${facing}|${action}`;
+      if (!force && sig === this.lastCheckpointSigs.get(pet.petId)) continue;
+      this.lastCheckpointSigs.set(pet.petId, sig);
+      engineEvents.emit('pet:positionCheckpoint', {
+        petId: pet.petId,
+        scene: 'yard',
+        x: px,
+        y: py,
+        facing,
+        action,
+      });
+      const idx = nextPets.findIndex((x) => x.id === pet.petId);
+      if (idx >= 0) {
+        nextPets[idx] = {
+          ...nextPets[idx]!,
+          world_scene: 'yard',
+          world_x: px,
+          world_y: py,
+          facing,
+          current_action: action,
+        };
+        changedSnap = true;
+      }
+    }
+    if (changedSnap) {
+      this.latestSnapshot = { ...this.latestSnapshot, pets: nextPets };
+      setLatestWorldSnapshot(this.latestSnapshot);
+    }
+  }
+
   private onPlotTapped(plotIndex: number): void {
     const plot = this.latestSnapshot?.farmPlots.find((p) => p.plot_index === plotIndex);
     if (!plot) return;
@@ -1797,7 +2471,9 @@ export class YardScene extends Phaser.Scene {
     const rem = getRemainingSeconds(plot.ready_at);
     if (rem === 0) {
       soundEngine.playHarvest();
+      const texKey = CROP_TEX_MAP[plot.crop_id] ?? 'crop_strawberry';
       this.spawnSparkleAt(FARM_PLOT_COORDS[plotIndex]!.x, FARM_PLOT_COORDS[plotIndex]!.y - 18);
+      this.spawnFlyingItemToCrate(FARM_PLOT_COORDS[plotIndex]!.x, FARM_PLOT_COORDS[plotIndex]!.y, texKey, '+2');
       engineEvents.emit('plot:interactRequest', { plotId: plot.id, action: 'harvest', plotIndex });
       return;
     }
@@ -1822,11 +2498,70 @@ export class YardScene extends Phaser.Scene {
     if (this.isTransitioning) return;
     this.isTransitioning = true;
     this.cancelFishing();
+    this.cancelPlacement();
     engineEvents.emit('wheel:close', undefined);
+
+    // Move active pet (or all pets currently in yard) safely into 'house' BEFORE transition!
+    let updatedSnap = this.latestSnapshot;
+    const enteringPet = this.getActivePet();
+    const enteringPetId = enteringPet?.petId;
+
+    if (updatedSnap && enteringPetId) {
+      const nextPets = updatedSnap.pets.map((p) => {
+        if (p.id !== enteringPetId) {
+          // Persist yard positions of pets remaining outside
+          const yPet = this.pets.get(p.id);
+          if (yPet) {
+            engineEvents.emit('pet:positionCheckpoint', {
+              petId: p.id,
+              scene: 'yard',
+              x: Math.round(yPet.x),
+              y: Math.round(yPet.y),
+              facing: yPet.getFacing(),
+              action: yPet.getAnimState(),
+            });
+            return {
+              ...p,
+              world_scene: 'yard' as const,
+              world_x: Math.round(yPet.x),
+              world_y: Math.round(yPet.y),
+              facing: yPet.getFacing(),
+              current_action: yPet.getAnimState(),
+            };
+          }
+          return p;
+        }
+        // Keep exact saved house coordinates if pet was already saved in house; else spawn at doorway!
+        const hx = p.world_scene === 'house' && typeof p.world_x === 'number' ? p.world_x : 520;
+        const hy = p.world_scene === 'house' && typeof p.world_y === 'number' ? p.world_y : 590;
+        const facing = enteringPet.getFacing();
+        const action = enteringPet.getAnimState();
+        engineEvents.emit('pet:positionCheckpoint', {
+          petId: p.id,
+          scene: 'house',
+          x: hx,
+          y: hy,
+          facing,
+          action,
+        });
+        return {
+          ...p,
+          world_scene: 'house' as const,
+          world_x: hx,
+          world_y: hy,
+          facing,
+          current_action: action,
+        };
+      });
+      updatedSnap = { ...updatedSnap, pets: nextPets };
+      this.latestSnapshot = updatedSnap;
+      setLatestWorldSnapshot(updatedSnap);
+    }
+
     const cam = this.cameras.main;
-    cam.fadeOut(320, 255, 248, 242);
+    cam.fadeOut(300, 255, 248, 242);
     cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
-      this.scene.start('HouseScene', { snapshot: this.latestSnapshot });
+      this.scene.start('HouseScene', { snapshot: updatedSnap, enteringPetId });
     });
   }
 
@@ -1914,7 +2649,7 @@ export class YardScene extends Phaser.Scene {
 
   private getIdealZoom(): number {
     const isPortrait = this.scale.height > this.scale.width;
-    return Phaser.Math.Clamp(isPortrait ? 0.72 : 0.84, this.minZoom, this.maxZoom);
+    return Phaser.Math.Clamp(isPortrait ? 0.68 : 0.78, this.minZoom, this.maxZoom);
   }
 
   private onResize(): void {
@@ -1925,7 +2660,6 @@ export class YardScene extends Phaser.Scene {
 
   override update(time: number, rawDelta: number): void {
     const delta = Math.min(Math.max(0, rawDelta), 100);
-    // 0. Smooth Desktop WASD / Arrow camera panning (ignores inputs when typing in modal!)
     if (this.wasdKeys) {
       const ae = typeof document !== 'undefined' ? document.activeElement : null;
       const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA');
@@ -1944,12 +2678,11 @@ export class YardScene extends Phaser.Scene {
       }
     }
 
-    // 1. Update animated pets (FSM + A* walking)
     for (const pet of this.pets.values()) {
       pet.update(time, delta);
     }
 
-    // 2. Ambient water ripples + swimming fish shadows in pond
+    // Water ripples + swimming fish shadows
     const pCx = YARD_POND.x + YARD_POND.w * 0.5;
     const pCy = YARD_POND.y + YARD_POND.h * 0.5;
     if (this.fishShadowGraphics) {
@@ -1972,7 +2705,7 @@ export class YardScene extends Phaser.Scene {
       this.rippleGraphics.strokeEllipse(pCx + 28, pCy + 26, 28 + phase2 * 52, 12 + phase2 * 22);
     }
 
-    // 3. Fishing rod curve + fishing timer
+    // Fishing timers & rod drawing
     if (this.fishing.phase === 'waiting') {
       this.fishing.waitTimerMs -= delta;
       if (this.fishing.waitTimerMs <= 0) this.triggerFishBite();
@@ -1990,13 +2723,11 @@ export class YardScene extends Phaser.Scene {
       const hy = FISHING_DOCK.petStandY - 28;
       const tipX = hx - 58;
       const tipY = this.fishing.phase === 'bite' ? hy - 18 : hy - 48;
-      // Bamboo rod
       g.lineStyle(4, 0x8b5a34, 1);
       g.beginPath();
       g.moveTo(hx, hy);
       g.lineTo(tipX, tipY);
       g.strokePath();
-      // Fishing line to bobber
       g.lineStyle(1.6, 0xfff8f2, 0.9);
       g.beginPath();
       g.moveTo(tipX, tipY);
@@ -2004,47 +2735,48 @@ export class YardScene extends Phaser.Scene {
       g.strokePath();
     }
 
-    // 4. Spin windmill sails & puff chimney smoke on active factories!
-    for (const f of FACTORY_CATALOG) {
-      const vis = this.factoryVisuals.get(f.id);
-      if (!vis) continue;
-      const st = this.latestSnapshot?.factories?.find((x) => x.id === f.id);
+    // Windmill sails & active factory smoke
+    for (const vis of this.buildingVisuals.values()) {
+      if (vis.item.category !== 'factory') continue;
+      const fId = vis.item.buildingKey as FactoryId;
+      const st = this.latestSnapshot?.factories?.find((x) => x.id === fId);
       const isWorking = Boolean(st?.isBuilt && st.activeRecipeId && st.readyAt && getRemainingSeconds(st.readyAt) > 0);
       if (vis.sails && st?.isBuilt) {
         vis.sails.angle += (isWorking ? 0.095 : 0.024) * delta;
       }
-      if (isWorking && !this.lowPerfMode && !f.hasWindmillSails) {
+      if (isWorking && !this.lowPerfMode && vis.item.buildingKey !== 'feed_mill') {
         vis.smokeTimer += delta;
         if (vis.smokeTimer > 780) {
           vis.smokeTimer = 0;
-          this.spawnChimneySmoke(f.x + 28, f.y - 142);
+          this.spawnChimneySmoke(vis.item.worldX + 28, vis.item.worldY - 110);
         }
       }
     }
 
-    // 5. Gentle wandering of farm animals strictly inside the pasture below barns
+    // Gentle wandering of farm animals strictly inside their OWN species pen!
     for (const av of this.animalVisuals.values()) {
       const dx = av.targetX - av.sprite.x;
       const dy = av.targetY - av.sprite.y;
       const dist = Math.hypot(dx, dy);
       if (dist > 4) {
-        const step = (28 * delta) / 1000;
+        const step = (24 * delta) / 1000;
         const nx = av.sprite.x + (dx / dist) * step;
         const ny = av.sprite.y + (dy / dist) * step;
         av.sprite.setPosition(nx, ny).setDepth(ny).setFlipX(dx < 0);
         av.shadow.setPosition(nx, ny + 2).setDepth(ny - 2);
-        av.badge.setPosition(nx, ny - 62).setDepth(ny + 20);
+        av.badge.setPosition(nx, ny - 58).setDepth(ny + 20);
       } else {
         av.waitMs -= delta;
         if (av.waitMs <= 0) {
-          av.waitMs = 2600 + Math.random() * 3400;
-          av.targetX = ANIMAL_PEN_RECT.x + 60 + Math.random() * (ANIMAL_PEN_RECT.w - 120);
-          av.targetY = ANIMAL_PEN_RECT.y + 62 + Math.random() * (ANIMAL_PEN_RECT.h - 95);
+          av.waitMs = 2800 + Math.random() * 3400;
+          const next = this.randomPointInPen(av.penId);
+          av.targetX = next.x;
+          av.targetY = next.y;
         }
       }
     }
 
-    // 6. Falling sakura petals & cozy sunlit pollen fireflies
+    // Falling sakura petals & sunlit pollen fireflies
     if (!this.lowPerfMode) {
       this.petalTimer += delta;
       if (this.petalTimer > 1900) {
@@ -2069,52 +2801,29 @@ export class YardScene extends Phaser.Scene {
       }
     }
 
-    // Smoothly glide partner's presence marker toward latest broadcasted point
     if (this.partnerMarker && this.partnerMarker.visible && this.partnerTarget) {
       const lerp = Math.min(1, delta / 180);
       this.partnerMarker.x += (this.partnerTarget.x - this.partnerMarker.x) * lerp;
       this.partnerMarker.y += (this.partnerTarget.y - this.partnerMarker.y) * lerp;
     }
 
-    // 7. Refresh crop & factory countdown badges once per second
     this.cropRefreshTimer += delta;
     if (this.cropRefreshTimer >= 1000 && this.latestSnapshot) {
       this.cropRefreshTimer = 0;
       for (const plot of this.latestSnapshot.farmPlots) {
         if (plot.crop_id) this.renderPlotState(plot);
       }
-      if (this.latestSnapshot.factories) {
-        this.syncFactories(this.latestSnapshot.factories);
-      }
+      this.syncFactoryBadges();
+      this.syncPenBadges();
       this.syncFarmAnimals(this.latestSnapshot.farmAnimals);
     }
 
-    // 8. Periodic pet position checkpoint (only sends RPC when state actually changed!)
     this.checkpointTimer += delta;
-    if (this.checkpointTimer >= 8000) {
+    if (this.checkpointTimer >= 6000) {
       this.checkpointTimer = 0;
-      const pet = this.getActivePet();
-      if (pet) {
-        const px = Math.round(pet.x);
-        const py = Math.round(pet.y);
-        const facing = pet.getFacing();
-        const action = pet.getAnimState() as PetAnimState;
-        const sig = `${pet.petId}|yard|${Math.round(px / 16)}|${Math.round(py / 16)}|${facing}|${action}`;
-        if (sig !== this.lastCheckpointSig) {
-          this.lastCheckpointSig = sig;
-          engineEvents.emit('pet:positionCheckpoint', {
-            petId: pet.petId,
-            scene: 'yard',
-            x: px,
-            y: py,
-            facing,
-            action,
-          });
-        }
-      }
+      this.emitPetCheckpoints(false);
     }
 
-    // 9. FPS readout throttled every 1.5s
     this.fpsReportTimer += delta;
     if (this.fpsReportTimer >= 1500) {
       this.fpsReportTimer = 0;
@@ -2126,6 +2835,15 @@ export class YardScene extends Phaser.Scene {
   }
 
   private onShutdown(): void {
+    this.isShuttingDown = true;
+    if (!this.isTransitioning) {
+      this.emitPetCheckpoints(true);
+    }
+    if (this.onPageHideBound && typeof window !== 'undefined') {
+      window.removeEventListener('pagehide', this.onPageHideBound);
+      this.onPageHideBound = null;
+    }
+    this.cancelPlacement();
     this.isBathingActive = false;
     this.events.off(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
     this.events.off(Phaser.Scenes.Events.DESTROY, this.onShutdown, this);
@@ -2137,7 +2855,6 @@ export class YardScene extends Phaser.Scene {
     this.objectSprites.clear();
     this.plotVisuals.clear();
     this.animalVisuals.clear();
-    this.factoryVisuals.clear();
-    this.decorSlotVisuals.clear();
+    this.buildingVisuals.clear();
   }
 }

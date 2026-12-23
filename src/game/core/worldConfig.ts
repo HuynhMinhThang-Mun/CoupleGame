@@ -303,63 +303,9 @@ export const YARD_OBJECTS: WorldObjectDef[] = [
     actions: [{ id: 'start_fishing', label: 'Thả cần câu cá', requiresPetMove: true, petAnim: 'fish' }],
   },
 
-  // ---- ZONE D: ANIMAL BARNS (placed cleanly BEHIND pasture fence!) ----
-  {
-    id: 'coop_main',
-    texture: 'prop_coop',
-    label: 'Chuồng Gà & Vịt',
-    category: 'farm_object',
-    x: 1295,
-    y: 318,
-    scale: 0.88,
-    collider: { ox: -72, oy: -66, w: 144, h: 68 },
-    interactOffset: { x: 0, y: 40 },
-    shadow: { rx: 84, ry: 18, oy: -2, alpha: 0.2 },
-    actions: [
-      { id: 'feed_animals', label: 'Chăm đàn gà vịt', requiresPetMove: true, petAnim: 'happy' },
-      { id: 'open_shop', label: 'Mua thêm vật nuôi', requiresPetMove: false },
-    ],
-  },
-  {
-    id: 'barn_cow',
-    texture: 'prop_cow_barn',
-    label: 'Chuồng Bò Sữa & Kho Lúa',
-    category: 'farm_object',
-    x: 1655,
-    y: 318,
-    scale: 0.88,
-    collider: { ox: -96, oy: -80, w: 192, h: 82 },
-    interactOffset: { x: 0, y: 44 },
-    shadow: { rx: 108, ry: 22, oy: -2, alpha: 0.22 },
-    actions: [
-      { id: 'feed_animals', label: 'Chăm đàn bò cừu', requiresPetMove: true, petAnim: 'happy' },
-      { id: 'open_shop', label: 'Mở cửa hàng nông trại', requiresPetMove: false },
-    ],
-  },
-  {
-    id: 'pasture_trough',
-    texture: 'prop_trough',
-    label: 'Máng nước vật nuôi',
-    category: 'farm_object',
-    x: 1475,
-    y: 382,
-    scale: 0.85,
-    collider: { ox: -36, oy: -18, w: 72, h: 20 },
-    shadow: { rx: 42, ry: 8, oy: 0, alpha: 0.16 },
-    actions: [{ id: 'draw_water', label: 'Châm nước mát', requiresPetMove: true, petAnim: 'happy' }],
-  },
-  {
-    id: 'pasture_hay',
-    texture: 'prop_hay_bale',
-    label: 'Cuộn rơm vàng',
-    category: 'farm_object',
-    x: 1795,
-    y: 410,
-    scale: 0.88,
-    collider: { ox: -28, oy: -20, w: 56, h: 24, kind: 'ellipse' },
-    shadow: { rx: 32, ry: 10, oy: 0, alpha: 0.16 },
-    actions: [{ id: 'sit_tea', label: 'Ngồi nghỉ trên rơm', requiresPetMove: true, petAnim: 'sit' }],
-  },
+  // ---- ZONE D: ANIMAL BARNS & FACTORIES ----
+  // Now rendered dynamically as movable, free-placement `worldBuildings` inside YardScene!
+  // See src/game/core/placementGrid.ts & src/game/core/economyConfig.ts.
 
   // ---- SCENIC TREES & NATURE (clean outer frame, zero building overlap!) ----
   {
@@ -475,6 +421,18 @@ export const YARD_OBJECTS: WorldObjectDef[] = [
 /**
  * Interior house furniture defaults (mapped to DB decoration slots).
  */
+export const HOUSE_DB_ITEM_MAP: Record<string, string> = {
+  furn_sofa: 'deco_sofa_cloud',
+  furn_table: 'deco_table_wood',
+  furn_lamp: 'deco_lamp_moon',
+  furn_bed: 'deco_bed_cozy',
+  furn_wardrobe: 'deco_wardrobe_wood',
+  furn_kitchen: 'deco_kitchen_mini',
+  pet_bed_house: 'deco_pet_bed',
+  indoor_bowl: 'deco_food_bowl',
+  indoor_ball: 'deco_pet_ball',
+};
+
 export const HOUSE_DEFAULT_FURNITURE: WorldObjectDef[] = [
   {
     id: 'door_exit',
@@ -602,6 +560,8 @@ export const HOUSE_DEFAULT_FURNITURE: WorldObjectDef[] = [
     collider: { ox: -20, oy: -12, w: 40, h: 16, kind: 'ellipse' },
     interactOffset: { x: 0, y: 24 },
     shadow: { rx: 22, ry: 7, oy: 0, alpha: 0.16 },
+    decorationSlot: 7,
+    room: 'pet_room',
     actions: [{ id: 'feed_quick', label: 'Cho ăn ngay', requiresPetMove: true, petAnim: 'eat', petActionType: 'feed' }],
   },
   {
@@ -614,13 +574,21 @@ export const HOUSE_DEFAULT_FURNITURE: WorldObjectDef[] = [
     scale: 0.88,
     interactOffset: { x: 0, y: 18 },
     shadow: { rx: 18, ry: 6, oy: 0, alpha: 0.16 },
+    decorationSlot: 8,
+    room: 'pet_room',
     actions: [{ id: 'play_ball', label: 'Chơi ném bóng', requiresPetMove: true, petAnim: 'play', petActionType: 'play' }],
   },
 ];
 
 export const DECORATION_TEXTURE_MAP: Record<string, string> = {
   deco_sofa_cloud: 'furn_sofa',
+  deco_table_wood: 'furn_table',
   deco_lamp_moon: 'furn_lamp',
+  deco_bed_cozy: 'furn_bed',
+  deco_wardrobe_wood: 'furn_wardrobe',
+  deco_kitchen_mini: 'furn_kitchen',
+  deco_food_bowl: 'prop_food_bowl',
+  deco_pet_ball: 'prop_ball',
   deco_rug_heart: 'prop_rug_heart',
   deco_plant_monstera: 'nature_bush',
   deco_pet_bed: 'prop_pet_bed',

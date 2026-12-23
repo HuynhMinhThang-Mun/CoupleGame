@@ -88,13 +88,14 @@ beforeEach(async () => {
 describe('Remediation v0.5.1 — Persistence, Queue Isolation & RPC Behavior', () => {
   it('hydrates saved furniture coordinates and clamps out-of-bounds values', () => {
     const saved = resolveFurniturePosition({ pos_x: 420, pos_y: 380, flipped: true }, 320, 410);
-    expect(saved).toEqual({ x: 420, y: 380, flipped: true, hydrated: true });
+    expect(saved).toEqual({ x: 420, y: 380, flipped: true, rotation: 0, hydrated: true });
 
     const outOfBounds = resolveFurniturePosition({ pos_x: 9999, pos_y: -50, flipped: false }, 320, 410);
     expect(outOfBounds).toEqual({
       x: HOUSE_FURNITURE_BOUNDS.maxX,
       y: HOUSE_FURNITURE_BOUNDS.minY,
       flipped: false,
+      rotation: 0,
       hydrated: true,
     });
   });
@@ -104,12 +105,14 @@ describe('Remediation v0.5.1 — Persistence, Queue Isolation & RPC Behavior', (
       x: 320,
       y: 410,
       flipped: false,
+      rotation: 0,
       hydrated: false,
     });
     expect(resolveFurniturePosition({ pos_x: null, pos_y: Number.NaN }, 320, 410)).toEqual({
       x: 320,
       y: 410,
       flipped: false,
+      rotation: 0,
       hydrated: false,
     });
   });
@@ -122,7 +125,7 @@ describe('Remediation v0.5.1 — Persistence, Queue Isolation & RPC Behavior', (
         480,
         560
       )
-    ).toEqual({ x: 600, y: 450, facing: 'left', hydrated: true });
+    ).toEqual({ x: 600, y: 450, facing: 'left', action: 'idle', hydrated: true });
 
     expect(
       resolvePetSpawnPosition(
@@ -131,7 +134,7 @@ describe('Remediation v0.5.1 — Persistence, Queue Isolation & RPC Behavior', (
         480,
         560
       )
-    ).toEqual({ x: 480, y: 560, facing: 'up', hydrated: false });
+    ).toEqual({ x: 480, y: 560, facing: 'up', action: 'idle', hydrated: false });
 
     expect(
       resolvePetSpawnPosition(
@@ -144,6 +147,7 @@ describe('Remediation v0.5.1 — Persistence, Queue Isolation & RPC Behavior', (
       x: YARD_PET_BOUNDS.minX,
       y: YARD_PET_BOUNDS.maxY,
       facing: 'down',
+      action: 'idle',
       hydrated: true,
     });
 
@@ -158,6 +162,7 @@ describe('Remediation v0.5.1 — Persistence, Queue Isolation & RPC Behavior', (
       x: HOUSE_PET_BOUNDS.maxX,
       y: HOUSE_PET_BOUNDS.minY,
       facing: 'right',
+      action: 'idle',
       hydrated: true,
     });
   });
