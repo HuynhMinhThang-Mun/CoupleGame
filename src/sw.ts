@@ -26,6 +26,16 @@ try {
   // Handled gracefully during dev/test environments
 }
 
+// Cache 2.5D game assets (sprites & pet sprite sheets) on first use for fast offline play
+// Phaser loader uses fetch/XHR so we match pathname rather than request.destination alone.
+registerRoute(
+  ({ url, sameOrigin }) => sameOrigin && /\/game-assets\//.test(url.pathname),
+  new CacheFirst({
+    cacheName: 'tg-game-assets-v25d',
+    plugins: [new ExpirationPlugin({ maxEntries: 180, maxAgeSeconds: 60 * 24 * 3600 })],
+  })
+);
+
 // Cache static images/icons with CacheFirst
 registerRoute(
   ({ request }) => request.destination === 'image',
