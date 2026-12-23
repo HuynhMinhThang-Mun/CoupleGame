@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { engineEvents, getLatestWorldSnapshot } from '../core/eventBus';
 import { registerPetAnimations } from '../pets/PetEntity';
 import { resolveInitialWorldScene } from '../core/worldPersistence';
+import { registerV07ProceduralTextures } from '../core/v07Textures';
 
 const SPRITE_ASSETS: ReadonlyArray<[string, string]> = [
   // Core house & nature
@@ -133,6 +134,7 @@ export class PreloadScene extends Phaser.Scene {
   }
 
   create(): void {
+    registerV07ProceduralTextures(this);
     for (const [key] of PET_SHEETS) {
       registerPetAnimations(this, key);
     }

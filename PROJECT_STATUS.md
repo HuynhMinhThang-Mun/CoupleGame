@@ -1,58 +1,55 @@
 # PROJECT STATUS — TOGETHER GARDEN
 
-Cập nhật lần cuối: `2026-12-23` (Phiên bản `0.6.0` — Hay Day Gameplay Overhaul & Free Building Placement)
+Cập nhật lần cuối: `2026-12-23` (Phiên bản `0.7.0` — Gameplay Refinement & **DEVELOPMENT PAUSE**)
 
-## 1. Đã hoàn thành trong workspace (v0.6.0 — Branch `feat/v0.6-hayday-overhaul`)
+> **Trạng thái:** Tạm dừng phát triển (Development Pause) ở trạng thái ổn định để chạy SQL migration, kiểm thử Live trên 2 điện thoại thật và đánh giá gameplay.
 
-- **P0-A — Sửa triệt để lỗi lưu vị trí nội thất (`HouseScene`)**:
-  - Ánh xạ đầy đủ **9/9 món nội thất di chuyển được** (`HOUSE_DB_ITEM_MAP`: sofa, bàn trà, đèn, giường, tủ, bếp, nệm thú cưng, bát ăn, bóng đồ chơi) với `slot_index` duy nhất, không ghi đè nhau.
-  - Bổ sung **Xoay (`rotation`), Lật (`flipped`), Khôi phục mặc định**, hoàn tác (rollback) tự động khi server báo lỗi hoặc ngoại tuyến.
-  - Chỉ hiện thông báo lưu thành công sau khi server xác nhận (`decoration:saveResult`).
-  - Backfill an toàn 9 hàng starter trong SQL `0011` (`ON CONFLICT DO NOTHING`) để kéo thả ngay mà không gặp `INSUFFICIENT_ITEM`.
-  - Hỗ trợ lưu bền vững đầy đủ cả trong **Demo Mode**.
-- **P0-B — Sửa lỗi pet khi chuyển giữa Nhà và Vườn**:
-  - Khắc phục lỗi nghiêm trọng trong **Phaser 4.3.0**: `this.sys.isActive()` trả `false` khi chuyển scene qua `fadeOut` → `this.scene.start(...)`, khiến `applySnapshot()` bỏ qua việc spawn thú cưng (`petsSize: 0` trước reload). Đã thay bằng cờ `isShuttingDown || isTransitioning`.
-  - Lưu checkpoint (`world_scene`, `world_x`, `world_y`, `facing`, `current_action`) **trước khi chuyển scene**, định kỳ trong cả `YardScene` lẫn `HouseScene`, và trên `pagehide`/`onShutdown`.
-  - `PreloadScene` tự mở đúng scene đã lưu khi tải lại ứng dụng (`resolveInitialWorldScene`).
-  - Khôi phục `facing` & `current_action`, chỉ hiển thị pet đúng scene (không nhân đôi, không biến mất).
-  - `useGameStore.savePetWorldPosition` cập nhật optimistic & đồng bộ phản hồi server ngay vào `s.pets`.
-- **P1-A — Trồng trọt & Thu hoạch bằng kéo thả (Hay Day-style)**:
-  - Thanh công cụ `Chọn | Gieo | Gặt | Tưới | Cám gà | Cám bò` hoạt động mượt trên cả chuột Desktop lẫn cảm ứng Mobile, **không xung đột kéo camera / gọi thú cưng**.
-  - Kéo qua nhiều ô đất để gieo / gặt / tưới liên tiếp; trừ đúng hạt trong kho và dừng khi hết hạt.
-  - Cây lớn theo 3 giai đoạn theo giờ UTC server (`sprout → growing → ripe`), không bao giờ chết khi nghỉ chơi.
-  - Thu hoạch hoàn lại **hạt giống + nông sản**, kèm hoạt ảnh **vật phẩm bay vào rổ kho** + sparkle + âm thanh.
-- **P1-B — Chăn nuôi với 4 chuồng riêng biệt & kéo thả cho ăn**:
-  - Tách riêng 4 khu chuồng có ranh giới, hàng rào, màu nền, nhãn trạng thái (`Trống`, `Đói`, `Đang tạo`, `Sẵn sàng`) và vật nuôi đi dạo đúng khu vực:
-    - **Chuồng Gà & Vịt** (`chicken_coop`) → `feed_poultry` → Trứng
-    - **Bãi Cỏ Bò Sữa** (`cow_pasture`) → `feed_cattle` → Sữa Bò
-    - **Bãi Cỏ Cừu & Dê** (`sheep_pasture`) → `feed_cattle` → Len Cừu / Sữa Dê
-    - **Chuồng Heo Hồng** (`pig_pasture`) → `feed_cattle` → **Thịt Heo (`prod_pork`)**
-  - Công cụ **Cám gà / Cám bò** kéo thả qua vật nuôi đói để cho ăn liên tiếp; fallback bằng xu nhỏ nếu hết cám để không kẹt gameplay.
-- **P2 — Cửa hàng & Tự do xây dựng / di chuyển công trình (`world_buildings`)**:
-  - Chuyển 4 chuồng, 4 nhà máy và đồ trang trí sân vườn sang hệ thống **`world_buildings`** động (bảng PostgreSQL mới + RLS + Realtime).
-  - Mua công trình tại tab **`Xây dựng`** → xuất hiện trong **Kho xây dựng** → kéo thả **Ghost Preview** bắt lưới **32px** (Xanh = hợp lệ, Đỏ = chồng lấn / ngoài bản đồ / ao / nhà / ruộng).
-  - Hỗ trợ **Xoay 90°**, **Lật**, **Cất kho** (công trình không thiết yếu), **Hủy** (không mất tiền/vật phẩm), và chế độ **`Sắp xếp`** di chuyển mọi công trình đã đặt + tự cập nhật collision `NavigationGrid` & vị trí vật nuôi trong chuồng!
-- **P3 — Cân bằng kinh tế & tiến trình (`src/game/core/economyConfig.ts`)**:
-  - Bảng kinh tế 3 giai đoạn **Early (Lv 1–3) / Mid (Lv 4–7) / Late (Lv 8+)** với `xpNeededForLevel`, `getPlotUnlockCost`, `computeOrderReward`, **Silo/Barn storage counters** (`Kho nông sản` / `Kho thành phẩm`).
-  - Đã kiểm chứng tự động bằng mô phỏng trong `tests/unit/economySimulation.test.ts`.
-- **Database Migration mới (`supabase/migrations/20261223000011_hayday_overhaul_freebuild.sql`)**:
-  - **37 bảng / 37 bật RLS / 11 migrations / 0 rò rỉ secret**.
-  - Tuân thủ đầy đủ chuẩn bảo mật `0010`: `_assert_active_couple_member`, `_lock_idempotency`, `_lock_world_layout`, `REVOKE PUBLIC/anon/authenticated` + `GRANT` allowlist.
+## 1. Đã hoàn thành trong v0.7.0 (Branch `feat/v0.6-hayday-overhaul`)
 
-## 2. Đã kiểm thử tự động thành công
+1. **Tăng độ khó & Cân bằng kinh tế (`src/game/core/economyConfig.ts`, `src/lib/serverTime.ts`, SQL `0012`)**:
+   - **Thời gian cây trồng Live Mode (UTC server):** Lúa mì 2 phút, Ngô 5 phút, Cà rốt 8 phút, Củ cải 10 phút, Đậu nành 12 phút, Dâu tây 20 phút, Mía 30 phút, Cà chua 40 phút, Hướng dương 60 phút, Tulip 90 phút, Bí ngô 120 phút.
+   - **Thời gian vật nuôi Live Mode:** Gà 15 phút, Vịt 20 phút, Bò 30 phút, Cừu 40 phút, Dê 45 phút, Heo 55 phút.
+   - **Chống vòng lặp kiếm tiền dễ:** `harvest_plot` chỉ hoàn **đúng 1 hạt giống** (không nhân đôi hạt, không kẹt ở 0 xu) và bỏ thưởng xu miễn phí khi thu hoạch. Giảm giá bán nông sản thô, cân bằng giá mua công trình/vật nuôi/hạt giống/cám fallback.
+   - **Chuẩn hóa hiển thị thời gian:** `formatCountdown()` thống nhất trên toàn app (`45 giây`, `2 phút 15 giây`, `1 giờ 15 phút`, `2 giờ 30 phút`).
+   - Đã chạy mô phỏng 24 giờ Early/Mid/Late trong `tests/unit/economySimulation.test.ts`.
+2. **Cần câu cá có giới hạn lượt dùng (Shared Couple Fishing Rod)**:
+   - Thêm `couples.fishing_rod_uses` (mặc định 5, tối đa 20), RPC `buy_fishing_rod` (60 Xu / +5 lượt), kiểm tra & trừ atomic phía server trong `start_fishing_session` dưới advisory lock `tg:fish_couple:<couple_id>`.
+   - Hết lượt chặn bắt đầu phiên câu cả ở client lẫn server (`NO_FISHING_ROD`).
+   - Đã thả cần dù cá chạy mất vẫn trừ lượt; hủy trước khi server tạo session hoặc lỗi mạng không trừ lượt.
+   - Hiển thị số lượt rõ ràng trên nút `🎣 Câu cá (X)` và tab `Sổ cá` trong Cửa hàng.
+3. **Thiết kế lại UX chuồng trại, nông trại & Kho Nông Trại (Barn Storage)**:
+   - **Procedural pastel 2D assets (`src/game/core/v07Textures.ts`)** (0 chi phí trả phí): `drop_egg`, `drop_duck_egg`, `drop_milk`, `drop_goat_milk`, `drop_wool`, `drop_pork`, `prop_barn_storage`, `prop_care_station`, `prop_farm_tool_station`.
+   - **Trạm Chăm Sóc Chuồng Trại (`Animal Care Station`)**: đặt ngay cổng mỗi chuồng, mở khay dụng cụ nổi gọn gàng (kệ thức ăn + dụng cụ thu hoạch dùng nhiều lần: Giỏ trứng, Xô sữa, Kéo cắt len, Khay thu hoạch).
+   - **Vật phẩm rơi trực tiếp trên sàn chuồng**: trứng/sữa/len/thịt heo có tọa độ **ổn định theo hash `animal.id + product_ready_at`**, chống chồng lấn, đồng bộ 2 máy, reload không mất/không nhân đôi, thu hoạch bay về Kho Nông Trại.
+   - **Trạm Dụng Cụ Nông Trại (`Farm Tool Station`)**: kệ hạt giống, liềm thu hoạch, bình tưới tích hợp `FarmToolMode`, pill trạng thái công cụ chuyển lên `top-center` (`z-30`) không đè nút zoom hay mục tiêu kéo thả trên Mobile.
+   - **Kho Nông Trại (`Barn Storage`) & Silo**: công trình 2D riêng trong sân vườn, modal quản lý dung lượng + danh sách vật phẩm + nâng cấp bằng Xu (`upgrade_storage`). Kiểm tra sức chứa phía server (`SILO_FULL`, `BARN_FULL_STORAGE`) **trước khi** xóa cây/sản phẩm/job — kho đầy thì trứng & nông sản vẫn nằm nguyên!
+4. **Thông báo tình trạng thú cưng chống spam (`sync_pet_care_alerts`)**:
+   - Ngưỡng: Đói ≤ 25, Bẩn ≤ 25, Buồn ngủ ≤ 20 (reset cờ khi hồi phục > ngưỡng + 10).
+   - Gửi cho **cả hai thành viên** qua bảng `notifications` kèm `dedupe_key` và `metadata` (`pet_id`, `care_action`).
+   - Chạm thông báo trong `NotificationsModal` tự chuyển sang `YardScene`, focus camera vào thú cưng và thực hiện hành động chăm sóc tương ứng.
+   - Phân biệt rõ thông báo trong app (Realtime) và Web Push nền khi đóng hẳn ứng dụng.
+5. **Nâng cấp đơn hàng NPC đa điều kiện**:
+   - **Early (Lv 1–3):** 2 loại | **Mid (Lv 4–7):** 2–4 loại | **Late (Lv 8+):** 3–5 loại.
+   - Chỉ chọn vật phẩm đã mở khóa có thật trong catalog, không trùng `item_id`, không chọn `feed_`/`ing_`, thưởng tính server-side theo tổng `sell_price * qty` × hệ số độ phức tạp.
+
+## 2. Đã kiểm thử tự động thành công (Demo Mode & Static)
 
 - `npm.cmd run typecheck`: **PASS (0 lỗi)**.
-- `npm.cmd run test:sql`: **PASS (`37 tables, 37 RLS-enabled, 11 migrations, 0 secret leaks`)**.
-- `npm.cmd run test`: **PASS (`10 test files / 57 tests`)**.
-- `npm.cmd run build`: **PASS (`113 precache entries / 5766.32 KiB`)**.
-- `npx.cmd playwright test --workers=3`: **PASS (`12/12 tests` trên Desktop Chrome, Mobile Android, Mobile iOS — 0 lỗi console, 0 lỗi asset 404, 0 tràn ngang)**.
+- `npm.cmd run test:sql`: **PASS (`37 tables, 37 RLS-enabled, 12 migrations, 0 secret leaks`)**.
+- `npm.cmd run test`: **PASS (`10 test files / 59/59 tests`)**.
+- `npm.cmd run build`: **PASS (`113 precache entries / 5795.91 KiB`)**.
+- `npx.cmd playwright test --workers=3`: **PASS (`12/12 tests` trên Desktop Chrome, Mobile Android, Mobile iOS — 0 lỗi console, 0 lỗi asset 404)**.
 
-## 3. Cần thao tác thủ công của bạn
+## 3. SQL cần chạy thủ công (KHÔNG tự chạy trên Production)
 
-- **Không tự ý chạy migration trên Supabase Production.** Hãy backup & kiểm thử trên Supabase Staging trước khi chạy các migration còn thiếu theo thứ tự: `0009` → `0010` → **`20261223000011_hayday_overhaul_freebuild.sql`**.
-- **Kiểm thử Live 2 thiết bị thật trên Supabase Cloud**: kéo thả nội thất/công trình trên máy A → kiểm tra Realtime & reload trên máy B, chuyển pet giữa nhà và vườn, test mất mạng rồi kết nối lại.
+Hãy backup & test trên Staging trước, sau đó chạy theo thứ tự các migration còn thiếu trên Supabase SQL Editor:
+1. `supabase/migrations/20261223000009_audit_stabilization.sql` (nếu chưa chạy)
+2. `supabase/migrations/20261223000010_audit_security_fixes.sql` (nếu chưa chạy)
+3. `supabase/migrations/20261223000011_hayday_overhaul_freebuild.sql` (nếu chưa chạy)
+4. **`supabase/migrations/20261224000012_v07_gameplay_refinement.sql`** (mới trong v0.7.0 — 100% additive, không DROP/TRUNCATE)
 
-## 4. Hạn chế hiện tại
+## 4. Hạn chế chưa kiểm thử live
 
-- **Chưa kiểm thử PostgreSQL Staging trực tiếp** (máy hiện không có `psql`/`docker`/Staging DB riêng).
-- **Dung lượng precache PWA**: `5766.32 KiB / 6144 KiB` (nên nén PNG sang WebP khi thêm sprite mới).
+- Chưa chạy SQL migration `0011` / `0012` trên PostgreSQL Staging/Production thật.
+- Chưa kiểm thử đồng bộ Realtime thực tế trên 2 điện thoại vật lý (Android/iOS).
+- Push nền khi đóng hẳn ứng dụng yêu cầu cấu hình VAPID Web Push (không dùng dịch vụ trả phí).

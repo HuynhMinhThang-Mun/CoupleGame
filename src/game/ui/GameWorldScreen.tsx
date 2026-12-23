@@ -28,7 +28,6 @@ import {
   Truck,
   Volume2,
   VolumeX,
-  Wheat,
   X,
 } from 'lucide-react';
 import {
@@ -61,13 +60,24 @@ import {
   getBuildableDef,
   type WorldBuildingItem,
 } from '@/game/core/placementGrid';
-import { computeStorageSummary, getPenForSpecies } from '@/game/core/economyConfig';
+import {
+  FISHING_ROD_COST,
+  FISHING_ROD_MAX_USES,
+  FISHING_ROD_USES_PER_BUY,
+  PET_ALERT_THRESHOLDS,
+  computeStorageSummary,
+  getItemStorageType,
+  getPenById,
+  getPenForSpecies,
+  getStorageUpgradeCost,
+  type PenId,
+} from '@/game/core/economyConfig';
 import { ANIMAL_META, CROP_EMOJI, ITEM_EMOJI } from '@/components/illustrations/GameArt';
 import type { AnimalSpecies, OrderItem } from '@/types/game';
 import type { FarmToolMode, InteractionWheelState, WorldSnapshotForEngine } from '@/game/core/types';
 import { useGameStore } from '@/stores/useGameStore';
 import { soundEngine } from '@/game/audio/SoundEngine';
-import { formatCountdown, getRemainingSeconds } from '@/lib/serverTime';
+import { computeDisplayPetStats, formatCountdown, getRemainingSeconds } from '@/lib/serverTime';
 
 interface GameWorldScreenProps {
   demoOnly?: boolean;
@@ -139,6 +149,12 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const buyWorldBuilding = useGameStore((s) => s.buyWorldBuilding);
   const placeWorldBuilding = useGameStore((s) => s.placeWorldBuilding);
   const storeWorldBuilding = useGameStore((s) => s.storeWorldBuilding);
+  const farm = useGameStore((s) => s.farm);
+  const buyFishingRod = useGameStore((s) => s.buyFishingRod);
+  const upgradeStorage = useGameStore((s) => s.upgradeStorage);
+  const syncPetCareAlerts = useGameStore((s) => s.syncPetCareAlerts);
+  const focusPetRequest = useGameStore((s) => s.focusPetRequest);
+  const clearFocusPetRequest = useGameStore((s) => s.clearFocusPetRequest);
   const pushToast = useGameStore((s) => s.pushToast);
 
   // Local demo sandbox state (ONLY active if demoOnly=true)
@@ -221,6 +237,8 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const [showCoopModal, setShowCoopModal] = useState(false);
   const [coopTab, setCoopTab] = useState<'activity' | 'missions' | 'memories'>('activity');
   const [showShopModal, setShowShopModal] = useState(false);
+  const [showStorageModal, setShowStorageModal] = useState(false);
+  const [stationTray, setStationTray] = useState<{ kind: 'farm' | 'pen'; penId?: PenId } | null>(null);
   const [shopTab, setShopTab] = useState<'seeds' | 'sell' | 'animals' | 'build' | 'decor' | 'factories' | 'fish'>('seeds');
   const [selectedDecorSlot, setSelectedDecorSlot] = useState<number>(0);
   const [newAnimalName, setNewAnimalName] = useState('Bé Ú');
@@ -232,6 +250,41 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
     const id = window.setInterval(() => setTick((t) => t + 1), 1000);
     return () => window.clearInterval(id);
   }, [openFactoryId, showShopModal, showOrdersModal]);
+
+  // Consume tap-to-focus pet requests from NotificationsModal
+  useEffect(() => {
+    if (!focusPetRequest) return;
+    setSelectedPetId(focusPetRequest.petId);
+    uiEvents.emit('pet:focus', {
+      petId: focusPetRequest.petId,
+      careAction: focusPetRequest.careAction,
+    });
+    clearFocusPetRequest();
+  }, [focusPetRequest, clearFocusPetRequest]);
+
+  // Periodic server-side anti-spam pet care alert sync (both partners notified once per cycle)
+  useEffect(() => {
+    if (demoOnly) {
+      const checkDemoAlerts = () => {
+        for (const p of demoState.pets) {
+          const st = computeDisplayPetStats(p);
+          const a = p.alert_state ?? {};
+          if (st.hunger <= PET_ALERT_THRESHOLDS.hunger && !a.hunger_alerted) {
+            notify('info', `${p.name} đang đói, hãy cho bé ăn!`);
+          } else if (st.hygiene <= PET_ALERT_THRESHOLDS.hygiene && !a.hygiene_alerted) {
+            notify('info', `${p.name} cần được tắm rửa!`);
+          } else if (st.energy <= PET_ALERT_THRESHOLDS.energy && !a.energy_alerted && !st.isSleeping) {
+            notify('info', `${p.name} đang buồn ngủ, hãy đưa bé đi nghỉ ngơi!`);
+          }
+        }
+      };
+      const id = window.setInterval(checkDemoAlerts, 60_000);
+      return () => window.clearInterval(id);
+    }
+    void syncPetCareAlerts();
+    const id = window.setInterval(() => void syncPetCareAlerts(), 60_000);
+    return () => window.clearInterval(id);
+  }, [demoOnly, syncPetCareAlerts]);
 
   const stopCanvasEvent = {
     onPointerDown: (e: React.PointerEvent) => e.stopPropagation(),
@@ -269,6 +322,13 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   );
   const activeFishCollection = demoOnly ? demoState.fishCollection : liveFishCollection;
   const activeInventories = demoOnly ? demoState.inventories : inventories;
+  const activeSiloLevel = demoOnly ? (demoState.siloLevel ?? 1) : (farm?.silo_level ?? 1);
+  const activeBarnLevel = demoOnly ? (demoState.barnLevel ?? 1) : (farm?.storage_barn_level ?? 1);
+  const storageSummary = useMemo(
+    () => computeStorageSummary(activeInventories, demoOnly ? demoState.items : items, activeSiloLevel, activeBarnLevel),
+    [activeInventories, demoOnly, demoState.items, items, activeSiloLevel, activeBarnLevel]
+  );
+  const activeRodUses = demoOnly ? (demoState.couple.fishing_rod_uses ?? 5) : (couple?.fishing_rod_uses ?? 5);
 
   const ordersReadyCount = useMemo(
     () => activeOrders.filter((o) => o.requirements.every((r) => (activeInventories[r.item_id] ?? 0) >= r.qty)).length,
@@ -287,6 +347,8 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
         pets: demoState.pets,
         farmPlots: demoState.farmPlots,
         farmAnimals: demoState.farmAnimals,
+        siloLevel: demoState.siloLevel ?? 1,
+        barnLevel: demoState.barnLevel ?? 1,
         inventories: demoState.inventories,
         decorations: demoState.decorations,
         items: demoState.items,
@@ -311,6 +373,8 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       pets,
       farmPlots,
       farmAnimals,
+      siloLevel: farm?.silo_level ?? 1,
+      barnLevel: farm?.storage_barn_level ?? 1,
       inventories,
       decorations,
       items,
@@ -452,7 +516,18 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       engineEvents.on('pet:selected', ({ petId }) => setSelectedPetId(petId)),
       engineEvents.on('fps:update', (info) => setFpsInfo(info)),
       engineEvents.on('toast', ({ kind, text }) => notify(kind, text)),
-      engineEvents.on('fishing:state', ({ phase }) => setFishingPhase(phase)),
+      engineEvents.on('fishing:state', ({ phase }) => {
+        setFishingPhase(phase);
+        if (demoOnly && phase === 'casting') {
+          mutateDemo((s) => ({
+            ...s,
+            couple: {
+              ...s.couple,
+              fishing_rod_uses: Math.max(0, (s.couple.fishing_rod_uses ?? 5) - 1),
+            },
+          }));
+        }
+      }),
       engineEvents.on('fishing:sessionStartRequest', () => {
         if (demoOnly) return;
         void startFishingSession().then((res) => {
@@ -509,6 +584,10 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       engineEvents.on('factory:open', ({ factoryId }) => setOpenFactoryId(factoryId)),
       engineEvents.on('factory:collect', ({ factoryId }) => handleCollectFactory(factoryId)),
       engineEvents.on('orders:open', () => setShowOrdersModal(true)),
+      engineEvents.on('station:open', ({ kind, penId }) => {
+        setStationTray({ kind, penId: penId as PenId | undefined });
+      }),
+      engineEvents.on('storage:open', () => setShowStorageModal(true)),
       engineEvents.on('coop:open', () => setShowCoopModal(true)),
       engineEvents.on('presence:update', ({ scene, x, y }) => {
         lastPresenceRef.current = { scene, x, y };
@@ -653,13 +732,17 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
               if (req.action === 'harvest' && p.crop_id) {
                 const cropDef = s.crops.find((c) => c.id === p.crop_id);
                 const key = `crop_${p.crop_id}`;
+                const st = computeStorageSummary(inv, s.items, s.siloLevel ?? 1, s.barnLevel ?? 1);
+                if (st.siloUsed + 3 > st.siloCapacity) {
+                  blockedMsg = `Kho Silo đã đầy (${st.siloUsed}/${st.siloCapacity})! Hãy bán bớt nông sản hoặc nâng cấp kho.`;
+                  return p;
+                }
                 inv[key] = (inv[key] ?? 0) + 2;
-                // Hay Day loop: always refund replacement seeds so players never soft-lock!
+                // Strictly 1 replacement seed: prevents seed duplication loop & soft-locks
                 if (cropDef) {
-                  inv[cropDef.seed_item_id] = (inv[cropDef.seed_item_id] ?? 0) + 2;
+                  inv[cropDef.seed_item_id] = (inv[cropDef.seed_item_id] ?? 0) + 1;
                   xp += cropDef.xp_reward;
                 }
-                coins += 12;
                 return { ...p, crop_id: null, planted_at: null, watered_at: null, fertilized_at: null, ready_at: null };
               }
               if (req.action === 'fertilize' && (inv.fertilizer_organic ?? 0) > 0) {
@@ -676,7 +759,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
             notify(
               'success',
               req.action === 'harvest'
-                ? 'Thu hoạch thành công! +2 nông sản & +2 hạt giống'
+                ? 'Thu hoạch thành công! +2 nông sản & +1 hạt giống'
                 : req.action === 'water'
                   ? 'Đã tưới nước mát cho cây!'
                   : req.action === 'plant'
@@ -696,6 +779,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       engineEvents.on('animal:interactRequest', (req) => {
         if (demoOnly) {
           let feedMsg: string | null = null;
+          let blockedMsg: string | null = null;
           mutateDemo((s) => {
             const now = new Date().toISOString();
             let coins = s.couple.coins;
@@ -703,8 +787,12 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
             const animals = s.farmAnimals.map((a) => {
               if (a.id !== req.animalId) return a;
               if (req.action === 'collect') {
+                const st = computeStorageSummary(inv, s.items, s.siloLevel ?? 1, s.barnLevel ?? 1);
+                if (st.barnUsed + 1 > st.barnCapacity) {
+                  blockedMsg = `Kho Nông Trại đã đầy (${st.barnUsed}/${st.barnCapacity})! Sản phẩm vẫn nằm ở chuồng — hãy bán bớt hoặc nâng cấp kho.`;
+                  return a;
+                }
                 inv[a.product_item_id] = (inv[a.product_item_id] ?? 0) + 1;
-                coins += 18;
                 return { ...a, total_collected: a.total_collected + 1, product_ready_at: null, fed_at: null };
               }
               const pen = getPenForSpecies(a.species);
@@ -716,7 +804,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                 coins -= pen.feedFallbackCoins;
                 feedMsg = `Đã mua nhanh cám cho ${a.name} (-${pen.feedFallbackCoins} xu). Nên xay tại Máy Xay Cám để tiết kiệm!`;
               } else {
-                feedMsg = `Cần 1 ${pen.feedLabelVi} hoặc ${pen.feedFallbackCoins} xu để cho ăn!`;
+                blockedMsg = `Cần 1 ${pen.feedLabelVi} hoặc ${pen.feedFallbackCoins} xu để cho ăn!`;
                 return a;
               }
               return {
@@ -728,8 +816,10 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
             });
             return { ...s, couple: { ...s.couple, coins }, inventories: inv, farmAnimals: animals };
           });
-          if (!req.silentBatch) {
-            notify('success', req.action === 'collect' ? 'Đã thu hoạch sản phẩm chuồng trại!' : feedMsg ?? 'Đã cho vật nuôi ăn!');
+          if (blockedMsg) {
+            notify('error', blockedMsg);
+          } else if (!req.silentBatch) {
+            notify('success', req.action === 'collect' ? 'Đã thu hoạch sản phẩm vào Kho Nông Trại!' : feedMsg ?? 'Đã cho vật nuôi ăn!');
           }
         } else {
           void interactAnimal(req.animalId, req.action, req.feedItemId);
@@ -845,7 +935,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
         };
       });
       soundEngine.playPlace();
-      notify('success', `${rec.emoji} Đã xếp ${rec.nameVi} vào hàng đợi (${rec.durationSec}s)!`);
+      notify('success', `${rec.emoji} Đã xếp ${rec.nameVi} vào hàng đợi (${formatCountdown(rec.durationSec)})!`);
     } else {
       const ok = await startFactoryJob(factoryId, recipeId);
       if (ok) soundEngine.playPlace();
@@ -856,6 +946,19 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
     const def = FACTORY_CATALOG.find((f) => f.id === factoryId);
     const rec = def?.recipes.find((r) => r.id === job.recipeId);
     if (demoOnly) {
+      const st = computeStorageSummary(
+        demoState.inventories,
+        demoState.items,
+        demoState.siloLevel ?? 1,
+        demoState.barnLevel ?? 1
+      );
+      if (st.barnUsed + job.outputQty > st.barnCapacity) {
+        notify(
+          'error',
+          `Kho Nông Trại đã đầy (${st.barnUsed}/${st.barnCapacity})! Hãy bán bớt vật phẩm hoặc nâng cấp kho.`
+        );
+        return;
+      }
       soundEngine.playHarvest();
       mutateDemo((s) => {
         const inv = { ...s.inventories };
@@ -896,6 +999,56 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
     }
   };
 
+  const handleBuyFishingRod = async () => {
+    if (demoOnly) {
+      const curUses = demoState.couple.fishing_rod_uses ?? 5;
+      if (curUses + FISHING_ROD_USES_PER_BUY > FISHING_ROD_MAX_USES) {
+        notify('info', `Cần câu đã đạt tối đa ${FISHING_ROD_MAX_USES} lượt dự trữ.`);
+        return;
+      }
+      if (demoState.couple.coins < FISHING_ROD_COST) {
+        notify('error', `Cần ${FISHING_ROD_COST} xu để mua Cần Câu Gỗ!`);
+        return;
+      }
+      soundEngine.playPlace();
+      mutateDemo((s) => ({
+        ...s,
+        couple: {
+          ...s.couple,
+          coins: s.couple.coins - FISHING_ROD_COST,
+          fishing_rod_uses: Math.min(FISHING_ROD_MAX_USES, (s.couple.fishing_rod_uses ?? 5) + FISHING_ROD_USES_PER_BUY),
+        },
+      }));
+      notify('success', `🎣 Đã mua Cần Câu Gỗ (+${FISHING_ROD_USES_PER_BUY} lượt câu)!`);
+    } else {
+      await buyFishingRod();
+    }
+  };
+
+  const handleUpgradeStorage = async (storageType: 'silo' | 'barn') => {
+    if (demoOnly) {
+      const curLv = storageType === 'silo' ? (demoState.siloLevel ?? 1) : (demoState.barnLevel ?? 1);
+      const cost = getStorageUpgradeCost(curLv);
+      if (demoState.couple.coins < cost) {
+        notify('error', `Cần ${cost} xu để nâng cấp ${storageType === 'silo' ? 'Silo' : 'Kho Nông Trại'}!`);
+        return;
+      }
+      soundEngine.playFactoryBuild();
+      mutateDemo((s) => ({
+        ...s,
+        couple: { ...s.couple, coins: s.couple.coins - cost, xp: s.couple.xp + 35 },
+        siloLevel: storageType === 'silo' ? (s.siloLevel ?? 1) + 1 : (s.siloLevel ?? 1),
+        barnLevel: storageType === 'barn' ? (s.barnLevel ?? 1) + 1 : (s.barnLevel ?? 1),
+      }));
+      notify(
+        'success',
+        storageType === 'silo' ? '🌾 Đã nâng cấp Silo (+30 chỗ)!' : '🏚️ Đã nâng cấp Kho Nông Trại (+25 chỗ)!'
+      );
+    } else {
+      await upgradeStorage(storageType);
+    }
+  };
+
   // ---- Order Board & Delivery Truck Action ----
   const handleFulfillOrder = async (order: OrderItem) => {
     const canFulfill = order.requirements.every((r) => (activeInventories[r.item_id] ?? 0) >= r.qty);
@@ -913,7 +1066,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
         return {
           ...s,
           inventories: inv,
-          orders: [...remaining, createReplacementDemoOrder(Date.now() + remaining.length)],
+          orders: [...remaining, createReplacementDemoOrder(Date.now() + remaining.length, s.couple.level)],
           couple: {
             ...s.couple,
             coins: s.couple.coins + order.reward_coins,
@@ -942,6 +1095,21 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       const cost = item.buy_price * qty;
       if (demoState.couple.coins < cost) {
         notify('error', `Không đủ xu (cần ${cost} xu)!`);
+        return;
+      }
+      const st = computeStorageSummary(
+        demoState.inventories,
+        demoState.items,
+        demoState.siloLevel ?? 1,
+        demoState.barnLevel ?? 1
+      );
+      const storageType = getItemStorageType(item.category);
+      if (storageType === 'silo' && st.siloUsed + qty > st.siloCapacity) {
+        notify('error', `Kho Silo đã đầy (${st.siloUsed}/${st.siloCapacity})! Hãy bán bớt hoặc nâng cấp kho.`);
+        return;
+      }
+      if (storageType === 'barn' && st.barnUsed + qty > st.barnCapacity) {
+        notify('error', `Kho Nông Trại đã đầy (${st.barnUsed}/${st.barnCapacity})! Hãy bán bớt hoặc nâng cấp kho.`);
         return;
       }
       soundEngine.playPlace();
@@ -991,7 +1159,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
         chicken: 'prod_egg',
         duck: 'prod_duck_egg',
         cow: 'prod_milk',
-        pig: 'prod_truffle',
+        pig: 'prod_pork',
         sheep: 'prod_wool',
         goat: 'prod_goat_milk',
       };
@@ -1308,6 +1476,16 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
           {activeScene === 'yard' && (
             <>
               <button
+                onClick={() => setShowStorageModal(true)}
+                aria-label="Kho Nông Trại"
+                className="px-2 sm:px-2.5 py-1.5 rounded-full bg-[#fdf1e8]/96 border border-[#e8bfa0] shadow-sm text-xs font-extrabold text-[#824424] flex items-center gap-1 whitespace-nowrap active:scale-95 transition-transform"
+                title="Quản lý & nâng cấp Silo / Kho Nông Trại"
+              >
+                <span>🏚️</span>
+                <span className="hidden sm:inline">Kho</span>
+                <span className="text-[10px] opacity-80">{storageSummary.barnUsed}/{storageSummary.barnCapacity}</span>
+              </button>
+              <button
                 onClick={() => setShowOrdersModal(true)}
                 aria-label="Đơn hàng"
                 className="relative px-2 sm:px-2.5 py-1.5 rounded-full bg-[#eef8f0]/96 border border-[#a9d9b7] shadow-sm text-xs font-extrabold text-[#2e6e44] flex items-center gap-1 whitespace-nowrap active:scale-95 transition-transform"
@@ -1524,69 +1702,195 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
         </div>
       )}
 
-      {/* Hay Day Drag-to-Plant / Harvest / Water / Feed Tool Bar (Stacked cleanly above pet bar on mobile!) */}
+      {/* Station-Driven Tool Tray (Farm Tool Station & Animal Care Station) */}
       {activeScene === 'yard' && !buildEditYard && (
         <div
           {...stopCanvasEvent}
-          className={`absolute right-2.5 z-20 flex flex-col items-end gap-1.5 pointer-events-auto ${
+          className={`absolute right-2.5 z-30 flex flex-col items-end gap-1.5 pointer-events-auto ${
             demoOnly ? 'bottom-[136px] sm:bottom-14' : 'bottom-[154px] sm:bottom-20'
           }`}
         >
-          {farmTool === 'seed' && (
-            <div className="flex gap-1 overflow-x-auto max-w-[92vw] p-1 rounded-2xl bg-[#fffaf5]/95 border border-[#c6dfb8] shadow-md">
-              {activeWorld.crops.slice(0, 7).map((crop) => {
-                const qty = activeInventories[crop.seed_item_id] ?? 0;
-                const active = activeSeedCropId === crop.id;
-                return (
-                  <button
-                    key={crop.id}
-                    onClick={() => {
-                      setActiveSeedCropId(crop.id);
-                      uiEvents.emit('farm:setTool', { tool: 'seed', cropId: crop.id });
-                    }}
-                    className={`shrink-0 px-2 py-1 rounded-xl text-[10px] font-extrabold flex items-center gap-1 border ${
-                      active ? 'bg-[#e6f7ea] border-[#5ca674] text-[#286c40]' : 'bg-white/70 border-transparent text-[#4e3128]'
-                    }`}
-                  >
-                    <span>{CROP_EMOJI[crop.id] ?? '🌱'}</span>
-                    <span>{qty}</span>
-                  </button>
-                );
-              })}
+          {/* Active Tool Indicator moved to top-center so it never overlaps zoom buttons or drag targets */}
+          {farmTool !== 'select' && (
+            <div className="fixed top-14 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#e55e82] text-white text-[11px] font-extrabold shadow-lg anim-pop whitespace-nowrap">
+              <span>
+                {farmTool === 'seed'
+                  ? `Đang kéo gieo ${CROP_EMOJI[activeSeedCropId] ?? '🌱'}`
+                  : farmTool === 'harvest'
+                    ? 'Đang kéo liềm gặt'
+                    : farmTool === 'water'
+                      ? 'Đang kéo bình tưới'
+                      : farmTool === 'feed_poultry'
+                        ? 'Kéo cám gà vào gà/vịt'
+                        : farmTool === 'feed_cattle'
+                          ? 'Kéo cám bò vào bò/cừu/heo'
+                          : farmTool === 'collect_egg'
+                            ? 'Kéo giỏ qua trứng'
+                            : farmTool === 'collect_milk'
+                              ? 'Kéo xô qua sữa'
+                              : farmTool === 'collect_wool'
+                                ? 'Kéo kéo qua len'
+                                : 'Kéo khay qua thịt heo'}
+              </span>
+              <button
+                onClick={() => {
+                  setFarmTool('select');
+                  uiEvents.emit('farm:setTool', { tool: 'select' });
+                }}
+                className="px-2 py-0.5 rounded-full bg-white/25 hover:bg-white/35 text-[10px]"
+              >
+                Xong
+              </button>
             </div>
           )}
-          <div className="flex items-center gap-1 p-1 rounded-2xl bg-[#fffaf5]/94 border border-[#f2dce2] shadow-md backdrop-blur">
-            {(
-              [
-                { id: 'select', label: 'Chọn', aria: 'Công cụ chọn', icon: MousePointer2 },
-                { id: 'seed', label: 'Gieo', aria: 'Công cụ gieo hạt', icon: Sprout },
-                { id: 'harvest', label: 'Gặt', aria: 'Công cụ thu hoạch', icon: Scissors },
-                { id: 'water', label: 'Tưới', aria: 'Công cụ tưới nước', icon: Droplets },
-                { id: 'feed_poultry', label: `Cám gà (${activeInventories.feed_poultry ?? 0})`, aria: 'Cho gà ăn', icon: Wheat },
-                { id: 'feed_cattle', label: `Cám bò (${activeInventories.feed_cattle ?? 0})`, aria: 'Cho bò ăn', icon: Wheat },
-              ] as const
-            ).map(({ id, label, aria, icon: Icon }) => (
-              <button
-                key={id}
-                aria-label={aria}
-                onClick={() => {
-                  setFarmTool(id);
-                  uiEvents.emit('farm:setTool', {
-                    tool: id,
-                    cropId: id === 'seed' ? activeSeedCropId : undefined,
-                  });
-                }}
-                className={`px-2 py-1.5 rounded-xl text-[10px] font-extrabold flex items-center gap-1 whitespace-nowrap active:scale-95 transition-transform ${
-                  farmTool === id
-                    ? 'bg-[#e55e82] text-white shadow-sm'
-                    : 'text-[#442c38] hover:bg-[#fdf0f3]'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">{label}</span>
-              </button>
-            ))}
-          </div>
+
+          {/* Open Station Tray Panel */}
+          {stationTray?.kind === 'farm' && (
+            <div className="p-2.5 rounded-2xl bg-[#fffaf5]/96 border border-[#a9d9b7] shadow-xl space-y-2 max-w-[92vw] anim-pop">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-[11px] font-black text-[#2e6e44]">🧰 Trạm Dụng Cụ Nông Trại</p>
+                <button onClick={() => setStationTray(null)} aria-label="Đóng trạm">
+                  <X className="w-3.5 h-3.5 text-[#4e3128]" />
+                </button>
+              </div>
+              {/* Seed Shelf */}
+              <div className="flex gap-1 overflow-x-auto pb-0.5">
+                {activeWorld.crops.slice(0, 8).map((crop) => {
+                  const qty = activeInventories[crop.seed_item_id] ?? 0;
+                  const active = farmTool === 'seed' && activeSeedCropId === crop.id;
+                  return (
+                    <button
+                      key={crop.id}
+                      onClick={() => {
+                        setActiveSeedCropId(crop.id);
+                        setFarmTool('seed');
+                        uiEvents.emit('farm:setTool', { tool: 'seed', cropId: crop.id });
+                      }}
+                      className={`shrink-0 px-2 py-1.5 rounded-xl text-[10px] font-extrabold flex flex-col items-center border ${
+                        active ? 'bg-[#e55e82] border-[#e55e82] text-white' : 'bg-white border-[#d7e8d2] text-[#4e3128]'
+                      }`}
+                    >
+                      <span className="text-sm">{CROP_EMOJI[crop.id] ?? '🌱'}</span>
+                      <span>{qty}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {/* Tools Row */}
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={() => {
+                    setFarmTool('harvest');
+                    uiEvents.emit('farm:setTool', { tool: 'harvest' });
+                  }}
+                  className={`flex-1 px-2.5 py-1.5 rounded-xl text-[10px] font-extrabold flex items-center justify-center gap-1 border ${
+                    farmTool === 'harvest' ? 'bg-[#e55e82] text-white border-[#e55e82]' : 'bg-[#fef6dc] text-[#7a5210] border-[#ebd08a]'
+                  }`}
+                >
+                  <Scissors className="w-3.5 h-3.5" /> Liềm
+                </button>
+                <button
+                  onClick={() => {
+                    setFarmTool('water');
+                    uiEvents.emit('farm:setTool', { tool: 'water' });
+                  }}
+                  className={`flex-1 px-2.5 py-1.5 rounded-xl text-[10px] font-extrabold flex items-center justify-center gap-1 border ${
+                    farmTool === 'water' ? 'bg-[#e55e82] text-white border-[#e55e82]' : 'bg-[#e6f6ff] text-[#28688c] border-[#aed8f0]'
+                  }`}
+                >
+                  <Droplets className="w-3.5 h-3.5" /> Bình tưới
+                </button>
+                <button
+                  onClick={() => {
+                    setFarmTool('select');
+                    uiEvents.emit('farm:setTool', { tool: 'select' });
+                  }}
+                  className={`px-2.5 py-1.5 rounded-xl text-[10px] font-extrabold border ${
+                    farmTool === 'select' ? 'bg-[#442c38] text-white border-[#442c38]' : 'bg-white text-[#442c38] border-[#e6d5dc]'
+                  }`}
+                >
+                  <MousePointer2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {stationTray?.kind === 'pen' && stationTray.penId && (() => {
+            const pen = getPenById(stationTray.penId);
+            if (!pen) return null;
+            const feedQty = activeInventories[pen.feedItemId] ?? 0;
+            return (
+              <div className="p-2.5 rounded-2xl bg-[#fffaf5]/96 border border-[#f2c4d2] shadow-xl space-y-2 max-w-[92vw] anim-pop">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-[11px] font-black text-[#4e3128]">{pen.emoji} Trạm Chăm Sóc — {pen.nameVi}</p>
+                  <button onClick={() => setStationTray(null)} aria-label="Đóng trạm chuồng">
+                    <X className="w-3.5 h-3.5 text-[#4e3128]" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    onClick={() => {
+                      setFarmTool(pen.feedItemId);
+                      uiEvents.emit('farm:setTool', { tool: pen.feedItemId });
+                    }}
+                    className={`px-2.5 py-2 rounded-xl text-[10px] font-extrabold border flex flex-col items-center gap-0.5 ${
+                      farmTool === pen.feedItemId
+                        ? 'bg-[#e55e82] text-white border-[#e55e82]'
+                        : 'bg-[#fff4dc] text-[#7c4d14] border-[#ebd08a]'
+                    }`}
+                  >
+                    <span className="text-sm">🌾</span>
+                    <span>{pen.feedLabelVi} ({feedQty})</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setFarmTool(pen.collectTool);
+                      uiEvents.emit('farm:setTool', { tool: pen.collectTool });
+                    }}
+                    className={`px-2.5 py-2 rounded-xl text-[10px] font-extrabold border flex flex-col items-center gap-0.5 ${
+                      farmTool === pen.collectTool
+                        ? 'bg-[#e55e82] text-white border-[#e55e82]'
+                        : 'bg-[#eef8f0] text-[#2c6e40] border-[#a9d9b7]'
+                    }`}
+                  >
+                    <span className="text-sm">{pen.collectToolEmoji}</span>
+                    <span>{pen.collectToolLabelVi}</span>
+                  </button>
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <button
+                    onClick={() => {
+                      setShopTab('animals');
+                      setShowShopModal(true);
+                    }}
+                    className="text-[10px] font-bold text-[#e55e82] underline"
+                  >
+                    + Mua thêm vật nuôi
+                  </button>
+                  <button
+                    onClick={() => {
+                      setFarmTool('select');
+                      uiEvents.emit('farm:setTool', { tool: 'select' });
+                    }}
+                    className="px-2 py-0.5 rounded-lg bg-[#f3e8ec] text-[10px] font-bold text-[#442c38]"
+                  >
+                    Di chuyển camera
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Compact Dock Buttons to Open Farm Station */}
+          {!stationTray && (
+            <button
+              onClick={() => setStationTray({ kind: 'farm' })}
+              className="px-3 py-1.5 rounded-full bg-[#fffaf5]/95 border border-[#a9d9b7] shadow-md text-[11px] font-extrabold text-[#2e6e44] flex items-center gap-1.5 active:scale-95"
+            >
+              <Sprout className="w-3.5 h-3.5" />
+              <span>Trạm dụng cụ</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -1640,9 +1944,13 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
             {activeScene === 'yard' && (
               <button
                 onClick={() => uiEvents.emit('fishing:start', { petId: activePet.id })}
-                className="px-2.5 py-1.5 rounded-xl bg-[#eef8f0]/95 border border-[#a9d9b7] text-[11px] font-extrabold text-[#36754b] shadow-sm active:scale-95"
+                className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-extrabold shadow-sm active:scale-95 ${
+                  activeRodUses > 0
+                    ? 'bg-[#eef8f0]/95 border-[#a9d9b7] text-[#36754b]'
+                    : 'bg-rose-50/95 border-rose-300 text-rose-600'
+                }`}
               >
-                🎣 Câu cá
+                🎣 Câu cá ({activeRodUses})
               </button>
             )}
             <button
@@ -2404,14 +2712,35 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 
               {shopTab === 'fish' && (
                 <div className="space-y-2">
+                  {/* Shared Fishing Rod Status & Purchase Card */}
+                  <div className="p-3 rounded-2xl bg-[var(--bg-surface-butter)] border border-[var(--border-soft)] flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-black">🎣 Cần Câu Gỗ (Dùng chung)</p>
+                      <p className="text-[11px] text-[var(--text-secondary)]">
+                        Còn <strong className={activeRodUses > 0 ? 'text-[var(--accent-mint)]' : 'text-rose-500'}>{activeRodUses}/{FISHING_ROD_MAX_USES}</strong> lượt câu
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => void handleBuyFishingRod()}
+                      disabled={activeRodUses + FISHING_ROD_USES_PER_BUY > FISHING_ROD_MAX_USES}
+                      className="btn-primary px-3 py-1.5 text-xs shrink-0 disabled:opacity-50"
+                    >
+                      +{FISHING_ROD_USES_PER_BUY} lượt ({FISHING_ROD_COST} xu)
+                    </button>
+                  </div>
                   <button
                     onClick={() => {
+                      if (activeRodUses <= 0) {
+                        notify('error', 'Cần câu đã hết lượt! Hãy mua thêm cần câu ở trên.');
+                        return;
+                      }
                       setShowShopModal(false);
                       uiEvents.emit('fishing:start', { petId: activePetId });
                     }}
-                    className="w-full btn-primary py-2.5 text-xs"
+                    disabled={activeRodUses <= 0}
+                    className="w-full btn-soft py-2.5 text-xs font-extrabold disabled:opacity-50"
                   >
-                    🎣 Đi ra bến câu cá ngay!
+                    {activeRodUses > 0 ? '🎣 Đi ra bến câu cá ngay!' : 'Hết lượt câu — mua cần câu trước nhé'}
                   </button>
                   <div className="grid grid-cols-2 gap-2">
                     {FISH_CATALOG.map((fish) => {
@@ -2537,6 +2866,114 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                 Cho ăn nhẹ miễn phí (+14 độ no)
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Silo & Barn Storage Management Modal (Kho Nông Trại) */}
+      {showStorageModal && (
+        <div {...stopCanvasEvent} className="fixed inset-0 z-50 bg-black/45 flex items-end sm:items-center justify-center p-3">
+          <div className="w-full max-w-md card-cozy p-4 space-y-3 anim-pop max-h-[85dvh] flex flex-col">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-black flex items-center gap-1.5">
+                🏚️ Kho Nông Trại &amp; Silo
+              </h2>
+              <button onClick={() => setShowStorageModal(false)} aria-label="Đóng kho">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto pr-1 space-y-3 flex-1">
+              {/* SILO CARD (Seeds & Crops) */}
+              <div className="p-3 rounded-2xl bg-[var(--bg-surface-mint)] border border-[var(--border-soft)] space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-black text-[#2c6e40]">🌾 Silo (Hạt giống &amp; Nông sản)</p>
+                    <p className="text-[11px] text-[var(--text-secondary)]">
+                      Cấp {activeSiloLevel} • <strong>{storageSummary.siloUsed}/{storageSummary.siloCapacity}</strong> chỗ
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => void handleUpgradeStorage('silo')}
+                    className="btn-primary px-3 py-1.5 text-[11px] shrink-0"
+                  >
+                    +30 chỗ ({getStorageUpgradeCost(activeSiloLevel)} xu)
+                  </button>
+                </div>
+                <div className="w-full h-2 rounded-full bg-white/80 overflow-hidden">
+                  <div
+                    className={`h-full transition-all ${
+                      storageSummary.siloUsed >= storageSummary.siloCapacity ? 'bg-rose-500' : 'bg-[#5ca674]'
+                    }`}
+                    style={{ width: `${Math.min(100, Math.round((storageSummary.siloUsed / Math.max(1, storageSummary.siloCapacity)) * 100))}%` }}
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {activeWorld.items
+                    .filter((it) => getItemStorageType(it.category) === 'silo' && (activeInventories[it.id] ?? 0) > 0)
+                    .map((it) => (
+                      <span
+                        key={it.id}
+                        className="px-2 py-1 rounded-xl bg-white/85 text-[10px] font-bold text-[#3f2c27] border border-[#cde0cb]"
+                      >
+                        {ITEM_EMOJI[it.id] ?? '🌱'} {it.name_vi}: <strong>{activeInventories[it.id]}</strong>
+                      </span>
+                    ))}
+                </div>
+              </div>
+
+              {/* BARN CARD (Animal Products, Crafted Goods, Feed, Pet Food) */}
+              <div className="p-3 rounded-2xl bg-[var(--bg-surface-butter)] border border-[var(--border-soft)] space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-black text-[#824424]">🏚️ Kho Nông Trại (Barn)</p>
+                    <p className="text-[11px] text-[var(--text-secondary)]">
+                      Cấp {activeBarnLevel} • <strong>{storageSummary.barnUsed}/{storageSummary.barnCapacity}</strong> chỗ
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => void handleUpgradeStorage('barn')}
+                    className="btn-primary px-3 py-1.5 text-[11px] shrink-0"
+                  >
+                    +25 chỗ ({getStorageUpgradeCost(activeBarnLevel)} xu)
+                  </button>
+                </div>
+                <div className="w-full h-2 rounded-full bg-white/80 overflow-hidden">
+                  <div
+                    className={`h-full transition-all ${
+                      storageSummary.barnUsed >= storageSummary.barnCapacity ? 'bg-rose-500' : 'bg-[#d98a3c]'
+                    }`}
+                    style={{ width: `${Math.min(100, Math.round((storageSummary.barnUsed / Math.max(1, storageSummary.barnCapacity)) * 100))}%` }}
+                  />
+                </div>
+                <p className="text-[10px] text-[var(--text-muted)]">
+                  Chứa trứng, sữa, len, thịt, cám, thành phẩm nhà máy &amp; đồ ăn thú cưng. Khi kho đầy, sản phẩm sẽ nằm lại ở chuồng cho tới khi có chỗ chứa!
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {activeWorld.items
+                    .filter((it) => getItemStorageType(it.category) === 'barn' && (activeInventories[it.id] ?? 0) > 0)
+                    .map((it) => (
+                      <span
+                        key={it.id}
+                        className="px-2 py-1 rounded-xl bg-white/85 text-[10px] font-bold text-[#3f2c27] border border-[#ebd2b4]"
+                      >
+                        {ITEM_EMOJI[it.id] ?? '📦'} {it.name_vi}: <strong>{activeInventories[it.id]}</strong>
+                      </span>
+                    ))}
+                </div>
+              </div>
+            </div>
+
+            <button
+              onClick={() => {
+                setShowStorageModal(false);
+                setShopTab('sell');
+                setShowShopModal(true);
+              }}
+              className="w-full btn-soft py-2.5 text-xs font-extrabold"
+            >
+              💰 Bán bớt vật phẩm để giải phóng kho
+            </button>
           </div>
         </div>
       )}

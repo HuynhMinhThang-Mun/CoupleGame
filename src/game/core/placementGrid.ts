@@ -86,6 +86,8 @@ export function getYardStaticExclusions(): Rect[] {
     { id: 'order_board', x: 785, y: 950, w: 120, h: 90 },
     { id: 'market_stall', x: 985, y: 940, w: 165, h: 95 },
     { id: 'delivery_truck', x: 808, y: 1125, w: 200, h: 90 },
+    { id: 'barn_storage', x: 1735, y: 955, w: 140, h: 120 },
+    { id: 'farm_tool_station', x: 1095, y: 1020, w: 96, h: 80 },
     { id: 'pet_bath', x: 235, y: 430, w: 110, h: 85 },
   ];
 }

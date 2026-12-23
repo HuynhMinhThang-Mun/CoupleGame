@@ -19,6 +19,10 @@ export type FarmToolMode =
   | 'water'
   | 'feed_poultry'
   | 'feed_cattle'
+  | 'collect_egg'
+  | 'collect_milk'
+  | 'collect_wool'
+  | 'collect_pork'
   | 'build_edit';
 
 export type PetAnimState =
@@ -123,6 +127,8 @@ export interface WorldSnapshotForEngine {
   pets: Pet[];
   farmPlots: FarmPlot[];
   farmAnimals: FarmAnimal[];
+  siloLevel?: number;
+  barnLevel?: number;
   inventories: Record<string, number>;
   decorations: Decoration[];
   items: ItemCatalog[];
@@ -184,6 +190,8 @@ export interface EngineToUIEvents {
   'decor:slotTapped': { slotIndex: number };
   'orders:open': undefined;
   'farmShop:open': { tab?: 'seeds' | 'sell' | 'animals' | 'decor' | 'factories' | 'fish' };
+  'station:open': { kind: 'farm' | 'pen'; penId?: string };
+  'storage:open': undefined;
   'coop:open': undefined;
   'presence:update': { scene: 'yard' | 'house'; x: number; y: number };
   'bath:started': { petId: string };
@@ -210,6 +218,7 @@ export interface UIToEngineEvents {
   'house:transformSelected': { flip?: boolean; rotateDelta?: number; reset?: boolean };
   'decoration:saveResult': { requestId: string; ok: boolean; decoration?: Decoration; error?: string };
   'farm:setTool': { tool: FarmToolMode; cropId?: string };
+  'pet:focus': { petId: string; careAction?: 'feed' | 'bathe' | 'sleep' };
   'world:toggleBuildEdit': { enabled: boolean };
   'world:startPlacement': { buildingId: string };
   'world:cancelPlacement': undefined;

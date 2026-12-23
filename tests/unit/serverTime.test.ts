@@ -51,9 +51,12 @@ describe('serverTime & anti-cheat clock offset', () => {
 
   it('formats countdowns cleanly in Vietnamese', () => {
     expect(formatCountdown(0)).toBe('Sẵn sàng!');
-    expect(formatCountdown(45)).toBe('45s');
-    expect(formatCountdown(125)).toBe('2p 05s');
-    expect(formatCountdown(3720)).toBe('1g 2p');
+    expect(formatCountdown(45)).toBe('45 giây');
+    expect(formatCountdown(135)).toBe('2 phút 15 giây');
+    expect(formatCountdown(120)).toBe('2 phút');
+    expect(formatCountdown(4500)).toBe('1 giờ 15 phút');
+    expect(formatCountdown(9000)).toBe('2 giờ 30 phút');
+    expect(formatCountdown(7200)).toBe('2 giờ');
   });
 
   it('computes pet stat decay identically to server SQL rules (awake)', () => {

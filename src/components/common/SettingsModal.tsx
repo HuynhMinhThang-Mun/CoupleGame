@@ -8,6 +8,19 @@ import { detectPlatform } from '@/platform/adapter';
 export const NotificationsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const notifications = useGameStore((s) => s.notifications);
   const markRead = useGameStore((s) => s.markNotificationRead);
+  const requestFocusPet = useGameStore((s) => s.requestFocusPet);
+
+  const handleOpenNotif = (n: (typeof notifications)[number]) => {
+    void markRead(n.id);
+    const petId = typeof n.metadata?.pet_id === 'string' ? n.metadata.pet_id : undefined;
+    const rawCare = n.metadata?.care_action;
+    const careAction =
+      rawCare === 'feed' || rawCare === 'bathe' || rawCare === 'sleep' ? rawCare : undefined;
+    if (petId) {
+      requestFocusPet(petId, careAction);
+      onClose();
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-3">
@@ -22,14 +35,19 @@ export const NotificationsModal: React.FC<{ onClose: () => void }> = ({ onClose 
           {notifications.map((n) => (
             <button
               key={n.id}
-              onClick={() => void markRead(n.id)}
+              onClick={() => handleOpenNotif(n)}
               className={`w-full text-left p-3 rounded-2xl border text-xs space-y-0.5 ${
                 n.is_read
                   ? 'bg-[var(--bg-surface-soft)] border-transparent opacity-75'
                   : 'bg-[var(--bg-surface)] border-[var(--accent-pink)]'
               }`}
             >
-              <p className="font-extrabold">{n.title_vi}</p>
+              <p className="font-extrabold flex items-center justify-between gap-2">
+                <span>{n.title_vi}</span>
+                {typeof n.metadata?.pet_id === 'string' && (
+                  <span className="text-[10px] font-bold text-[var(--accent-pink)]">Xem bé →</span>
+                )}
+              </p>
               <p className="text-[var(--text-secondary)]">{n.body_vi}</p>
               <p className="text-[10px] text-[var(--text-muted)]">
                 {new Date(n.created_at).toLocaleString('vi-VN')}
@@ -40,6 +58,9 @@ export const NotificationsModal: React.FC<{ onClose: () => void }> = ({ onClose 
             <p className="text-xs text-center text-[var(--text-muted)] py-8">Chưa có thông báo mới.</p>
           )}
         </div>
+        <p className="text-[10px] text-center text-[var(--text-muted)] pt-1 border-t border-[var(--border-soft)]">
+          Thông báo trong ứng dụng đồng bộ Realtime khi đang mở app. Thông báo nền khi đóng hẳn app cần cấu hình Web Push (miễn phí VAPID).
+        </p>
       </div>
     </div>
   );

@@ -105,6 +105,7 @@ interface GameStoreState {
   diaries: DiaryEntry[];
   questionAnswers: QuestionAnswer[];
   notifications: AppNotification[];
+  focusPetRequest: { petId: string; careAction?: 'feed' | 'bathe' | 'sleep'; ts: number } | null;
 
   // Catalog
   itemsById: Record<string, ItemCatalog>;
@@ -220,6 +221,11 @@ interface GameStoreState {
   deleteDiary: (id: string) => Promise<boolean>;
   answerQuestion: (questionId: string, answer: string) => Promise<boolean>;
   markNotificationRead: (id: string) => Promise<void>;
+  buyFishingRod: () => Promise<boolean>;
+  upgradeStorage: (storageType: 'silo' | 'barn') => Promise<boolean>;
+  syncPetCareAlerts: () => Promise<void>;
+  requestFocusPet: (petId: string, careAction?: 'feed' | 'bathe' | 'sleep') => void;
+  clearFocusPetRequest: () => void;
 }
 
 const THEME_KEY = 'tg-theme-mode';
@@ -332,6 +338,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   diaries: [],
   questionAnswers: [],
   notifications: [],
+  focusPetRequest: null,
 
   itemsById: {},
   items: [],
@@ -1719,6 +1726,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       { labelVi: 'Thả cần câu cá', pendingKey: 'fish:start' }
     );
     if (!res.ok || !res.data) return { ok: false, error: res.error };
+    if (res.data.couple) {
+      set({ couple: res.data.couple as Couple });
+    } else if (typeof res.data.fishing_rod_uses === 'number') {
+      set((s) => (s.couple ? { couple: { ...s.couple, fishing_rod_uses: res.data!.fishing_rod_uses as number } } : {}));
+    }
     const sessionId = String(res.data.session_id ?? '');
     const biteAt = Date.parse(String(res.data.bite_ready_at ?? ''));
     const srvNow = Date.parse(String(res.data.server_time ?? ''));
@@ -1999,5 +2011,62 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     set((s) => ({
       notifications: s.notifications.map((n) => (n.id === id ? { ...n, is_read: true } : n)),
     }));
+  },
+
+  buyFishingRod: async () => {
+    const cid = get().couple?.id;
+    if (!cid) return false;
+    const res = await get().runRpc(
+      'buy_fishing_rod',
+      { p_couple_id: cid },
+      { labelVi: 'Mua cần câu gỗ', pendingKey: 'buy:fishing_rod' }
+    );
+    if (res.ok) {
+      const uses = Number((res.data?.fishing_rod_uses as number | undefined) ?? get().couple?.fishing_rod_uses ?? 5);
+      get().pushToast('success', `🎣 Đã mua Cần Câu Gỗ! Còn ${uses} lượt câu.`);
+    }
+    return res.ok;
+  },
+
+  upgradeStorage: async (storageType) => {
+    const cid = get().couple?.id;
+    if (!cid) return false;
+    const res = await get().runRpc(
+      'upgrade_storage',
+      { p_couple_id: cid, p_storage_type: storageType },
+      { labelVi: storageType === 'silo' ? 'Nâng cấp Silo' : 'Nâng cấp Kho Nông Trại', pendingKey: `upgrade_storage:${storageType}` }
+    );
+    if (res.ok) {
+      const cap = Number(res.data?.new_capacity ?? 0);
+      get().pushToast(
+        'success',
+        storageType === 'silo'
+          ? `🌾 Đã nâng cấp Silo lên ${cap} chỗ!`
+          : `🏚️ Đã nâng cấp Kho Nông Trại lên ${cap} chỗ!`
+      );
+    }
+    return res.ok;
+  },
+
+  syncPetCareAlerts: async () => {
+    const sb = getSupabase();
+    const cid = get().couple?.id;
+    if (!sb || !cid || !isOnline() || get().demoMode) return;
+    try {
+      const { error } = await sb.rpc('sync_pet_care_alerts', { p_couple_id: cid });
+      if (error && !isMissingRpcError(error) && !isNetworkError(error)) {
+        console.warn('[syncPetCareAlerts]', error.message);
+      }
+    } catch (err) {
+      if (!isNetworkError(err)) console.warn('[syncPetCareAlerts]', err);
+    }
+  },
+
+  requestFocusPet: (petId, careAction) => {
+    set({ activeTab: 'world', focusPetRequest: { petId, careAction, ts: Date.now() } });
+  },
+
+  clearFocusPetRequest: () => {
+    set({ focusPetRequest: null });
   },
 }));

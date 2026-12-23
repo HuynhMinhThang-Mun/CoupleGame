@@ -18,6 +18,7 @@ export interface Couple {
   streak_count: number;
   last_streak_date: string | null;
   house_theme: string;
+  fishing_rod_uses?: number;
   created_by: string;
   created_at: string;
   updated_at: string;
@@ -62,6 +63,11 @@ export interface Pet {
   world_y?: number | null;
   facing?: 'left' | 'right' | 'up' | 'down';
   current_action?: string | null;
+  alert_state?: {
+    hunger_alerted?: boolean;
+    hygiene_alerted?: boolean;
+    energy_alerted?: boolean;
+  };
 }
 
 export interface Farm {
@@ -71,6 +77,8 @@ export interface Farm {
   level: number;
   unlocked_plots: number;
   barn_capacity: number;
+  silo_level?: number;
+  storage_barn_level?: number;
   total_harvests: number;
 }
 
@@ -278,6 +286,7 @@ export interface AppNotification {
   title_vi: string;
   body_vi: string;
   is_read: boolean;
+  metadata?: Record<string, unknown>;
   created_at: string;
 }
 

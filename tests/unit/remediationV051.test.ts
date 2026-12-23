@@ -369,20 +369,25 @@ describe('Remediation v0.5.1 — Persistence, Queue Isolation & RPC Behavior', (
     expect(useGameStore.getState().couple?.coins).toBe(285);
   });
 
-  it('keeps client fishing catalog weights & rewards aligned with migration 0010', () => {
+  it('keeps client fishing catalog weights & rewards aligned with latest migration (0012)', () => {
     const mig0010 = fs.readFileSync(
       path.resolve('supabase/migrations/20261223000010_audit_security_fixes.sql'),
       'utf8'
     );
+    const mig0012 = fs.readFileSync(
+      path.resolve('supabase/migrations/20261224000012_v07_gameplay_refinement.sql'),
+      'utf8'
+    );
     const totalWeightX10 = FISH_CATALOG.reduce((sum, f) => sum + Math.round(f.weight * 10), 0);
     expect(totalWeightX10).toBe(1013);
-    expect(mig0010).toContain('public._csprng_unit() * 1013.0');
+    expect(mig0012).toContain('public._csprng_unit() * 1013.0');
     expect(mig0010).not.toMatch(/\b(drop table|truncate|delete from|drop column)\b/i);
+    expect(mig0012).not.toMatch(/\b(drop table|truncate|delete from|drop column)\b/i);
 
     for (const fish of FISH_CATALOG) {
-      expect(mig0010).toContain(`v_fish_id := '${fish.id}';`);
-      expect(mig0010).toContain(`v_base_coins := ${fish.sellPrice};`);
-      expect(mig0010).toContain(`v_base_xp := ${fish.xpReward};`);
+      expect(mig0012).toContain(`v_fish_id := '${fish.id}';`);
+      expect(mig0012).toContain(`v_base_coins := ${fish.sellPrice};`);
+      expect(mig0012).toContain(`v_base_xp := ${fish.xpReward};`);
     }
   });
 });

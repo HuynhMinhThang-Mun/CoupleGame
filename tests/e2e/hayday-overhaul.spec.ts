@@ -40,24 +40,25 @@ test.describe('Together Garden v0.6.0 — Hay Day Overhaul E2E', () => {
     );
     expect(overflow).toBe(false);
 
-    // 2. Test Drag-to-Seed Brush & Harvest Brush (no console errors / camera conflicts)
+    // 2. Test v0.7 Farm Tool Station tray (Harvest Brush & Seed Brush) + no camera conflicts
     const box = await canvas.boundingBox();
     expect(box).not.toBeNull();
     if (box) {
-      // Activate Harvest Brush
-      const harvestBtn = page.getByRole('button', { name: 'Công cụ thu hoạch' });
-      await harvestBtn.click();
+      // Open Farm Tool Station tray
+      await page.getByRole('button', { name: /Trạm dụng cụ/i }).click();
+      await expect(page.getByText(/Trạm Dụng Cụ Nông Trại/i)).toBeVisible();
+
+      // Activate Harvest Brush (Liềm)
+      await page.getByRole('button', { name: /Liềm/i }).click();
       await page.waitForTimeout(350);
-      // Swipe across center farm area
       await page.mouse.move(box.x + box.width * 0.35, box.y + box.height * 0.45);
       await page.mouse.down();
       await page.mouse.move(box.x + box.width * 0.65, box.y + box.height * 0.55, { steps: 10 });
       await page.mouse.up();
       await page.waitForTimeout(250);
 
-      // Activate Seed Brush
-      const seedBtn = page.getByRole('button', { name: 'Công cụ gieo hạt' });
-      await seedBtn.click();
+      // Select wheat seed packet & sweep across plots
+      await page.getByRole('button', { name: /🌾/ }).first().click();
       await page.waitForTimeout(350);
       await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.45);
       await page.mouse.down();
@@ -65,9 +66,17 @@ test.describe('Together Garden v0.6.0 — Hay Day Overhaul E2E', () => {
       await page.mouse.up();
       await page.waitForTimeout(250);
 
-      // Return to Select mode
-      await page.getByRole('button', { name: 'Công cụ chọn' }).click();
+      // Return to camera mode and close station tray
+      await page.getByRole('button', { name: 'Xong' }).click();
+      await page.getByRole('button', { name: 'Đóng trạm' }).click();
     }
+
+    // 2b. Verify v0.7 Kho Nông Trại & Silo modal + Fishing rod counter
+    await expect(page.getByRole('button', { name: /Câu cá \(5\)/i })).toBeVisible();
+    await page.getByRole('button', { name: 'Kho Nông Trại' }).click();
+    await expect(page.getByText(/Kho Nông Trại & Silo/i)).toBeVisible();
+    await expect(page.getByText(/Silo \(Hạt giống & Nông sản\)/i)).toBeVisible();
+    await page.getByRole('button', { name: 'Đóng kho' }).click();
 
     // 3. Open Shop -> Build tab -> Buy a garden building -> Enter placement ghost mode
     await page.locator('button:has(svg.lucide-shopping-bag)').first().click();

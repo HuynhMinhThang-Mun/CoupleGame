@@ -1,88 +1,138 @@
 import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   ANIMAL_ECONOMY,
   ANIMAL_PEN_CATALOG,
   CROP_ECONOMY,
   FACTORY_ECONOMY,
+  FISHING_ROD_COST,
+  FISHING_ROD_MAX_USES,
+  FISHING_ROD_USES_PER_BUY,
+  PET_ALERT_THRESHOLDS,
   computeOrderReward,
   computeStorageSummary,
+  generateBalancedOrder,
   getBarnCapacity,
   getPenForSpecies,
   getPlotUnlockCost,
   getProgressionTier,
   getSiloCapacity,
   getStorageUpgradeCost,
+  simulate24HourEconomy,
   xpNeededForLevel,
 } from '@/game/core/economyConfig';
+import { DEMO_ITEMS } from '@/game/core/demoWorld';
 
-describe('P3 — Economy & Progression Simulation (Early / Mid / Late)', () => {
-  it('guarantees sustainable crop loops (never soft-locks via seed return)', () => {
+describe('v0.7 — Economy, Times, Fishing Rod, Orders & Storage Verification', () => {
+  it('enforces requested Live Mode crop growth times (2m .. 120m) & no seed-duplication loop', () => {
+    const expectedSeconds: Record<string, number> = {
+      wheat: 120,
+      corn: 300,
+      carrot: 480,
+      radish: 600,
+      soybean: 720,
+      strawberry: 1200,
+      sugarcane: 1800,
+      tomato: 2400,
+      sunflower: 3600,
+      tulip: 5400,
+      pumpkin: 7200,
+    };
     for (const crop of CROP_ECONOMY) {
-      expect(crop.seedReturnMin).toBeGreaterThanOrEqual(1);
-      expect(crop.yieldMin).toBeGreaterThanOrEqual(2);
-      // Even without seed return, selling 1 harvest exceeds seed cost
-      expect(crop.cropSellPrice * crop.yieldMin).toBeGreaterThan(crop.seedPrice);
+      expect(crop.growthSecondsLive).toBe(expectedSeconds[crop.id]);
       expect(crop.growthSecondsLive).toBeGreaterThan(crop.growthSecondsDemo);
+      // Strictly 1 seed back: no duplication loop, no soft-lock at 0 coins!
+      expect(crop.seedReturnMin).toBe(1);
+      expect(crop.seedReturnMax).toBe(1);
+      expect(crop.yieldMin).toBeGreaterThanOrEqual(2);
+      expect(crop.cropSellPrice * crop.yieldMin).toBeGreaterThan(crop.seedPrice);
       expect(crop.xpReward).toBeGreaterThan(0);
     }
   });
 
-  it('orders Early, Mid, and Late tiers with rising prices & growth times', () => {
-    const earlyWheat = CROP_ECONOMY.find((c) => c.id === 'wheat')!;
-    const midSugar = CROP_ECONOMY.find((c) => c.id === 'sugarcane')!;
-    const latePumpkin = CROP_ECONOMY.find((c) => c.id === 'pumpkin')!;
-
-    expect(earlyWheat.tier).toBe('early');
-    expect(midSugar.tier).toBe('mid');
-    expect(latePumpkin.tier).toBe('late');
-
-    expect(midSugar.seedPrice).toBeGreaterThan(earlyWheat.seedPrice);
-    expect(latePumpkin.seedPrice).toBeGreaterThan(midSugar.seedPrice);
-    expect(midSugar.growthSecondsLive).toBeGreaterThan(earlyWheat.growthSecondsLive);
-    expect(latePumpkin.growthSecondsLive).toBeGreaterThan(midSugar.growthSecondsLive);
-    expect(xpNeededForLevel(8)).toBeGreaterThan(xpNeededForLevel(4));
-    expect(xpNeededForLevel(4)).toBeGreaterThan(xpNeededForLevel(1));
+  it('enforces requested Live Mode animal production times (15m .. 55m)', () => {
+    expect(ANIMAL_ECONOMY.chicken.productionSecondsLive).toBe(900);
+    expect(ANIMAL_ECONOMY.duck.productionSecondsLive).toBe(1200);
+    expect(ANIMAL_ECONOMY.cow.productionSecondsLive).toBe(1800);
+    expect(ANIMAL_ECONOMY.sheep.productionSecondsLive).toBe(2400);
+    expect(ANIMAL_ECONOMY.goat.productionSecondsLive).toBe(2700);
+    expect(ANIMAL_ECONOMY.pig.productionSecondsLive).toBe(3300);
   });
 
-  it('simulates multi-cycle play proving players cannot buy everything after 1-2 harvests', () => {
-    const totalMidLateBuildCost =
+  it('simulates 24h Early / Mid / Late gameplay without runaway inflation or soft-lock', () => {
+    const early = simulate24HourEconomy('early');
+    const mid = simulate24HourEconomy('mid');
+    const late = simulate24HourEconomy('late');
+
+    expect(early.netCoins).toBeGreaterThan(0);
+    expect(mid.netCoins).toBeGreaterThan(early.netCoins);
+    expect(late.netCoins).toBeGreaterThan(mid.netCoins);
+
+    // Early players cannot afford all mid/late factories from 2 wheat harvests
+    const totalFactories =
       FACTORY_ECONOMY.bakery.buildCost +
       FACTORY_ECONOMY.dairy.buildCost +
       FACTORY_ECONOMY.jam.buildCost;
-
-    // 2 early harvests of 4 wheat plots (yield 2..3 each)
-    const twoWheatHarvestsCoins = 2 * 4 * (CROP_ECONOMY[0]!.cropSellPrice * 2);
-    expect(twoWheatHarvestsCoins).toBeLessThan(totalMidLateBuildCost);
+    const twoWheatHarvests = 2 * 4 * (CROP_ECONOMY[0]!.cropSellPrice * 2);
+    expect(twoWheatHarvests).toBeLessThan(totalFactories);
     expect(getProgressionTier(2)).toBe('early');
     expect(getProgressionTier(5)).toBe('mid');
     expect(getProgressionTier(9)).toBe('late');
-
-    // Truck orders reward meaningfully more than raw selling
-    const rawOrderValue = 100;
-    const rawOrder = computeOrderReward(rawOrderValue, 2, false);
-    const craftedOrder = computeOrderReward(rawOrderValue, 5, true);
-    expect(rawOrder.coins).toBeGreaterThan(rawOrderValue * 1.25);
-    expect(craftedOrder.coins).toBeGreaterThan(rawOrder.coins);
-    expect(craftedOrder.hearts).toBeGreaterThan(rawOrder.hearts);
+    expect(xpNeededForLevel(8)).toBeGreaterThan(xpNeededForLevel(4));
   });
 
-  it('assigns every farm animal species to its dedicated separate pen habitat', () => {
+  it('generates level-scaled multi-condition NPC orders without duplicate or locked items', () => {
+    const fullCatalog = [
+      ...DEMO_ITEMS,
+      { id: 'crop_pumpkin', category: 'crop', sell_price: 72, unlock_level: 8 },
+      { id: 'craft_cake', category: 'crafted', sell_price: 110, unlock_level: 4 },
+      { id: 'craft_cheese', category: 'crafted', sell_price: 88, unlock_level: 5 },
+      { id: 'craft_bread', category: 'crafted', sell_price: 48, unlock_level: 2 },
+    ];
+
+    const earlyOrder = generateBalancedOrder(2, fullCatalog, () => 0.5, 1);
+    expect(earlyOrder.requirements.length).toBe(2);
+    expect(new Set(earlyOrder.requirements.map((r) => r.item_id)).size).toBe(earlyOrder.requirements.length);
+
+    const midOrder = generateBalancedOrder(5, fullCatalog, () => 0.5, 2);
+    expect(midOrder.requirements.length).toBeGreaterThanOrEqual(2);
+    expect(midOrder.requirements.length).toBeLessThanOrEqual(4);
+    expect(new Set(midOrder.requirements.map((r) => r.item_id)).size).toBe(midOrder.requirements.length);
+
+    const lateOrder = generateBalancedOrder(9, fullCatalog, () => 0.9, 3);
+    expect(lateOrder.requirements.length).toBeGreaterThanOrEqual(3);
+    expect(lateOrder.requirements.length).toBeLessThanOrEqual(5);
+    expect(new Set(lateOrder.requirements.map((r) => r.item_id)).size).toBe(lateOrder.requirements.length);
+
+    // Every requested item must be unlocked and in catalog
+    const itemMap = new Map(fullCatalog.map((i) => [i.id, i]));
+    for (const req of earlyOrder.requirements) {
+      expect(itemMap.get(req.item_id)?.unlock_level ?? 99).toBeLessThanOrEqual(2);
+    }
+
+    // Complexity & crafted items reward meaningfully more
+    const r2 = computeOrderReward(100, 2, false, 2);
+    const r5 = computeOrderReward(100, 8, true, 5);
+    expect(r5.coins).toBeGreaterThan(r2.coins);
+    expect(r5.hearts).toBeGreaterThan(r2.hearts);
+  });
+
+  it('assigns every farm animal species to its dedicated pen and reusable collect tool', () => {
     expect(ANIMAL_PEN_CATALOG.map((p) => p.id)).toEqual([
       'chicken_coop',
       'cow_pasture',
       'sheep_pasture',
       'pig_pasture',
     ]);
-    expect(getPenForSpecies('chicken').id).toBe('chicken_coop');
-    expect(getPenForSpecies('duck').id).toBe('chicken_coop');
-    expect(getPenForSpecies('cow').id).toBe('cow_pasture');
-    expect(getPenForSpecies('sheep').id).toBe('sheep_pasture');
-    expect(getPenForSpecies('goat').id).toBe('sheep_pasture');
-    expect(getPenForSpecies('pig').id).toBe('pig_pasture');
+    expect(getPenForSpecies('chicken').collectTool).toBe('collect_egg');
+    expect(getPenForSpecies('cow').collectTool).toBe('collect_milk');
+    expect(getPenForSpecies('sheep').collectTool).toBe('collect_wool');
+    expect(getPenForSpecies('pig').collectTool).toBe('collect_pork');
     expect(ANIMAL_ECONOMY.pig.productItemId).toBe('prod_pork');
   });
 
-  it('computes Silo/Barn storage usage and upgrade costs accurately', () => {
+  it('validates Silo/Barn storage separation, fishing rod limits, and alert thresholds', () => {
     const summary = computeStorageSummary(
       { seed_wheat: 10, crop_wheat: 12, prod_egg: 5, craft_bread: 3, deco_sofa_cloud: 2 },
       [
@@ -103,5 +153,27 @@ describe('P3 — Economy & Progression Simulation (Early / Mid / Late)', () => {
     expect(getBarnCapacity(2)).toBeGreaterThan(getBarnCapacity(1));
     expect(getPlotUnlockCost(8)).toBeGreaterThan(getPlotUnlockCost(4));
     expect(getStorageUpgradeCost(3)).toBeGreaterThan(getStorageUpgradeCost(1));
+
+    expect(FISHING_ROD_COST).toBe(60);
+    expect(FISHING_ROD_USES_PER_BUY).toBe(5);
+    expect(FISHING_ROD_MAX_USES).toBe(20);
+    expect(PET_ALERT_THRESHOLDS.hunger).toBe(25);
+    expect(PET_ALERT_THRESHOLDS.hygiene).toBe(25);
+    expect(PET_ALERT_THRESHOLDS.energy).toBe(20);
+  });
+
+  it('verifies migration 0012 contains server-side guards for rod, storage, alerts & orders', () => {
+    const sqlPath = path.join(process.cwd(), 'supabase/migrations/20261224000012_v07_gameplay_refinement.sql');
+    const sql = fs.readFileSync(sqlPath, 'utf8');
+    expect(sql).toMatch(/NO_FISHING_ROD/);
+    expect(sql).toMatch(/buy_fishing_rod/);
+    expect(sql).toMatch(/fishing_rod_uses/);
+    expect(sql).toMatch(/BARN_FULL_STORAGE/);
+    expect(sql).toMatch(/SILO_FULL/);
+    expect(sql).toMatch(/upgrade_storage/);
+    expect(sql).toMatch(/sync_pet_care_alerts/);
+    expect(sql).toMatch(/_generate_balanced_order/);
+    expect(sql).not.toMatch(/\bdrop\s+table\b/i);
+    expect(sql).not.toMatch(/\btruncate\b/i);
   });
 });

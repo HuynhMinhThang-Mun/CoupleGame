@@ -40,7 +40,7 @@ import { NavigationGrid, type WorldCollider } from '../pathfinding/NavigationGri
 import { PetEntity } from '../pets/PetEntity';
 import { buildYardTerrainTexture } from '../world/TerrainGenerator';
 import { soundEngine } from '../audio/SoundEngine';
-import { computeDisplayPetStats, getRemainingSeconds } from '@/lib/serverTime';
+import { computeDisplayPetStats, formatCountdown, getRemainingSeconds } from '@/lib/serverTime';
 import { resolvePetSpawnPosition } from '../core/worldPersistence';
 import type { FarmAnimal, FarmPlot } from '@/types/game';
 
@@ -73,9 +73,22 @@ interface PlacedBuildingVisual {
   shadow: Phaser.GameObjects.Ellipse;
   fenceGfx?: Phaser.GameObjects.Graphics;
   sails?: Phaser.GameObjects.Image;
+  careStation?: Phaser.GameObjects.Image;
   label: Phaser.GameObjects.Text;
   badge?: Phaser.GameObjects.Text;
   smokeTimer: number;
+}
+
+interface GroundDropVisual {
+  animalId: string;
+  penId: PenId;
+  productItemId: string;
+  readyKey: string;
+  x: number;
+  y: number;
+  sprite: Phaser.GameObjects.Image;
+  shadow: Phaser.GameObjects.Ellipse;
+  badge: Phaser.GameObjects.Text;
 }
 
 interface PlacementState {
@@ -126,13 +139,13 @@ const CROP_TEX_MAP: Record<string, string> = {
 };
 
 const PRODUCT_TEX_MAP: Record<string, string> = {
-  prod_egg: 'animal_chicken',
-  prod_duck_egg: 'animal_duck',
-  prod_milk: 'animal_cow',
-  prod_wool: 'animal_sheep',
-  prod_goat_milk: 'animal_goat',
-  prod_pork: 'animal_pig',
-  prod_truffle: 'animal_pig',
+  prod_egg: 'drop_egg',
+  prod_duck_egg: 'drop_duck_egg',
+  prod_milk: 'drop_milk',
+  prod_wool: 'drop_wool',
+  prod_goat_milk: 'drop_goat_milk',
+  prod_pork: 'drop_pork',
+  prod_truffle: 'drop_pork',
 };
 
 export class YardScene extends Phaser.Scene {
@@ -142,6 +155,7 @@ export class YardScene extends Phaser.Scene {
   private objectSprites = new Map<string, Phaser.GameObjects.Image>();
   private plotVisuals = new Map<number, PlotVisual>();
   private animalVisuals = new Map<string, AnimalVisual>();
+  private dropVisuals = new Map<string, GroundDropVisual>();
   private buildingVisuals = new Map<string, PlacedBuildingVisual>();
   private gridOverlayGfx: Phaser.GameObjects.Graphics | null = null;
   private placement: PlacementState | null = null;
@@ -585,6 +599,29 @@ export class YardScene extends Phaser.Scene {
       children.push(badge);
     }
 
+    // Mini Animal Care Station placed near each pen's front-left gate
+    let careStation: Phaser.GameObjects.Image | undefined;
+    if (isPen && penDef) {
+      careStation = this.add
+        .image(-item.footprintW * 0.5 + 34, item.footprintH * 0.5 - 16, 'prop_care_station')
+        .setOrigin(0.5, 0.92)
+        .setScale(0.95);
+      careStation.setInteractive({ useHandCursor: true });
+      careStation.on(
+        Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
+        (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
+          if (this.isPointerOverHud(pointer) || pointer.getDistance() > 14) return;
+          if (this.placement || this.buildEditMode) return;
+          event.stopPropagation();
+          soundEngine.unlock();
+          soundEngine.playTap();
+          if (careStation) this.pulseSprite(careStation);
+          engineEvents.emit('station:open', { kind: 'pen', penId: penDef.id });
+        }
+      );
+      children.push(careStation);
+    }
+
     container.add(children);
     container.setDepth(isPen ? item.worldY - 68 : item.worldY + 18);
 
@@ -616,14 +653,14 @@ export class YardScene extends Phaser.Scene {
             engineEvents.emit('factory:open', { factoryId: fId });
           }
         } else if (latest.category === 'pen') {
-          engineEvents.emit('farmShop:open', { tab: 'animals' });
+          engineEvents.emit('station:open', { kind: 'pen', penId: latest.buildingKey });
         } else {
           engineEvents.emit('toast', { kind: 'info', text: `${latest.nameVi} — bật "Sắp xếp" để di chuyển tự do!` });
         }
       }
     );
 
-    return { item, container, sprite, shadow, fenceGfx, sails, label, badge, smokeTimer: 0 };
+    return { item, container, sprite, shadow, fenceGfx, sails, careStation, label, badge, smokeTimer: 0 };
   }
 
   private drawPenHabitat(
@@ -684,6 +721,8 @@ export class YardScene extends Phaser.Scene {
         av.shadow.setPosition(clamped.x, clamped.y + 2).setDepth(clamped.y - 2);
         av.badge.setPosition(clamped.x, clamped.y - 58).setDepth(clamped.y + 20);
       }
+      // Refresh ground drops so they follow the moved pen deterministically
+      if (this.latestSnapshot) this.syncGroundDrops(this.latestSnapshot.farmAnimals);
     }
   }
 
@@ -1041,11 +1080,17 @@ export class YardScene extends Phaser.Scene {
     }
   }
 
-  // Flying item juice toward storage crate!
-  private spawnFlyingItemToCrate(x: number, y: number, textureKey: string, labelText?: string): void {
-    const crate = this.objectSprites.get('farm_storage');
-    const tx = crate?.x ?? 1095;
-    const ty = (crate?.y ?? 1045) - 24;
+  // Flying item juice toward Silo crate or Barn Storage!
+  private spawnFlyingItemToCrate(
+    x: number,
+    y: number,
+    textureKey: string,
+    labelText?: string,
+    targetObjId: 'farm_storage' | 'barn_storage' = 'farm_storage'
+  ): void {
+    const crate = this.objectSprites.get(targetObjId) ?? this.objectSprites.get('farm_storage');
+    const tx = crate?.x ?? (targetObjId === 'barn_storage' ? 1735 : 1095);
+    const ty = (crate?.y ?? (targetObjId === 'barn_storage' ? 965 : 1145)) - 28;
     if (this.textures.exists(textureKey)) {
       const icon = this.add.image(x, y - 16, textureKey).setScale(0.75).setDepth(2400);
       this.tweens.add({
@@ -1178,6 +1223,42 @@ export class YardScene extends Phaser.Scene {
           animalId: animal.id,
           action: 'feed',
           feedItemId: pen.feedItemId,
+          silentBatch: true,
+        });
+        return;
+      }
+      return;
+    }
+
+    if (
+      tool === 'collect_egg' ||
+      tool === 'collect_milk' ||
+      tool === 'collect_wool' ||
+      tool === 'collect_pork'
+    ) {
+      for (const drop of this.dropVisuals.values()) {
+        if (Math.hypot(worldX - drop.x, worldY - drop.y) > 46) continue;
+        if (this.paintedIds.has(drop.animalId)) continue;
+        const animal = snap.farmAnimals.find((a) => a.id === drop.animalId);
+        if (!animal || !animal.product_ready_at || getRemainingSeconds(animal.product_ready_at) > 0) continue;
+        const pen = getPenForSpecies(animal.species);
+        if (pen.collectTool !== tool) continue;
+
+        this.paintedIds.add(drop.animalId);
+        this.paintedCount++;
+        soundEngine.playHarvest();
+        this.pulseSprite(drop.sprite);
+        this.spawnSparkleAt(drop.x, drop.y - 12);
+        this.spawnFlyingItemToCrate(
+          drop.x,
+          drop.y,
+          PRODUCT_TEX_MAP[animal.product_item_id] ?? 'drop_egg',
+          '+1',
+          'barn_storage'
+        );
+        engineEvents.emit('animal:interactRequest', {
+          animalId: animal.id,
+          action: 'collect',
           silentBatch: true,
         });
         return;
@@ -1315,6 +1396,10 @@ export class YardScene extends Phaser.Scene {
               water: 'water',
               feed_poultry: 'feed',
               feed_cattle: 'feed',
+              collect_egg: 'harvest',
+              collect_milk: 'harvest',
+              collect_wool: 'harvest',
+              collect_pork: 'harvest',
             };
             const act = actionMap[this.activeTool];
             if (act) engineEvents.emit('farm:toolResult', { action: act, count });
@@ -1411,6 +1496,30 @@ export class YardScene extends Phaser.Scene {
         } else if (tool === 'feed_poultry' || tool === 'feed_cattle') {
           this.brushCursor?.setFillStyle(0xf2a65a, 0.24).setStrokeStyle(2.5, 0xc76d1e, 0.9);
           this.cameras.main.pan(1450, 390, 340, 'Sine.easeOut', true);
+        } else if (tool === 'collect_egg') {
+          this.brushCursor?.setFillStyle(0xf7dc6f, 0.24).setStrokeStyle(2.5, 0xb7950b, 0.9);
+          this.cameras.main.pan(1280, 290, 320, 'Sine.easeOut', true);
+        } else if (tool === 'collect_milk') {
+          this.brushCursor?.setFillStyle(0x85c1e9, 0.24).setStrokeStyle(2.5, 0x2e86c1, 0.9);
+          this.cameras.main.pan(1632, 290, 320, 'Sine.easeOut', true);
+        } else if (tool === 'collect_wool') {
+          this.brushCursor?.setFillStyle(0xf5b7b1, 0.24).setStrokeStyle(2.5, 0xc0392b, 0.9);
+          this.cameras.main.pan(1280, 500, 320, 'Sine.easeOut', true);
+        } else if (tool === 'collect_pork') {
+          this.brushCursor?.setFillStyle(0xf1948a, 0.24).setStrokeStyle(2.5, 0xb03a2e, 0.9);
+          this.cameras.main.pan(1632, 500, 320, 'Sine.easeOut', true);
+        }
+      }),
+      uiEvents.on('pet:focus', ({ petId, careAction }) => {
+        const pet = this.pets.get(petId) ?? this.getActivePet();
+        if (!pet) return;
+        this.selectPet(pet.petId);
+        this.cameras.main.pan(pet.x, pet.y - 30, 380, 'Sine.easeOut', true);
+        this.spawnSparkleAt(pet.x, pet.y - 48);
+        if (careAction) {
+          if (careAction === 'feed') this.sendPetToObjectAndRun(pet, 'food_bowl', 'feed_quick');
+          else if (careAction === 'bathe') this.sendPetToObjectAndRun(pet, 'pet_bath', 'bathe_pet');
+          else if (careAction === 'sleep') this.sendPetToObjectAndRun(pet, 'pet_bed_yard', 'sleep_pet');
         }
       }),
       uiEvents.on('world:toggleBuildEdit', ({ enabled }) => {
@@ -1722,12 +1831,12 @@ export class YardScene extends Phaser.Scene {
       vis.badge.setVisible(true);
     } else if (progress < 0.42) {
       vis.crop.setTexture('crop_sprout').setScale(0.88);
-      vis.badge.setText(`${rem}s`);
+      vis.badge.setText(formatCountdown(rem));
       vis.badge.setStyle({ backgroundColor: 'rgba(92, 166, 116, 0.9)' });
       vis.badge.setVisible(true);
     } else {
       vis.crop.setTexture('crop_growing').setScale(0.94);
-      vis.badge.setText(`${rem}s`);
+      vis.badge.setText(formatCountdown(rem));
       vis.badge.setStyle({ backgroundColor: 'rgba(78, 156, 100, 0.94)' });
       vis.badge.setVisible(true);
     }
@@ -1751,7 +1860,7 @@ export class YardScene extends Phaser.Scene {
       const existing = this.animalVisuals.get(a.id);
       if (existing) {
         if (rem === 0) {
-          existing.badge.setText('Thu hoạch!');
+          existing.badge.setText('Có đồ thu hoạch!');
           existing.badge.setStyle({ backgroundColor: 'rgba(229, 94, 130, 0.95)' });
           existing.badge.setVisible(true);
         } else if (!a.product_ready_at) {
@@ -1759,7 +1868,7 @@ export class YardScene extends Phaser.Scene {
           existing.badge.setStyle({ backgroundColor: 'rgba(226, 155, 56, 0.92)' });
           existing.badge.setVisible(true);
         } else {
-          existing.badge.setText(`${rem}s`);
+          existing.badge.setText(formatCountdown(rem));
           existing.badge.setStyle({ backgroundColor: 'rgba(92, 166, 116, 0.85)' });
           existing.badge.setVisible(true);
         }
@@ -1817,7 +1926,13 @@ export class YardScene extends Phaser.Scene {
           const action = nowRem === 0 ? 'collect' : 'feed';
           if (action === 'collect') {
             soundEngine.playHarvest();
-            this.spawnFlyingItemToCrate(sprite.x, sprite.y, PRODUCT_TEX_MAP[fresh.product_item_id] ?? 'prop_crate', '+1');
+            this.spawnFlyingItemToCrate(
+              sprite.x,
+              sprite.y,
+              PRODUCT_TEX_MAP[fresh.product_item_id] ?? 'drop_egg',
+              '+1',
+              'barn_storage'
+            );
           } else {
             soundEngine.playEat();
           }
@@ -1840,6 +1955,149 @@ export class YardScene extends Phaser.Scene {
         targetX: pt.x,
         targetY: pt.y,
         waitMs: 1500 + Math.random() * 2500,
+      });
+    }
+
+    this.syncGroundDrops(animals);
+  }
+
+  /**
+   * Computes a deterministic, non-overlapping ground position inside a pen
+   * from `animal.id` + `product_ready_at` so BOTH partners see the exact same
+   * eggs/milk/wool/pork and reload never moves or duplicates them.
+   */
+  private getStableDropPosition(
+    animal: FarmAnimal,
+    penId: PenId,
+    usedSpots: Array<{ x: number; y: number }>
+  ): { x: number; y: number } {
+    const b = this.getPenBounds(penId);
+    const seedStr = `${animal.id}:${animal.product_ready_at ?? ''}`;
+    let hash = 2166136261;
+    for (let i = 0; i < seedStr.length; i++) {
+      hash ^= seedStr.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    const minX = b.x + 56;
+    const maxX = b.x + b.w - 36;
+    const minY = b.y + Math.max(70, b.h * 0.5);
+    const maxY = b.y + b.h - 24;
+    const spanX = Math.max(30, maxX - minX);
+    const spanY = Math.max(24, maxY - minY);
+
+    for (let attempt = 0; attempt < 16; attempt++) {
+      const h1 = Math.abs(Math.imul(hash + attempt * 2654435761, 1597334677)) >>> 0;
+      const h2 = Math.abs(Math.imul(hash ^ (attempt * 2246822519), 3266489917)) >>> 0;
+      const x = Math.round(minX + ((h1 % 1000) / 1000) * spanX);
+      const y = Math.round(minY + ((h2 % 1000) / 1000) * spanY);
+      const overlaps = usedSpots.some((u) => Math.hypot(u.x - x, u.y - y) < 34);
+      if (!overlaps) return { x, y };
+    }
+    // Clean grid fallback when pen is packed
+    const idx = usedSpots.length;
+    return {
+      x: minX + (idx % 4) * 38,
+      y: minY + Math.floor(idx / 4) * 28,
+    };
+  }
+
+  private syncGroundDrops(animals: FarmAnimal[]): void {
+    const activeReadyKeys = new Map<string, string>();
+    const penSpots = new Map<PenId, Array<{ x: number; y: number }>>();
+
+    for (const a of animals) {
+      if (a.product_ready_at && getRemainingSeconds(a.product_ready_at) === 0) {
+        activeReadyKeys.set(a.id, `${a.id}:${a.product_ready_at}`);
+      }
+    }
+
+    // Remove drops that were collected or no longer ready
+    for (const [id, vis] of this.dropVisuals) {
+      if (activeReadyKeys.get(id) !== vis.readyKey) {
+        vis.sprite.destroy();
+        vis.shadow.destroy();
+        vis.badge.destroy();
+        this.dropVisuals.delete(id);
+      } else {
+        const list = penSpots.get(vis.penId) ?? [];
+        list.push({ x: vis.x, y: vis.y });
+        penSpots.set(vis.penId, list);
+      }
+    }
+
+    // Spawn new stable drops for ready products
+    for (const a of animals) {
+      const readyKey = activeReadyKeys.get(a.id);
+      if (!readyKey || this.dropVisuals.has(a.id)) continue;
+
+      const pen = getPenForSpecies(a.species);
+      const used = penSpots.get(pen.id) ?? [];
+      const pt = this.getStableDropPosition(a, pen.id, used);
+      used.push(pt);
+      penSpots.set(pen.id, used);
+
+      const texKey = PRODUCT_TEX_MAP[a.product_item_id] ?? 'drop_egg';
+      const safeTex = this.textures.exists(texKey) ? texKey : 'prop_crate';
+
+      const shadow = this.add.ellipse(pt.x, pt.y + 4, 28, 9, 0x3a2a1d, 0.22).setDepth(pt.y - 3);
+      const sprite = this.add
+        .image(pt.x, pt.y, safeTex)
+        .setOrigin(0.5, 0.85)
+        .setScale(0.95)
+        .setDepth(pt.y + 4);
+      sprite.setInteractive({ useHandCursor: true });
+
+      const badge = this.add
+        .text(pt.x, pt.y - 30, pen.collectToolEmoji, {
+          fontFamily: 'Nunito, sans-serif',
+          fontSize: '12px',
+          backgroundColor: 'rgba(255, 250, 240, 0.92)',
+          padding: { x: 4, y: 1 },
+        })
+        .setOrigin(0.5, 0.5)
+        .setDepth(pt.y + 18);
+
+      // Gentle alive bobbing sparkle
+      this.tweens.add({
+        targets: [sprite, badge],
+        y: '-=4',
+        duration: 900,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+
+      sprite.on(
+        Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
+        (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
+          if (this.isPointerOverHud(pointer) || pointer.getDistance() > 14) return;
+          if (this.placement || this.buildEditMode || this.activeTool !== 'select') return;
+          event.stopPropagation();
+          soundEngine.unlock();
+          const fresh = this.latestSnapshot?.farmAnimals.find((x) => x.id === a.id);
+          if (!fresh || !fresh.product_ready_at || getRemainingSeconds(fresh.product_ready_at) > 0) return;
+
+          soundEngine.playHarvest();
+          this.pulseSprite(sprite);
+          this.spawnSparkleAt(pt.x, pt.y - 12);
+          this.spawnFlyingItemToCrate(pt.x, pt.y, safeTex, '+1', 'barn_storage');
+          engineEvents.emit('animal:interactRequest', {
+            animalId: fresh.id,
+            action: 'collect',
+          });
+        }
+      );
+
+      this.dropVisuals.set(a.id, {
+        animalId: a.id,
+        penId: pen.id,
+        productItemId: a.product_item_id,
+        readyKey,
+        x: pt.x,
+        y: pt.y,
+        sprite,
+        shadow,
+        badge,
       });
     }
   }
@@ -1969,6 +2227,15 @@ export class YardScene extends Phaser.Scene {
     if (!pet) return;
     if (this.isBathingActive) {
       engineEvents.emit('toast', { kind: 'info', text: 'Chờ bé tắm xong đã nhé!' });
+      return;
+    }
+    const rodUses = this.latestSnapshot?.couple?.fishing_rod_uses ?? 0;
+    if (rodUses <= 0) {
+      engineEvents.emit('toast', {
+        kind: 'error',
+        text: 'Cần câu đã hết lượt! Hãy mua Cần Câu Gỗ mới tại Cửa Hàng Nông Trại.',
+      });
+      engineEvents.emit('farmShop:open', { tab: 'fish' });
       return;
     }
     this.cleanupFishingVisuals();
@@ -2197,6 +2464,15 @@ export class YardScene extends Phaser.Scene {
       engineEvents.emit('toast', { kind: 'info', text: 'Chờ bé tắm xong đã nhé!' });
       return;
     }
+    const rodUses = this.latestSnapshot?.couple?.fishing_rod_uses ?? 0;
+    if (rodUses <= 0) {
+      engineEvents.emit('toast', {
+        kind: 'error',
+        text: 'Cần câu đã hết lượt! Hãy mua Cần Câu Gỗ mới tại Cửa Hàng Nông Trại.',
+      });
+      engineEvents.emit('farmShop:open', { tab: 'fish' });
+      return;
+    }
     const pet = this.getActivePet();
     if (!pet) return;
 
@@ -2308,6 +2584,8 @@ export class YardScene extends Phaser.Scene {
     else if (actionId === 'open_animals') engineEvents.emit('farmShop:open', { tab: 'animals' });
     else if (actionId === 'open_shop') engineEvents.emit('farmShop:open', { tab: 'seeds' });
     else if (actionId === 'open_decor_shop') engineEvents.emit('farmShop:open', { tab: 'decor' });
+    else if (actionId === 'open_farm_station') engineEvents.emit('station:open', { kind: 'farm' });
+    else if (actionId === 'open_storage') engineEvents.emit('storage:open', undefined);
     else if (actionId === 'open_bag') engineEvents.emit('modal:open', { modal: 'bag' });
     else if (actionId === 'open_couple') engineEvents.emit('modal:open', { modal: 'couple' });
     else if (actionId === 'pick_food') engineEvents.emit('modal:open', { modal: 'food_picker', targetId: this.selectedPetId ?? undefined });

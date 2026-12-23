@@ -15,6 +15,7 @@ import {
   type YardPlacedDecor,
 } from './catalogV3';
 import { createStarterWorldBuildings, type WorldBuildingItem } from './placementGrid';
+import { generateBalancedOrder } from './economyConfig';
 
 /**
  * Local sandbox/demo snapshot ONLY used when the user explicitly enters
@@ -29,6 +30,8 @@ export interface DemoWorldState {
   pets: Pet[];
   farmPlots: FarmPlot[];
   farmAnimals: FarmAnimal[];
+  siloLevel?: number;
+  barnLevel?: number;
   inventories: Record<string, number>;
   decorations: Decoration[];
   items: ItemCatalog[];
@@ -42,26 +45,27 @@ export interface DemoWorldState {
 }
 
 export const DEMO_ITEMS: ItemCatalog[] = [
-  { id: 'seed_strawberry', name_vi: 'Hạt Dâu Tây', category: 'seed', buy_price: 15, sell_price: 0, unlock_level: 1, description_vi: 'Cây dâu ngọt hồng, lớn nhanh.', sort_order: 10 },
-  { id: 'seed_carrot', name_vi: 'Hạt Cà Rốt', category: 'seed', buy_price: 12, sell_price: 0, unlock_level: 1, description_vi: 'Cà rốt giòn cam rực rỡ.', sort_order: 11 },
-  { id: 'seed_wheat', name_vi: 'Hạt Lúa Mì', category: 'seed', buy_price: 10, sell_price: 0, unlock_level: 1, description_vi: 'Nguyên liệu làm bánh thơm.', sort_order: 12 },
-  { id: 'seed_corn', name_vi: 'Hạt Ngô Vàng', category: 'seed', buy_price: 11, sell_price: 0, unlock_level: 1, description_vi: 'Ngô ngọt chín vàng, làm cám gà.', sort_order: 13 },
-  { id: 'seed_soybean', name_vi: 'Hạt Đậu Nành', category: 'seed', buy_price: 16, sell_price: 0, unlock_level: 1, description_vi: 'Đậu nành bổ dưỡng cho đàn vật nuôi.', sort_order: 14 },
-  { id: 'seed_sugarcane', name_vi: 'Giống Mía Ngọt', category: 'seed', buy_price: 20, sell_price: 0, unlock_level: 2, description_vi: 'Mía ngọt dùng ép đường trong xưởng mứt.', sort_order: 15 },
-  { id: 'seed_sunflower', name_vi: 'Hạt Hướng Dương', category: 'seed', buy_price: 30, sell_price: 0, unlock_level: 2, description_vi: 'Đóa hoa mang nắng ấm.', sort_order: 16 },
-  { id: 'crop_strawberry', name_vi: 'Dâu Tây', category: 'crop', buy_price: 0, sell_price: 28, unlock_level: 1, description_vi: 'Dâu tây chín đỏ ngọt ngào.', sort_order: 30 },
-  { id: 'crop_carrot', name_vi: 'Cà Rốt', category: 'crop', buy_price: 0, sell_price: 22, unlock_level: 1, description_vi: 'Cà rốt tươi ngon vừa nhổ.', sort_order: 31 },
-  { id: 'crop_wheat', name_vi: 'Lúa Mì', category: 'crop', buy_price: 0, sell_price: 18, unlock_level: 1, description_vi: 'Bông lúa mì vàng óng.', sort_order: 32 },
-  { id: 'crop_corn', name_vi: 'Ngô Vàng', category: 'crop', buy_price: 0, sell_price: 20, unlock_level: 1, description_vi: 'Bắp ngô vàng ươm thơm ngọt.', sort_order: 33 },
-  { id: 'crop_soybean', name_vi: 'Đậu Nành', category: 'crop', buy_price: 0, sell_price: 28, unlock_level: 1, description_vi: 'Hạt đậu nành tươi mẩy.', sort_order: 34 },
-  { id: 'crop_sugarcane', name_vi: 'Mía Ngọt', category: 'crop', buy_price: 0, sell_price: 36, unlock_level: 2, description_vi: 'Khúc mía mọng nước ngọt lành.', sort_order: 35 },
-  { id: 'crop_sunflower', name_vi: 'Hướng Dương', category: 'crop', buy_price: 0, sell_price: 45, unlock_level: 2, description_vi: 'Hoa hướng dương rực rỡ.', sort_order: 36 },
-  { id: 'prod_egg', name_vi: 'Trứng Gà Tươi', category: 'animal_product', buy_price: 0, sell_price: 32, unlock_level: 1, description_vi: 'Trứng gà vàng ươm.', sort_order: 50 },
-  { id: 'prod_duck_egg', name_vi: 'Trứng Vịt', category: 'animal_product', buy_price: 0, sell_price: 44, unlock_level: 2, description_vi: 'Trứng vịt béo ngậy.', sort_order: 51 },
-  { id: 'prod_milk', name_vi: 'Sữa Bò Tươi', category: 'animal_product', buy_price: 0, sell_price: 65, unlock_level: 2, description_vi: 'Bình sữa ấm thơm dịu.', sort_order: 52 },
-  { id: 'prod_pork', name_vi: 'Thịt Heo Tươi', category: 'animal_product', buy_price: 0, sell_price: 95, unlock_level: 4, description_vi: 'Thịt heo sạch từ chuồng heo hồng.', sort_order: 53 },
-  { id: 'prod_wool', name_vi: 'Len Cừu Mềm', category: 'animal_product', buy_price: 0, sell_price: 78, unlock_level: 3, description_vi: 'Cuộn len trắng xốp.', sort_order: 54 },
-  { id: 'prod_goat_milk', name_vi: 'Sữa Dê', category: 'animal_product', buy_price: 0, sell_price: 82, unlock_level: 4, description_vi: 'Sữa dê bổ dưỡng.', sort_order: 55 },
+  { id: 'seed_strawberry', name_vi: 'Hạt Dâu Tây', category: 'seed', buy_price: 26, sell_price: 0, unlock_level: 2, description_vi: 'Cây dâu ngọt hồng (20 phút Live).', sort_order: 10 },
+  { id: 'seed_carrot', name_vi: 'Hạt Cà Rốt', category: 'seed', buy_price: 15, sell_price: 0, unlock_level: 1, description_vi: 'Cà rốt giòn cam (8 phút Live).', sort_order: 11 },
+  { id: 'seed_wheat', name_vi: 'Hạt Lúa Mì', category: 'seed', buy_price: 8, sell_price: 0, unlock_level: 1, description_vi: 'Nguyên liệu làm bánh thơm (2 phút Live).', sort_order: 12 },
+  { id: 'seed_corn', name_vi: 'Hạt Ngô Vàng', category: 'seed', buy_price: 12, sell_price: 0, unlock_level: 1, description_vi: 'Ngô ngọt chín vàng (5 phút Live).', sort_order: 13 },
+  { id: 'seed_soybean', name_vi: 'Hạt Đậu Nành', category: 'seed', buy_price: 20, sell_price: 0, unlock_level: 2, description_vi: 'Đậu nành bổ dưỡng (12 phút Live).', sort_order: 14 },
+  { id: 'seed_sugarcane', name_vi: 'Giống Mía Ngọt', category: 'seed', buy_price: 32, sell_price: 0, unlock_level: 3, description_vi: 'Mía ngọt ép đường (30 phút Live).', sort_order: 15 },
+  { id: 'seed_sunflower', name_vi: 'Hạt Hướng Dương', category: 'seed', buy_price: 48, sell_price: 0, unlock_level: 5, description_vi: 'Đóa hoa mang nắng ấm (60 phút Live).', sort_order: 16 },
+  { id: 'crop_strawberry', name_vi: 'Dâu Tây', category: 'crop', buy_price: 0, sell_price: 22, unlock_level: 2, description_vi: 'Dâu tây chín đỏ ngọt ngào.', sort_order: 30 },
+  { id: 'crop_carrot', name_vi: 'Cà Rốt', category: 'crop', buy_price: 0, sell_price: 12, unlock_level: 1, description_vi: 'Cà rốt tươi ngon vừa nhổ.', sort_order: 31 },
+  { id: 'crop_wheat', name_vi: 'Lúa Mì', category: 'crop', buy_price: 0, sell_price: 6, unlock_level: 1, description_vi: 'Bông lúa mì vàng óng.', sort_order: 32 },
+  { id: 'crop_corn', name_vi: 'Ngô Vàng', category: 'crop', buy_price: 0, sell_price: 10, unlock_level: 1, description_vi: 'Bắp ngô vàng ươm thơm ngọt.', sort_order: 33 },
+  { id: 'crop_soybean', name_vi: 'Đậu Nành', category: 'crop', buy_price: 0, sell_price: 17, unlock_level: 2, description_vi: 'Hạt đậu nành tươi mẩy.', sort_order: 34 },
+  { id: 'crop_sugarcane', name_vi: 'Mía Ngọt', category: 'crop', buy_price: 0, sell_price: 27, unlock_level: 3, description_vi: 'Khúc mía mọng nước ngọt lành.', sort_order: 35 },
+  { id: 'crop_sunflower', name_vi: 'Hướng Dương', category: 'crop', buy_price: 0, sell_price: 44, unlock_level: 5, description_vi: 'Hoa hướng dương rực rỡ.', sort_order: 36 },
+  { id: 'prod_egg', name_vi: 'Trứng Gà Tươi', category: 'animal_product', buy_price: 0, sell_price: 26, unlock_level: 1, description_vi: 'Trứng gà vàng ươm.', sort_order: 50 },
+  { id: 'prod_duck_egg', name_vi: 'Trứng Vịt', category: 'animal_product', buy_price: 0, sell_price: 36, unlock_level: 2, description_vi: 'Trứng vịt béo ngậy.', sort_order: 51 },
+  { id: 'prod_milk', name_vi: 'Sữa Bò Tươi', category: 'animal_product', buy_price: 0, sell_price: 54, unlock_level: 2, description_vi: 'Bình sữa ấm thơm dịu.', sort_order: 52 },
+  { id: 'prod_pork', name_vi: 'Thịt Heo Tươi', category: 'animal_product', buy_price: 0, sell_price: 86, unlock_level: 4, description_vi: 'Thịt heo sạch từ chuồng heo hồng.', sort_order: 53 },
+  { id: 'prod_wool', name_vi: 'Len Cừu Mềm', category: 'animal_product', buy_price: 0, sell_price: 66, unlock_level: 3, description_vi: 'Cuộn len trắng xốp.', sort_order: 54 },
+  { id: 'prod_goat_milk', name_vi: 'Sữa Dê', category: 'animal_product', buy_price: 0, sell_price: 70, unlock_level: 4, description_vi: 'Sữa dê bổ dưỡng.', sort_order: 55 },
+  { id: 'tool_fishing_rod', name_vi: 'Cần Câu Gỗ (5 lượt)', category: 'pet_care', buy_price: 60, sell_price: 0, unlock_level: 1, description_vi: 'Cần câu gỗ dùng chung cho 5 lượt thả cần.', sort_order: 88 },
   { id: 'feed_poultry', name_vi: 'Cám Gà Vàng', category: 'crafted', buy_price: 0, sell_price: 18, unlock_level: 1, description_vi: 'Xay từ lúa mì tại Máy Xay Cám.', sort_order: 60 },
   { id: 'feed_cattle', name_vi: 'Cám Bò Sữa', category: 'crafted', buy_price: 0, sell_price: 26, unlock_level: 1, description_vi: 'Xay từ lúa mì & cà rốt.', sort_order: 61 },
   { id: 'ing_flour', name_vi: 'Bột Mì Mịn', category: 'crafted', buy_price: 0, sell_price: 22, unlock_level: 1, description_vi: 'Nguyên liệu nướng bánh thơm.', sort_order: 62 },
@@ -89,34 +93,23 @@ export const DEMO_ITEMS: ItemCatalog[] = [
 ];
 
 export const DEMO_CROPS: CropCatalog[] = [
-  { id: 'strawberry', name_vi: 'Dâu Tây', seed_item_id: 'seed_strawberry', harvest_item_id: 'crop_strawberry', growth_seconds: 25, water_boost_seconds: 12, fertilize_boost_seconds: 10, yield_min: 2, yield_max: 3, xp_reward: 12, unlock_level: 1, color_hex: '#f46c8e', sort_order: 1 },
-  { id: 'carrot', name_vi: 'Cà Rốt', seed_item_id: 'seed_carrot', harvest_item_id: 'crop_carrot', growth_seconds: 20, water_boost_seconds: 10, fertilize_boost_seconds: 8, yield_min: 2, yield_max: 3, xp_reward: 10, unlock_level: 1, color_hex: '#f5924c', sort_order: 2 },
-  { id: 'wheat', name_vi: 'Lúa Mì', seed_item_id: 'seed_wheat', harvest_item_id: 'crop_wheat', growth_seconds: 15, water_boost_seconds: 8, fertilize_boost_seconds: 6, yield_min: 2, yield_max: 4, xp_reward: 8, unlock_level: 1, color_hex: '#e8b948', sort_order: 3 },
-  { id: 'corn', name_vi: 'Ngô Vàng', seed_item_id: 'seed_corn', harvest_item_id: 'crop_corn', growth_seconds: 18, water_boost_seconds: 8, fertilize_boost_seconds: 6, yield_min: 2, yield_max: 4, xp_reward: 9, unlock_level: 1, color_hex: '#f4c542', sort_order: 4 },
-  { id: 'soybean', name_vi: 'Đậu Nành', seed_item_id: 'seed_soybean', harvest_item_id: 'crop_soybean', growth_seconds: 22, water_boost_seconds: 10, fertilize_boost_seconds: 8, yield_min: 2, yield_max: 3, xp_reward: 12, unlock_level: 1, color_hex: '#8cc85a', sort_order: 5 },
-  { id: 'sugarcane', name_vi: 'Mía Ngọt', seed_item_id: 'seed_sugarcane', harvest_item_id: 'crop_sugarcane', growth_seconds: 28, water_boost_seconds: 12, fertilize_boost_seconds: 10, yield_min: 2, yield_max: 3, xp_reward: 16, unlock_level: 2, color_hex: '#6eb86f', sort_order: 6 },
-  { id: 'sunflower', name_vi: 'Hướng Dương', seed_item_id: 'seed_sunflower', harvest_item_id: 'crop_sunflower', growth_seconds: 35, water_boost_seconds: 15, fertilize_boost_seconds: 12, yield_min: 1, yield_max: 2, xp_reward: 24, unlock_level: 2, color_hex: '#f4c53f', sort_order: 7 },
+  { id: 'strawberry', name_vi: 'Dâu Tây', seed_item_id: 'seed_strawberry', harvest_item_id: 'crop_strawberry', growth_seconds: 35, water_boost_seconds: 12, fertilize_boost_seconds: 10, yield_min: 2, yield_max: 3, xp_reward: 20, unlock_level: 2, color_hex: '#f46c8e', sort_order: 1 },
+  { id: 'carrot', name_vi: 'Cà Rốt', seed_item_id: 'seed_carrot', harvest_item_id: 'crop_carrot', growth_seconds: 25, water_boost_seconds: 10, fertilize_boost_seconds: 8, yield_min: 2, yield_max: 3, xp_reward: 12, unlock_level: 1, color_hex: '#f5924c', sort_order: 2 },
+  { id: 'wheat', name_vi: 'Lúa Mì', seed_item_id: 'seed_wheat', harvest_item_id: 'crop_wheat', growth_seconds: 15, water_boost_seconds: 8, fertilize_boost_seconds: 6, yield_min: 2, yield_max: 3, xp_reward: 6, unlock_level: 1, color_hex: '#e8b948', sort_order: 3 },
+  { id: 'corn', name_vi: 'Ngô Vàng', seed_item_id: 'seed_corn', harvest_item_id: 'crop_corn', growth_seconds: 20, water_boost_seconds: 8, fertilize_boost_seconds: 6, yield_min: 2, yield_max: 3, xp_reward: 9, unlock_level: 1, color_hex: '#f4c542', sort_order: 4 },
+  { id: 'soybean', name_vi: 'Đậu Nành', seed_item_id: 'seed_soybean', harvest_item_id: 'crop_soybean', growth_seconds: 30, water_boost_seconds: 10, fertilize_boost_seconds: 8, yield_min: 2, yield_max: 3, xp_reward: 16, unlock_level: 2, color_hex: '#8cc85a', sort_order: 5 },
+  { id: 'sugarcane', name_vi: 'Mía Ngọt', seed_item_id: 'seed_sugarcane', harvest_item_id: 'crop_sugarcane', growth_seconds: 40, water_boost_seconds: 12, fertilize_boost_seconds: 10, yield_min: 2, yield_max: 3, xp_reward: 25, unlock_level: 3, color_hex: '#6eb86f', sort_order: 6 },
+  { id: 'sunflower', name_vi: 'Hướng Dương', seed_item_id: 'seed_sunflower', harvest_item_id: 'crop_sunflower', growth_seconds: 55, water_boost_seconds: 15, fertilize_boost_seconds: 12, yield_min: 2, yield_max: 2, xp_reward: 38, unlock_level: 5, color_hex: '#f4c53f', sort_order: 7 },
 ];
 
-export function createReplacementDemoOrder(seed = Date.now()): OrderItem {
-  const customers = ['Tiệm Trà Hoa', 'Quán Cà Phê Mây', 'Bếp Nhà Bông', 'Sạp Nông Sản Xanh', 'Tiệm Bánh Mật Ong', 'Chợ Sáng Ven Đồi'];
-  const pool = ['crop_strawberry', 'crop_carrot', 'crop_wheat', 'crop_corn', 'crop_soybean', 'prod_egg', 'crop_sugarcane', 'prod_milk'];
-  const pick1 = pool[seed % 6]!;
-  const pick2 = pool[(seed * 3 + 2) % pool.length]!;
-  const reqs = pick1 === pick2
-    ? [{ item_id: pick1, qty: 2 }]
-    : [{ item_id: pick1, qty: 2 }, { item_id: pick2, qty: 1 }];
-  return {
-    id: `demo-order-${seed}-${Math.floor(Math.random() * 1000)}`,
-    couple_id: 'demo-couple-local',
-    customer_name: customers[seed % customers.length]!,
-    requirements: reqs,
-    reward_coins: 85 + (seed % 5) * 18,
-    reward_xp: 28,
-    reward_hearts: 4,
-    status: 'open',
-    expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+export function createReplacementDemoOrder(seed = Date.now(), level = 3): OrderItem {
+  let s = seed % 2147483647;
+  if (s <= 0) s = 12345;
+  const rng = () => {
+    s = (s * 48271) % 2147483647;
+    return (s - 1) / 2147483646;
   };
+  return generateBalancedOrder(level, DEMO_ITEMS, rng, seed);
 }
 
 export function createDefaultDemoWorld(): DemoWorldState {
@@ -136,6 +129,7 @@ export function createDefaultDemoWorld(): DemoWorldState {
       streak_count: 5,
       last_streak_date: now.slice(0, 10),
       house_theme: 'warm_meadow',
+      fishing_rod_uses: 5,
       created_by: 'demo-user-a',
       created_at: now,
       updated_at: now,
@@ -221,7 +215,7 @@ export function createDefaultDemoWorld(): DemoWorldState {
         species: 'chicken',
         name: 'Gà Bông',
         product_item_id: 'prod_egg',
-        production_seconds: 30,
+        production_seconds: 25,
         fed_at: now,
         product_ready_at: pastReady,
         happiness: 85,
@@ -236,7 +230,7 @@ export function createDefaultDemoWorld(): DemoWorldState {
         product_item_id: 'prod_milk',
         production_seconds: 45,
         fed_at: now,
-        product_ready_at: soon,
+        product_ready_at: pastReady,
         happiness: 82,
         total_collected: 1,
       },
@@ -247,7 +241,7 @@ export function createDefaultDemoWorld(): DemoWorldState {
         species: 'sheep',
         name: 'Cừu Mây',
         product_item_id: 'prod_wool',
-        production_seconds: 45,
+        production_seconds: 50,
         fed_at: now,
         product_ready_at: pastReady,
         happiness: 88,
@@ -260,13 +254,15 @@ export function createDefaultDemoWorld(): DemoWorldState {
         species: 'pig',
         name: 'Heo Hồng',
         product_item_id: 'prod_pork',
-        production_seconds: 50,
+        production_seconds: 60,
         fed_at: null,
         product_ready_at: null,
         happiness: 80,
         total_collected: 1,
       },
     ],
+    siloLevel: 1,
+    barnLevel: 1,
     inventories: {
       seed_strawberry: 6,
       seed_carrot: 5,
@@ -349,6 +345,13 @@ export function loadDemoWorld(): DemoWorldState {
         return {
           ...fresh,
           ...parsed,
+          couple: {
+            ...fresh.couple,
+            ...parsed.couple,
+            fishing_rod_uses: typeof parsed.couple.fishing_rod_uses === 'number' ? parsed.couple.fishing_rod_uses : 5,
+          },
+          siloLevel: typeof parsed.siloLevel === 'number' ? parsed.siloLevel : 1,
+          barnLevel: typeof parsed.barnLevel === 'number' ? parsed.barnLevel : 1,
           orders: Array.isArray(parsed.orders) && parsed.orders.length > 0 ? parsed.orders : fresh.orders,
           factories:
             Array.isArray(parsed.factories) && parsed.factories.length > 0
