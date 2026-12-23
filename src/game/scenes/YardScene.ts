@@ -2229,7 +2229,7 @@ export class YardScene extends Phaser.Scene {
       engineEvents.emit('toast', { kind: 'info', text: 'Chờ bé tắm xong đã nhé!' });
       return;
     }
-    const rodUses = this.latestSnapshot?.couple?.fishing_rod_uses ?? 0;
+    const rodUses = this.latestSnapshot?.couple?.fishing_rod_uses ?? 5;
     if (rodUses <= 0) {
       engineEvents.emit('toast', {
         kind: 'error',
@@ -2462,15 +2462,6 @@ export class YardScene extends Phaser.Scene {
   private commandPetMoveTo(worldX: number, worldY: number): void {
     if (this.isBathingActive) {
       engineEvents.emit('toast', { kind: 'info', text: 'Chờ bé tắm xong đã nhé!' });
-      return;
-    }
-    const rodUses = this.latestSnapshot?.couple?.fishing_rod_uses ?? 0;
-    if (rodUses <= 0) {
-      engineEvents.emit('toast', {
-        kind: 'error',
-        text: 'Cần câu đã hết lượt! Hãy mua Cần Câu Gỗ mới tại Cửa Hàng Nông Trại.',
-      });
-      engineEvents.emit('farmShop:open', { tab: 'fish' });
       return;
     }
     const pet = this.getActivePet();
