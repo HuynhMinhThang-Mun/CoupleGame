@@ -58,6 +58,16 @@ export const CoupleScreen: React.FC = () => {
   const [gameError, setGameError] = useState<string | null>(null);
   const [playsRemaining, setPlaysRemaining] = useState<number | null>(null);
   const [flipBusy, setFlipBusy] = useState(false);
+  const flipTimeoutRef = React.useRef<number | null>(null);
+
+  const clearFlipTimer = () => {
+    if (flipTimeoutRef.current !== null) {
+      window.clearTimeout(flipTimeoutRef.current);
+      flipTimeoutRef.current = null;
+    }
+  };
+
+  useEffect(() => () => clearFlipTimer(), []);
 
   useEffect(() => {
     if (subTab === 'mailbox') {
@@ -74,6 +84,7 @@ export const CoupleScreen: React.FC = () => {
   }, [notificationNavRequest, clearNotificationNavRequest]);
 
   const startMemoryGame = async () => {
+    clearFlipTimer();
     setGameLoading(true);
     setGameError(null);
     setFlippedIds([]);
@@ -156,7 +167,9 @@ export const CoupleScreen: React.FC = () => {
           setPlaysRemaining((prev) => (prev !== null && (res.coinsAwarded ?? 0) > 0 ? Math.max(0, prev - 1) : prev));
         }
       } else {
-        setTimeout(() => {
+        clearFlipTimer();
+        flipTimeoutRef.current = window.setTimeout(() => {
+          flipTimeoutRef.current = null;
           setCards((prev) =>
             prev.map((c) =>
               c.id === firstId || c.id === secondId ? { ...c, flipped: false, icon: null } : c

@@ -93,7 +93,7 @@ export function formatErrorVi(err: unknown): string {
   if (!raw) return 'Có lỗi xảy ra, vui lòng thử lại.';
   if (isNetworkError(err)) return 'Mất kết nối mạng tạm thời. Dữ liệu vẫn an toàn trên máy.';
   if (isMissingRpcError(err)) {
-    return 'Máy chủ chưa có hàm RPC mới nhất. Hãy áp dụng đầy đủ migrations (20261223000010_audit_security_fixes.sql – 0018) trên Supabase.';
+    return 'Máy chủ chưa có hàm RPC mới nhất. Hãy áp dụng đầy đủ migrations (20261223000010_audit_security_fixes.sql – 0020) trên Supabase.';
   }
 
   // Extract custom Vietnamese message after CODE: prefix

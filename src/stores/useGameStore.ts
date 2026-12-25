@@ -1256,6 +1256,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           };
         });
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'farms', filter }, (p) => {
+        const row = p.new as Farm;
+        if (!row?.id) return;
+        set({ farm: row });
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'farm_plots', filter }, (p) => {
         const row = p.new as FarmPlot;
         if (!row?.id) return;
@@ -1575,6 +1580,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       return { ok: false, error: 'Offline' };
     }
 
+    if (options.pendingKey && get().pendingKeys[options.pendingKey]) {
+      return { ok: false, error: 'Đang xử lý thao tác trước đó...' };
+    }
+
     set((s) => ({ pendingKeys: { ...s.pendingKeys, [pendingKey]: options.labelVi } }));
     try {
       let data: unknown = null;
@@ -1740,6 +1749,12 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
             synced++;
           } else if (isNetworkError(error)) {
             break; // Still offline; retry later without dropping action
+          } else if (
+            String(error.code ?? '').toUpperCase() === 'PGRST301' ||
+            /jwt expired/i.test(String(error.message ?? ''))
+          ) {
+            await sb.auth.getSession().catch(() => {});
+            break; // Refresh token and retry queued mutation on next flush without losing work
           } else {
             // Authoritative server rejection (e.g. item already used by partner)
             if (mut.retries >= 1) {

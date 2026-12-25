@@ -310,7 +310,16 @@ export class HouseScene extends Phaser.Scene {
 
     if (dbItemId && fv.def.decorationSlot !== undefined && fv.def.room) {
       const requestId = `furn-${++this.saveSeq}-${Date.now()}`;
-      fv.pendingSave = { requestId, ...prev };
+      // Preserve last server-confirmed transform if a previous save is still in-flight
+      const rollbackBase = fv.pendingSave
+        ? {
+            prevX: fv.pendingSave.prevX,
+            prevY: fv.pendingSave.prevY,
+            prevFlipped: fv.pendingSave.prevFlipped,
+            prevRotation: fv.pendingSave.prevRotation,
+          }
+        : prev;
+      fv.pendingSave = { requestId, ...rollbackBase };
       engineEvents.emit('decoration:moved', {
         requestId,
         room: fv.def.room,
@@ -353,6 +362,10 @@ export class HouseScene extends Phaser.Scene {
           fv.shadow.setPosition(prevX, prevY + (fv.def.shadow?.oy ?? 0)).setDepth(prevY - 2);
         }
         this.rebuildNavColliders();
+        const updatedDefs = Array.from(this.furnVisuals.values(), (x) => x.def);
+        for (const pet of this.pets.values()) {
+          pet.setWorldObjects(updatedDefs);
+        }
         if (this.selectedFurnId === fv.def.id) {
           engineEvents.emit('house:selectedFurniture', {
             furnId: fv.def.id,
@@ -542,7 +555,7 @@ export class HouseScene extends Phaser.Scene {
           soundEngine.playHeart();
           this.emitPetAction(pet, 'pet', itemId);
         } else if (command === 'feed') {
-          this.sendPetToFurn(pet, 'indoor_bowl', 'feed_quick');
+          this.sendPetToFurn(pet, 'indoor_bowl', 'feed_quick', itemId);
         } else if (command === 'play') {
           this.sendPetToFurn(pet, 'indoor_ball', 'play_ball');
         } else if (command === 'sleep') {
@@ -785,9 +798,10 @@ export class HouseScene extends Phaser.Scene {
     this.sendPetToFurn(pet, def.id, act.id);
   }
 
-  private sendPetToFurn(pet: PetEntity, furnId: string, actionId: string): void {
+  private sendPetToFurn(pet: PetEntity, furnId: string, actionId: string, itemId?: string | null): void {
     const fv = this.furnVisuals.get(furnId);
     if (!fv) return;
+    pet.setData('pendingItemId', itemId ?? null);
     const tx = fv.def.x + (fv.def.interactOffset?.x ?? 0);
     const ty = fv.def.y + (fv.def.interactOffset?.y ?? 24);
     if (Math.hypot(pet.x - tx, pet.y - ty) < 42) {
@@ -798,6 +812,8 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private handleArrival(pet: PetEntity, actionId: string, _objectId: string): void {
+    const itemId = (pet.getData('pendingItemId') as string | null) ?? null;
+    pet.setData('pendingItemId', null);
     if (actionId === 'exit_house') {
       soundEngine.playDoor();
       this.exitToYard();
@@ -811,7 +827,7 @@ export class HouseScene extends Phaser.Scene {
     }
     if (actionId === 'feed_quick') {
       pet.playAnim('eat', true);
-      this.emitPetAction(pet, 'feed');
+      this.emitPetAction(pet, 'feed', itemId);
       return;
     }
     if (actionId === 'play_ball') {

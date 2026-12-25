@@ -59,6 +59,7 @@ export const PetsScreen: React.FC = () => {
   const [editName, setEditName] = useState('');
   const [editColor, setEditColor] = useState('cream');
   const [editAcc, setEditAcc] = useState('');
+  const [savingStyle, setSavingStyle] = useState(false);
 
   // Gentle 60s re-render for UTC-based decay display (NO polling!)
   const [tick, setTick] = useState(0);
@@ -123,13 +124,18 @@ export const PetsScreen: React.FC = () => {
 
   const handleSaveStyle = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activePet) return;
-    const ok = await stylePet(activePet.id, {
-      name: editName.trim(),
-      color_variant: editColor,
-      accessory: editAcc,
-    });
-    if (ok) setShowStyle(false);
+    if (!activePet || savingStyle || !editName.trim()) return;
+    setSavingStyle(true);
+    try {
+      const ok = await stylePet(activePet.id, {
+        name: editName.trim(),
+        color_variant: editColor,
+        accessory: editAcc,
+      });
+      if (ok) setShowStyle(false);
+    } finally {
+      setSavingStyle(false);
+    }
   };
 
   const handleTapPet = () => {
@@ -744,8 +750,8 @@ export const PetsScreen: React.FC = () => {
                 />
               ))}
             </div>
-            <button type="submit" className="w-full btn-primary py-2.5 text-sm">
-              Lưu thay đổi
+            <button type="submit" disabled={savingStyle} className="w-full btn-primary py-2.5 text-sm disabled:opacity-50">
+              {savingStyle ? 'Đang lưu...' : 'Lưu thay đổi'}
             </button>
           </form>
         </div>

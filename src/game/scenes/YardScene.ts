@@ -716,6 +716,10 @@ export class YardScene extends Phaser.Scene {
     if (vis.fenceGfx && item.category === 'pen') {
       const penDef = getPenById(item.buildingKey);
       if (penDef) this.drawPenHabitat(vis.fenceGfx, item, penDef.groundColor, penDef.borderColor);
+      const fp = getRotatedFootprint(item.footprintW, item.footprintH, item.rotation);
+      vis.label.setPosition(0, -fp.h * 0.5 - 12);
+      vis.badge?.setPosition(0, fp.h * 0.5 - 12);
+      vis.careStation?.setPosition(-fp.w * 0.5 + 34, fp.h * 0.5 - 16);
     }
     // Keep animals belonging to a moved pen smoothly inside its new position!
     if (item.category === 'pen') {
@@ -915,7 +919,7 @@ export class YardScene extends Phaser.Scene {
           vis.badge.setStyle({ backgroundColor: 'rgba(229, 94, 130, 0.96)' });
         } else {
           const qTxt = jobs.length > 1 ? ` • ${jobs.length}/${slots}` : '';
-          vis.badge.setText(`⏳ ${rem}s${qTxt}`);
+          vis.badge.setText(`⏳ ${formatCountdown(rem)}${qTxt}`);
           vis.badge.setStyle({ backgroundColor: 'rgba(226, 155, 56, 0.94)' });
         }
         vis.badge.setVisible(true);
@@ -1547,16 +1551,20 @@ export class YardScene extends Phaser.Scene {
           this.cameras.main.pan(1450, 390, 340, 'Sine.easeOut', true);
         } else if (tool === 'collect_egg') {
           this.brushCursor?.setFillStyle(0xf7dc6f, 0.24).setStrokeStyle(2.5, 0xb7950b, 0.9);
-          this.cameras.main.pan(1280, 290, 320, 'Sine.easeOut', true);
+          const b = this.getPenBounds('chicken_coop');
+          this.cameras.main.pan(b.x + b.w * 0.5, b.y + b.h * 0.5, 320, 'Sine.easeOut', true);
         } else if (tool === 'collect_milk') {
           this.brushCursor?.setFillStyle(0x85c1e9, 0.24).setStrokeStyle(2.5, 0x2e86c1, 0.9);
-          this.cameras.main.pan(1632, 290, 320, 'Sine.easeOut', true);
+          const b = this.getPenBounds('cow_pasture');
+          this.cameras.main.pan(b.x + b.w * 0.5, b.y + b.h * 0.5, 320, 'Sine.easeOut', true);
         } else if (tool === 'collect_wool') {
           this.brushCursor?.setFillStyle(0xf5b7b1, 0.24).setStrokeStyle(2.5, 0xc0392b, 0.9);
-          this.cameras.main.pan(1280, 500, 320, 'Sine.easeOut', true);
+          const b = this.getPenBounds('sheep_pasture');
+          this.cameras.main.pan(b.x + b.w * 0.5, b.y + b.h * 0.5, 320, 'Sine.easeOut', true);
         } else if (tool === 'collect_pork') {
           this.brushCursor?.setFillStyle(0xf1948a, 0.24).setStrokeStyle(2.5, 0xb03a2e, 0.9);
-          this.cameras.main.pan(1632, 500, 320, 'Sine.easeOut', true);
+          const b = this.getPenBounds('pig_pasture');
+          this.cameras.main.pan(b.x + b.w * 0.5, b.y + b.h * 0.5, 320, 'Sine.easeOut', true);
         }
       }),
       uiEvents.on('pet:focus', ({ petId, careAction }) => {
@@ -1665,8 +1673,8 @@ export class YardScene extends Phaser.Scene {
         this.cancelFishing();
       }),
       uiEvents.on('fishing:sessionReady', ({ sessionId, biteDelayMs }) => {
-        if (this.fishing.phase === 'idle') {
-          if (!this.latestSnapshot?.isDemoMode) {
+        if (this.fishing.phase === 'idle' || this.fishing.sessionId !== null) {
+          if (!this.latestSnapshot?.isDemoMode && sessionId !== this.fishing.sessionId) {
             engineEvents.emit('fishing:cancelRequest', { sessionId });
           }
           return;
@@ -2021,6 +2029,22 @@ export class YardScene extends Phaser.Scene {
           const nowRem = fresh.product_ready_at ? getRemainingSeconds(fresh.product_ready_at) : 999;
           const action = nowRem === 0 ? 'collect' : 'feed';
           if (action === 'collect') {
+            const snap = this.latestSnapshot;
+            if (snap) {
+              const storage = computeStorageSummary(
+                snap.inventories,
+                snap.items,
+                snap.siloLevel ?? 1,
+                snap.barnLevel ?? 1
+              );
+              if (storage.barnUsed + 1 > storage.barnCapacity) {
+                engineEvents.emit('toast', {
+                  kind: 'error',
+                  text: `Kho Nông Trại đã đầy (${storage.barnUsed}/${storage.barnCapacity})! Sản phẩm vẫn nằm ở chuồng — hãy bán bớt hoặc nâng cấp kho.`,
+                });
+                return;
+              }
+            }
             soundEngine.playHarvest();
             this.spawnFlyingItemToCrate(
               sprite.x,
@@ -2182,6 +2206,23 @@ export class YardScene extends Phaser.Scene {
           const fresh = this.latestSnapshot?.farmAnimals.find((x) => x.id === a.id);
           if (!fresh || !fresh.product_ready_at || getRemainingSeconds(fresh.product_ready_at) > 0) return;
 
+          const snap = this.latestSnapshot;
+          if (snap) {
+            const storage = computeStorageSummary(
+              snap.inventories,
+              snap.items,
+              snap.siloLevel ?? 1,
+              snap.barnLevel ?? 1
+            );
+            if (storage.barnUsed + 1 > storage.barnCapacity) {
+              engineEvents.emit('toast', {
+                kind: 'error',
+                text: `Kho Nông Trại đã đầy (${storage.barnUsed}/${storage.barnCapacity})! Sản phẩm vẫn nằm ở chuồng — hãy bán bớt hoặc nâng cấp kho.`,
+              });
+              return;
+            }
+          }
+
           soundEngine.playHarvest();
           this.pulseSprite(sprite);
           this.spawnSparkleAt(pt.x, pt.y - 12);
@@ -2214,6 +2255,7 @@ export class YardScene extends Phaser.Scene {
     if (this.isBathingActive) return;
     const bathUses = this.latestSnapshot?.couple?.bath_sponge_uses ?? 5;
     if (bathUses <= 0) {
+      pet.playAnim(pet.isSleeping ? 'sleep' : 'idle', true);
       engineEvents.emit('toast', {
         kind: 'error',
         text: 'Đã hết lượt bông tắm! Hãy mua thêm Bông Tắm tại Cửa Hàng.',
@@ -2309,7 +2351,7 @@ export class YardScene extends Phaser.Scene {
           this.tweens.add({
             targets: pet,
             x: origX,
-            y: origY + 6,
+            y: origY,
             duration: 320,
             ease: 'Back.easeOut',
             onComplete: () => {
@@ -2860,6 +2902,22 @@ export class YardScene extends Phaser.Scene {
     }
     const rem = getRemainingSeconds(plot.ready_at);
     if (rem === 0) {
+      const snap = this.latestSnapshot;
+      if (snap) {
+        const storage = computeStorageSummary(
+          snap.inventories,
+          snap.items,
+          snap.siloLevel ?? 1,
+          snap.barnLevel ?? 1
+        );
+        if (storage.siloUsed + 3 > storage.siloCapacity) {
+          engineEvents.emit('toast', {
+            kind: 'error',
+            text: `Kho Silo đã đầy (${storage.siloUsed}/${storage.siloCapacity})! Hãy bán bớt nông sản hoặc nâng cấp kho.`,
+          });
+          return;
+        }
+      }
       soundEngine.playHarvest();
       const texKey = CROP_TEX_MAP[plot.crop_id] ?? 'crop_strawberry';
       this.spawnSparkleAt(FARM_PLOT_COORDS[plotIndex]!.x, FARM_PLOT_COORDS[plotIndex]!.y - 18);
@@ -2874,11 +2932,11 @@ export class YardScene extends Phaser.Scene {
       return;
     }
     if (plot.fertilized_at) {
-      engineEvents.emit('toast', { kind: 'info', text: `Cây đang lớn — còn ${rem}s nữa sẽ chín!` });
+      engineEvents.emit('toast', { kind: 'info', text: `Cây đang lớn — còn ${formatCountdown(rem)} nữa sẽ chín!` });
       return;
     }
     if ((this.latestSnapshot?.inventories.fertilizer_organic ?? 0) < 1) {
-      engineEvents.emit('toast', { kind: 'info', text: `Cây đang lớn (${rem}s). Mua thêm Phân Bón Hữu Cơ để thúc chín nhanh!` });
+      engineEvents.emit('toast', { kind: 'info', text: `Cây đang lớn (${formatCountdown(rem)}). Mua thêm Phân Bón Hữu Cơ để thúc chín nhanh!` });
       return;
     }
     engineEvents.emit('plot:interactRequest', { plotId: plot.id, action: 'fertilize', plotIndex });
@@ -3130,8 +3188,13 @@ export class YardScene extends Phaser.Scene {
 
     // Fishing timers & rod drawing
     if (this.fishing.phase === 'waiting') {
-      this.fishing.waitTimerMs -= delta;
-      if (this.fishing.waitTimerMs <= 0) this.triggerFishBite();
+      if (this.fishing.awaitingServerSession && !this.latestSnapshot?.isDemoMode) {
+        // Hold timer slightly while slow server creates the fishing session
+        this.fishing.waitTimerMs = Math.max(this.fishing.waitTimerMs, 2500);
+      } else {
+        this.fishing.waitTimerMs -= delta;
+        if (this.fishing.waitTimerMs <= 0) this.triggerFishBite();
+      }
     } else if (this.fishing.phase === 'bite') {
       this.fishing.biteTimerMs -= delta;
       if (this.fishing.biteTimerMs <= 0) {

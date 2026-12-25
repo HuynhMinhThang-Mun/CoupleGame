@@ -111,7 +111,8 @@ export const App: React.FC = () => {
           const state = useGameStore.getState();
           const cid = state.couple?.id;
           if (cid) {
-            if (!state._channel || state._channel.state !== 'joined') {
+            const chState = state._channel?.state;
+            if (!state._channel || (chState !== 'joined' && chState !== 'joining')) {
               state.subscribeRealtime(cid);
             }
             void refreshBootstrap(cid, true);

@@ -175,6 +175,8 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const [demoState, setDemoState] = useState<DemoWorldState>(() =>
     demoOnly ? loadDemoWorld() : createDefaultDemoWorld()
   );
+  const demoStateRef = useRef(demoState);
+  demoStateRef.current = demoState;
 
   // Authoritative live extras derived directly from Supabase store (zero localStorage split-brain!)
   const liveFactories = useMemo(
@@ -312,7 +314,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   useEffect(() => {
     if (demoOnly) {
       const checkDemoAlerts = () => {
-        for (const p of demoState.pets) {
+        for (const p of demoStateRef.current.pets) {
           const st = computeDisplayPetStats(p);
           const a = p.alert_state ?? {};
           if (st.hunger <= PET_ALERT_THRESHOLDS.hunger && !a.hunger_alerted) {
@@ -776,7 +778,23 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
               couple: { ...s.couple, bath_sponge_uses: bathUses, hearts: s.couple.hearts + 1, xp: s.couple.xp + 5 },
               pets: s.pets.map((p) => {
                 if (p.id !== req.petId) return p;
-                if (req.action === 'feed') return { ...p, hunger: Math.min(100, p.hunger + (req.itemId ? 28 : 16)), happiness: Math.min(100, p.happiness + 8), last_stat_sync_at: now };
+                if (req.action === 'feed') {
+                  const foodBoost =
+                    req.itemId === 'food_gourmet'
+                      ? { hunger: 48, happiness: 18, energy: 0 }
+                      : req.itemId === 'food_biscuit'
+                        ? { hunger: 32, happiness: 10, energy: 0 }
+                        : req.itemId === 'food_milk'
+                          ? { hunger: 26, happiness: 8, energy: 16 }
+                          : { hunger: 16, happiness: 8, energy: 0 };
+                  return {
+                    ...p,
+                    hunger: Math.min(100, p.hunger + foodBoost.hunger),
+                    happiness: Math.min(100, p.happiness + foodBoost.happiness),
+                    energy: Math.min(100, p.energy + foodBoost.energy),
+                    last_stat_sync_at: now,
+                  };
+                }
                 if (req.action === 'play') return { ...p, happiness: Math.min(100, p.happiness + 18), energy: Math.max(0, p.energy - 8), last_stat_sync_at: now };
                 if (req.action === 'bathe') return { ...p, hygiene: 100, happiness: Math.min(100, p.happiness + 12), last_stat_sync_at: now };
                 if (req.action === 'sleep') return { ...p, is_sleeping: !p.is_sleeping, energy: !p.is_sleeping ? p.energy : Math.min(100, p.energy + 18), last_stat_sync_at: now };
@@ -788,6 +806,8 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
             notify('error', blockedMsg);
             return;
           }
+          // YardScene already displays a cozy completion toast after the tub animation
+          if (req.action === 'bathe' && req.scene === 'yard') return;
           notify(
             'success',
             req.action === 'feed'
@@ -842,6 +862,10 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                 return { ...p, watered_at: now, ready_at: new Date(nextReadyMs).toISOString() };
               }
               if (req.action === 'harvest' && p.crop_id) {
+                if (getRemainingSeconds(p.ready_at) > 0) {
+                  blockedMsg = 'Cây chưa chín, hãy đợi thêm nhé!';
+                  return p;
+                }
                 const cropDef = s.crops.find((c) => c.id === p.crop_id);
                 const key = `crop_${p.crop_id}`;
                 const st = computeStorageSummary(inv, s.items, s.siloLevel ?? 1, s.barnLevel ?? 1);
@@ -1460,6 +1484,10 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       setShowShopModal(true);
     } else if (actionId === 'open_orders') {
       setShowOrdersModal(true);
+    } else if (actionId === 'open_storage') {
+      setShowStorageModal(true);
+    } else if (actionId === 'open_farm_station') {
+      setStationTray({ kind: 'farm' });
     } else if (actionId === 'open_decor_shop') {
       setShopTab('decor');
       setShowShopModal(true);
@@ -2742,8 +2770,9 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                     <p className="text-[11px] font-black text-[var(--text-secondary)]">Hàng đợi sản xuất</p>
                     {openFactoryState.slotCount < 5 && (
                       <button
+                        disabled={!demoOnly && Boolean(pendingKeys[`upgrade_factory:${openFactoryDef.id}`])}
                         onClick={() => void handleUpgradeFactorySlots(openFactoryDef.id)}
-                        className="text-[10px] font-extrabold text-[var(--accent-pink)]"
+                        className="text-[10px] font-extrabold text-[var(--accent-pink)] disabled:opacity-50"
                       >
                         + Mở ô ({getFactorySlotUpgradeCost(openFactoryState.slotCount)} xu)
                       </button>
@@ -2945,6 +2974,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                   <div className="grid grid-cols-3 gap-2">
                     {(Object.keys(ANIMAL_META) as AnimalSpecies[]).map((sp) => {
                       const m = ANIMAL_META[sp];
+                      const econ = ANIMAL_ECONOMY[sp];
                       return (
                         <button
                           key={sp}
@@ -2955,6 +2985,9 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                           <span className="text-2xl">{m.emoji}</span>
                           <p className="text-[11px] font-extrabold">{m.label}</p>
                           <p className="text-[10px] font-bold text-[var(--accent-amber)]">{m.cost} xu</p>
+                          <p className="text-[9px] font-bold text-[var(--text-muted)]">
+                            {formatCountdown(demoOnly ? econ.productionSecondsDemo : econ.productionSecondsLive)}
+                          </p>
                         </button>
                       );
                     })}
@@ -3014,7 +3047,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                             <p className="text-[11px] font-extrabold leading-tight">{def.nameVi}</p>
                             <p className="text-[9px] text-[var(--text-secondary)] line-clamp-2">{def.descriptionVi}</p>
                             <button
-                              disabled={locked}
+                              disabled={locked || (!demoOnly && Boolean(pendingKeys[`buy_wb:${def.buildingKey}`]))}
                               onClick={() => void handleBuyBuildable(def.buildingKey)}
                               className="w-full btn-primary py-1.5 text-[10px] mt-auto disabled:opacity-50"
                             >
@@ -3056,8 +3089,9 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                       return (
                         <button
                           key={d.id}
+                          disabled={!demoOnly && Boolean(pendingKeys[`yard_decor:${selectedDecorSlot}`])}
                           onClick={() => void handlePlaceYardDecor(d.id)}
-                          className="p-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] flex flex-col items-center gap-1 text-center active:scale-95 transition-transform"
+                          className="p-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] flex flex-col items-center gap-1 text-center active:scale-95 transition-transform disabled:opacity-50"
                         >
                           <img
                             src={`./game-assets/sprites/${d.texture}.png`}

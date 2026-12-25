@@ -482,7 +482,16 @@ export class PetEntity extends Phaser.GameObjects.Container {
           this.pendingAction = null;
           this.isPlayerControlled = false;
           if (pending) {
+            const stateBefore = this.animState;
             this.onArrivalActionCb?.(this, pending.actionId, pending.objectId);
+            // Guarantee pet never stays frozen in walk/run if callback returned early (e.g. blocked action)
+            if (
+              !this.isMoving &&
+              this.animState === stateBefore &&
+              (this.animState === 'walk' || this.animState === 'run')
+            ) {
+              this.playAnim(this.isSleeping ? 'sleep' : 'idle', true);
+            }
           } else {
             this.playAnim('idle', true);
           }
@@ -555,6 +564,11 @@ export class PetEntity extends Phaser.GameObjects.Container {
         this.playAnim('sit', true);
       }
     }
+  }
+
+  override destroy(fromScene?: boolean): void {
+    this.scene?.tweens?.killTweensOf(this.sprite);
+    super.destroy(fromScene);
   }
 }
 

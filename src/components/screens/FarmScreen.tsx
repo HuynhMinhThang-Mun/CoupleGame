@@ -239,6 +239,7 @@ export const FarmScreen: React.FC = () => {
             <div className="grid grid-cols-3 gap-2">
               {(Object.keys(ANIMAL_META) as AnimalSpecies[]).map((sp) => {
                 const m = ANIMAL_META[sp];
+                const econ = ANIMAL_ECONOMY[sp];
                 return (
                   <button
                     key={sp}
@@ -249,6 +250,9 @@ export const FarmScreen: React.FC = () => {
                     <span className="text-2xl">{m.emoji}</span>
                     <p className="text-[11px] font-extrabold">{m.label}</p>
                     <p className="text-[10px] font-bold text-[var(--accent-amber)]">{m.cost} xu</p>
+                    <p className="text-[9px] font-bold text-[var(--text-muted)]">
+                      {formatCountdown(econ.productionSecondsLive)}
+                    </p>
                   </button>
                 );
               })}

@@ -136,10 +136,10 @@ describe('Pre-Major Update Stabilization Regression Tests', () => {
     expect(store).toContain('set({ messages: prevMessages })');
   });
 
-  it('updates missing RPC error hint to mention migrations 0010–0018 and uses server time in relative timestamps', () => {
+  it('updates missing RPC error hint to mention migrations 0010–0020 and uses server time in relative timestamps', () => {
     const msg = formatErrorVi({ code: 'PGRST202', message: 'Could not find the function public.foo' });
     expect(msg).toContain('20261223000010_audit_security_fixes.sql');
-    expect(msg).toContain('0018');
+    expect(msg).toContain('0020');
 
     // Simulate device clock 1 hour behind server
     const serverNow = Date.parse('2026-12-23T12:00:00Z');
@@ -203,7 +203,7 @@ describe('Pre-Major Update Stabilization Regression Tests', () => {
     expect(yard).toContain('if (storage.barnUsed + 1 > storage.barnCapacity)');
     const readyIdx = yard.indexOf("uiEvents.on('fishing:sessionReady'");
     expect(readyIdx).toBeGreaterThan(-1);
-    expect(yard.slice(readyIdx, readyIdx + 240)).toContain("fishing:cancelRequest");
+    expect(yard.slice(readyIdx, readyIdx + 340)).toContain("fishing:cancelRequest");
 
     const world = read('src/game/ui/GameWorldScreen.tsx');
     expect(world).not.toContain('activeWorld.crops.slice(0, 8)');

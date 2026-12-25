@@ -32,7 +32,7 @@ export const SetupGuideScreen: React.FC<{ onEnterDemo?: () => void }> = ({ onEnt
               1
             </span>
             <span>
-              Tạo dự án miễn phí tại <strong>supabase.com</strong> và chạy đầy đủ các file SQL (0001–0018) trong thư mục{' '}
+              Tạo dự án miễn phí tại <strong>supabase.com</strong> và chạy đầy đủ các file SQL (0001–0020) trong thư mục{' '}
               <code className="px-1 py-0.5 rounded bg-[var(--bg-surface)]">supabase/migrations/</code>.
             </span>
           </li>

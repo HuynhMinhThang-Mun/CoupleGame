@@ -189,8 +189,12 @@ export const CoupleLinkScreen: React.FC = () => {
               Vào khám phá khu vườn trước trong khi chờ người yêu →
             </button>
             {inviteInfo && (
-              <button onClick={handleGen} className="w-full text-xs text-[var(--text-muted)] font-semibold py-1">
-                Đổi mã mới (mã cũ sẽ bị vô hiệu)
+              <button
+                disabled={genBusy}
+                onClick={() => void handleGen()}
+                className="w-full text-xs text-[var(--text-muted)] font-semibold py-1 disabled:opacity-50"
+              >
+                {genBusy ? 'Đang tạo mã...' : 'Đổi mã mới (mã cũ sẽ bị vô hiệu)'}
               </button>
             )}
           </div>

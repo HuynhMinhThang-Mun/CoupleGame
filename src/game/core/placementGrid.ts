@@ -81,6 +81,9 @@ export function getYardStaticExclusions(): Rect[] {
 
   return [
     { id: 'house_main', x: 615, y: 340, w: 330, h: 200 },
+    { id: 'mailbox_front', x: 845, y: 424, w: 56, h: 48 },
+    { id: 'well_garden', x: 985, y: 338, w: 96, h: 68 },
+    { id: 'picnic_table', x: 775, y: 672, w: 120, h: 56 },
     { id: 'pond', x: YARD_POND.x + YARD_POND.w * 0.5, y: YARD_POND.y + YARD_POND.h * 0.5, w: YARD_POND.w + 48, h: YARD_POND.h + 40 },
     { id: 'crop_grid', x: cropCx, y: cropCy, w: cropW, h: cropH },
     { id: 'order_board', x: 785, y: 950, w: 120, h: 90 },
@@ -88,7 +91,13 @@ export function getYardStaticExclusions(): Rect[] {
     { id: 'delivery_truck', x: 808, y: 1125, w: 200, h: 90 },
     { id: 'barn_storage', x: 1735, y: 955, w: 140, h: 120 },
     { id: 'farm_tool_station', x: 1095, y: 1020, w: 96, h: 80 },
+    { id: 'farm_storage', x: 1095, y: 1140, w: 80, h: 64 },
     { id: 'pet_bath', x: 235, y: 430, w: 110, h: 85 },
+    { id: 'scratch_post', x: 145, y: 548, w: 56, h: 44 },
+    { id: 'pet_bed_yard', x: 285, y: 580, w: 84, h: 48 },
+    { id: 'food_bowl', x: 405, y: 520, w: 56, h: 36 },
+    { id: 'water_bowl', x: 475, y: 520, w: 52, h: 36 },
+    { id: 'pet_ball', x: 560, y: 620, w: 48, h: 36 },
   ];
 }
 
@@ -187,16 +196,16 @@ export interface BuildableCatalogDef {
 }
 
 export const BUILDABLE_CATALOG: BuildableCatalogDef[] = [
-  // Pens
-  { buildingKey: 'chicken_coop', nameVi: 'Chuồng Gà & Vịt', emoji: '🐔', category: 'pen', texture: 'prop_coop', cost: 0, unlockLevel: 1, footprintW: 260, footprintH: 180, scale: 0.9, descriptionVi: 'Khu nuôi gà & vịt đẻ trứng tươi.', essential: true },
-  { buildingKey: 'cow_pasture', nameVi: 'Bãi Cỏ Bò Sữa', emoji: '🐄', category: 'pen', texture: 'prop_cow_barn', cost: 1000, unlockLevel: 2, footprintW: 280, footprintH: 190, scale: 0.85, descriptionVi: 'Bãi cỏ riêng cho đàn bò cho sữa.', essential: false },
-  { buildingKey: 'sheep_pasture', nameVi: 'Bãi Cỏ Cừu & Dê', emoji: '🐑', category: 'pen', texture: 'prop_hay_bale', cost: 1400, unlockLevel: 3, footprintW: 260, footprintH: 180, scale: 0.9, descriptionVi: 'Bãi cỏ êm ái nuôi cừu lấy len & dê lấy sữa.', essential: false },
-  { buildingKey: 'pig_pasture', nameVi: 'Chuồng Heo Hồng', emoji: '🐷', category: 'pen', texture: 'prop_barn', cost: 1800, unlockLevel: 4, footprintW: 260, footprintH: 180, scale: 0.85, descriptionVi: 'Chuồng riêng cho heo hồng sản xuất thịt tươi.', essential: false },
-  // Factories
-  { buildingKey: 'feed_mill', nameVi: 'Máy Xay Cám', emoji: '🌾', category: 'factory', texture: 'factory_feed_mill', cost: 0, unlockLevel: 1, footprintW: 140, footprintH: 110, scale: 0.94, descriptionVi: 'Xay lúa mì/ngô/đậu nành/củ cải thành cám vật nuôi & bột mì.', essential: true },
-  { buildingKey: 'bakery', nameVi: 'Lò Bánh Mì', emoji: '🥐', category: 'factory', texture: 'factory_bakery', cost: 1000, unlockLevel: 2, footprintW: 140, footprintH: 110, scale: 0.92, descriptionVi: 'Nướng bánh mì, bánh quy thú cưng & bánh kem dâu.', essential: false },
-  { buildingKey: 'dairy', nameVi: 'Xưởng Sữa', emoji: '🧀', category: 'factory', texture: 'factory_dairy', cost: 1500, unlockLevel: 3, footprintW: 140, footprintH: 110, scale: 0.92, descriptionVi: 'Làm bơ thơm, phô mai & sữa ấm cho thú cưng.', essential: false },
-  { buildingKey: 'jam', nameVi: 'Xưởng Mứt & Đường', emoji: '🍓', category: 'factory', texture: 'factory_jam', cost: 2000, unlockLevel: 4, footprintW: 140, footprintH: 110, scale: 0.92, descriptionVi: 'Nấu đường mía, mứt dâu, nước ép & súp đặc biệt.', essential: false },
+  // Pens (footprints match SQL 0013 buy_world_building & createStarterWorldBuildings)
+  { buildingKey: 'chicken_coop', nameVi: 'Chuồng Gà & Vịt', emoji: '🐔', category: 'pen', texture: 'prop_coop', cost: 0, unlockLevel: 1, footprintW: 256, footprintH: 160, scale: 0.9, descriptionVi: 'Khu nuôi gà & vịt đẻ trứng tươi.', essential: true },
+  { buildingKey: 'cow_pasture', nameVi: 'Bãi Cỏ Bò Sữa', emoji: '🐄', category: 'pen', texture: 'prop_cow_barn', cost: 1000, unlockLevel: 2, footprintW: 256, footprintH: 160, scale: 0.85, descriptionVi: 'Bãi cỏ riêng cho đàn bò cho sữa.', essential: false },
+  { buildingKey: 'sheep_pasture', nameVi: 'Bãi Cỏ Cừu & Dê', emoji: '🐑', category: 'pen', texture: 'prop_hay_bale', cost: 1400, unlockLevel: 3, footprintW: 256, footprintH: 160, scale: 0.9, descriptionVi: 'Bãi cỏ êm ái nuôi cừu lấy len & dê lấy sữa.', essential: false },
+  { buildingKey: 'pig_pasture', nameVi: 'Chuồng Heo Hồng', emoji: '🐷', category: 'pen', texture: 'prop_barn', cost: 1800, unlockLevel: 4, footprintW: 256, footprintH: 160, scale: 0.85, descriptionVi: 'Chuồng riêng cho heo hồng sản xuất thịt tươi.', essential: false },
+  // Factories (footprints match SQL 0013 buy_world_building & createStarterWorldBuildings)
+  { buildingKey: 'feed_mill', nameVi: 'Máy Xay Cám', emoji: '🌾', category: 'factory', texture: 'factory_feed_mill', cost: 0, unlockLevel: 1, footprintW: 128, footprintH: 96, scale: 0.94, descriptionVi: 'Xay lúa mì/ngô/đậu nành/củ cải thành cám vật nuôi & bột mì.', essential: true },
+  { buildingKey: 'bakery', nameVi: 'Lò Bánh Mì', emoji: '🥐', category: 'factory', texture: 'factory_bakery', cost: 1000, unlockLevel: 2, footprintW: 128, footprintH: 96, scale: 0.92, descriptionVi: 'Nướng bánh mì, bánh quy thú cưng & bánh kem dâu.', essential: false },
+  { buildingKey: 'dairy', nameVi: 'Xưởng Sữa', emoji: '🧀', category: 'factory', texture: 'factory_dairy', cost: 1500, unlockLevel: 3, footprintW: 128, footprintH: 96, scale: 0.92, descriptionVi: 'Làm bơ thơm, phô mai & sữa ấm cho thú cưng.', essential: false },
+  { buildingKey: 'jam', nameVi: 'Xưởng Mứt & Đường', emoji: '🍓', category: 'factory', texture: 'factory_jam', cost: 2000, unlockLevel: 4, footprintW: 128, footprintH: 96, scale: 0.92, descriptionVi: 'Nấu đường mía, mứt dâu, nước ép & súp đặc biệt.', essential: false },
   // Free-placement garden decor
   { buildingKey: 'deco_bench_wood', nameVi: 'Ghế Gỗ Công Viên', emoji: '🪑', category: 'decor', texture: 'deco_bench_wood', cost: 120, unlockLevel: 1, footprintW: 88, footprintH: 56, scale: 0.9, descriptionVi: 'Đặt tự do ở mọi góc vườn.' },
   { buildingKey: 'deco_lantern_garden', nameVi: 'Đèn Lồng Vườn', emoji: '🏮', category: 'decor', texture: 'deco_lantern_garden', cost: 90, unlockLevel: 1, footprintW: 64, footprintH: 56, scale: 0.92, descriptionVi: 'Thắp sáng lối đi nông trại.' },
