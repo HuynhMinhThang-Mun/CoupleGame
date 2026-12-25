@@ -44,6 +44,8 @@ import {
 import { NavigationGrid, type WorldCollider } from '../pathfinding/NavigationGrid';
 import { PetEntity } from '../pets/PetEntity';
 import { buildYardTerrainTexture } from '../world/TerrainGenerator';
+import { createDirectionalShadow, registerShadowTextures } from '../world/ShadowSystem';
+import { registerEnvironmentTextures } from '../world/FarmTextures';
 import { soundEngine } from '../audio/SoundEngine';
 import { computeDisplayPetStats, formatCountdown, getRemainingSeconds } from '@/lib/serverTime';
 import { resolvePetSpawnPosition } from '../core/worldPersistence';
@@ -64,7 +66,7 @@ interface AnimalVisual {
   species: FarmAnimal['species'];
   penId: PenId;
   sprite: Phaser.GameObjects.Image;
-  shadow: Phaser.GameObjects.Ellipse;
+  shadow: Phaser.GameObjects.Image;
   badge: Phaser.GameObjects.Text;
   targetX: number;
   targetY: number;
@@ -75,8 +77,10 @@ interface PlacedBuildingVisual {
   item: WorldBuildingItem;
   container: Phaser.GameObjects.Container;
   sprite: Phaser.GameObjects.Image;
-  shadow: Phaser.GameObjects.Ellipse;
-  fenceGfx?: Phaser.GameObjects.Graphics;
+  shadow: Phaser.GameObjects.Image;
+  groundGfx?: Phaser.GameObjects.Graphics;
+  backFenceGfx?: Phaser.GameObjects.Graphics;
+  frontFenceGfx?: Phaser.GameObjects.Graphics;
   sails?: Phaser.GameObjects.Image;
   careStation?: Phaser.GameObjects.Image;
   label: Phaser.GameObjects.Text;
@@ -92,7 +96,7 @@ interface GroundDropVisual {
   x: number;
   y: number;
   sprite: Phaser.GameObjects.Image;
-  shadow: Phaser.GameObjects.Ellipse;
+  shadow: Phaser.GameObjects.Image;
   badge: Phaser.GameObjects.Text;
 }
 
@@ -183,14 +187,27 @@ export class YardScene extends Phaser.Scene {
   private rippleGraphics: Phaser.GameObjects.Graphics | null = null;
   private fishShadowGraphics: Phaser.GameObjects.Graphics | null = null;
   private deliveryTruck: Phaser.GameObjects.Image | null = null;
-  private truckShadow: Phaser.GameObjects.Ellipse | null = null;
+  private truckShadow: Phaser.GameObjects.Image | null = null;
   private truckBusy = false;
   private truckRouteTween: Phaser.Tweens.Tween | null = null;
   private truckWaitTimer: Phaser.Time.TimerEvent | null = null;
   private truckDustTimer = 0;
-  private gateLeftLeaf: Phaser.GameObjects.Rectangle | null = null;
-  private gateRightLeaf: Phaser.GameObjects.Rectangle | null = null;
+  private gateLeftLeaf: Phaser.GameObjects.Image | null = null;
+  private gateRightLeaf: Phaser.GameObjects.Image | null = null;
   private gateOpenProgress = 0;
+  private ambientButterflies: Array<{
+    sprite: Phaser.GameObjects.Image;
+    homeX: number;
+    homeY: number;
+    radiusX: number;
+    radiusY: number;
+    speed: number;
+    phase: number;
+  }> = [];
+  private ambientBird: Phaser.GameObjects.Image | null = null;
+  private birdCooldownMs = 4500;
+  private oakLeafTimer = 0;
+  private foregroundBoughs: Phaser.GameObjects.Image[] = [];
   private orderBoardBadge: Phaser.GameObjects.Text | null = null;
   private wasdKeys: {
     W: Phaser.Input.Keyboard.Key;
@@ -258,7 +275,11 @@ export class YardScene extends Phaser.Scene {
 
     this.navGrid = new NavigationGrid(YARD_WIDTH, YARD_HEIGHT, 32);
 
-    // 1. Ground terrain layer
+    // 1. Register reusable directional soft shadows & painterly environment textures
+    registerShadowTextures(this);
+    registerEnvironmentTextures(this);
+
+    // 1a. Ground terrain layer
     const terrainKey = buildYardTerrainTexture(this);
     this.add.image(0, 0, terrainKey).setOrigin(0, 0).setDepth(-100);
 
@@ -283,6 +304,9 @@ export class YardScene extends Phaser.Scene {
 
     // 6. Build cozy Delivery Truck parked near Order Board
     this.buildDeliveryTruck();
+
+    // 6b. Living ambient details (butterflies, gliding songbird, soft corner foreground boughs)
+    this.buildAmbientLifeAndForeground();
 
     // 7. Build initial navigation colliders (updated dynamically when worldBuildings hydrate/move!)
     this.rebuildFencesAndColliders();
@@ -373,33 +397,37 @@ export class YardScene extends Phaser.Scene {
       addFence(x, YARD_SOUTH_FENCE_Y, 142);
     }
 
-    // Gate timber posts framing the Main Gate
-    const postStyle = { color: 0x6e4a2f, stroke: 0x4b311e };
+    // Gate timber posts framing the Main Gate with warm directional shadow
+    const postStyle = { color: 0x734e31, stroke: 0x4b311e };
     for (const px of [gateLeftEdge, gateRightEdge]) {
-      this.add.rectangle(px, MAIN_GATE.y - 22, 18, 56, postStyle.color)
-        .setStrokeStyle(2.5, postStyle.stroke)
+      createDirectionalShadow(this, px, MAIN_GATE.y + 4, 18, 7, MAIN_GATE.y - 3, 0.24, 'oval');
+      this.add.rectangle(px, MAIN_GATE.y - 24, 18, 56, postStyle.color)
+        .setStrokeStyle(2.2, postStyle.stroke)
         .setDepth(MAIN_GATE.y + 4);
-      this.add.circle(px, MAIN_GATE.y - 52, 9, 0x8f623d)
+      this.add.rectangle(px - 3, MAIN_GATE.y - 24, 4, 52, 0x9c6e44, 0.65)
+        .setDepth(MAIN_GATE.y + 5);
+      this.add.circle(px, MAIN_GATE.y - 54, 9.5, 0x8f623d)
         .setStrokeStyle(2, postStyle.stroke)
         .setDepth(MAIN_GATE.y + 5);
     }
 
-    // Twin animated wooden swinging gate leaves (pivot on outer posts!)
+    // Twin handcrafted planked swinging wooden gate leaves (with iron hinges & brass latch!)
     const leafW = MAIN_GATE.halfOpenWidth - 2;
     this.gateLeftLeaf = this.add
-      .rectangle(gateLeftEdge + 6, MAIN_GATE.y - 16, leafW, 28, 0xb68152)
+      .image(gateLeftEdge + 6, MAIN_GATE.y - 20, 'tg_gate_leaf_l')
       .setOrigin(0, 0.5)
-      .setStrokeStyle(2.5, 0x5c3c24)
+      .setDisplaySize(leafW, 42)
       .setDepth(MAIN_GATE.y + 2);
     this.gateRightLeaf = this.add
-      .rectangle(gateRightEdge - 6, MAIN_GATE.y - 16, leafW, 28, 0xb68152)
+      .image(gateRightEdge - 6, MAIN_GATE.y - 20, 'tg_gate_leaf_r')
       .setOrigin(1, 0.5)
-      .setStrokeStyle(2.5, 0x5c3c24)
+      .setDisplaySize(leafW, 42)
       .setDepth(MAIN_GATE.y + 2);
     this.gateOpenProgress = 0;
 
     // Gorgeous hand-painted sakura wooden archway framing the Main Gate
     if (this.textures.exists('deco_arch_flower')) {
+      createDirectionalShadow(this, MAIN_GATE.x, MAIN_GATE.y + 2, 108, 22, MAIN_GATE.y - 2, 0.24, 'building');
       this.add
         .image(MAIN_GATE.x, MAIN_GATE.y + 8, 'deco_arch_flower')
         .setOrigin(0.5, 0.96)
@@ -473,15 +501,28 @@ export class YardScene extends Phaser.Scene {
 
   private spawnWorldObject(def: WorldObjectDef): void {
     if (def.shadow) {
-      const sh = this.add.ellipse(
+      const isTree = def.texture.startsWith('tree_') || def.texture === 'deco_fruit_tree';
+      const isBuilding =
+        def.texture === 'house_exterior' ||
+        def.texture === 'prop_barn_storage' ||
+        def.texture === 'prop_market_stall' ||
+        def.texture === 'prop_order_board' ||
+        def.texture === 'prop_farm_tool_station';
+      const shadowKind = isTree ? 'canopy' : isBuilding ? 'building' : 'oval';
+      createDirectionalShadow(
+        this,
         def.x,
         def.y + (def.shadow.oy ?? 0),
-        def.shadow.rx * 2,
-        def.shadow.ry * 2,
-        0x3a2a1d,
-        def.shadow.alpha ?? 0.2
+        def.shadow.rx,
+        def.shadow.ry,
+        def.y - 4,
+        isTree ? Math.max(0.24, def.shadow.alpha ?? 0.2) : isBuilding ? Math.max(0.28, def.shadow.alpha ?? 0.22) : def.shadow.alpha ?? 0.2,
+        shadowKind
       );
-      sh.setDepth(def.y - 2);
+      if (isBuilding) {
+        // Extra tight AO base contact strip grounding foundation firmly on soil
+        createDirectionalShadow(this, def.x, def.y - 2, def.shadow.rx * 0.92, Math.max(8, def.shadow.ry * 0.52), def.y - 3, 0.26, 'contact');
+      }
     }
 
     const img = this.add.image(def.x, def.y, def.texture);
@@ -489,11 +530,24 @@ export class YardScene extends Phaser.Scene {
     img.setScale(def.scale ?? 1);
     img.setDepth(def.id === 'fishing_dock' ? def.y - 52 : def.y);
 
-    if (def.texture.startsWith('tree_')) {
+    if (def.texture.startsWith('tree_') || def.texture === 'deco_fruit_tree') {
+      const swayAmp = def.texture === 'tree_pine' ? 0.7 : 1.15;
       this.tweens.add({
         targets: img,
-        angle: { from: -1.1, to: 1.1 },
-        duration: 3200 + Math.random() * 1400,
+        angle: { from: -swayAmp, to: swayAmp },
+        duration: 3400 + Math.random() * 1800,
+        delay: Math.random() * 1200,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+    } else if (def.texture === 'nature_flower_cluster') {
+      // Gentle living breeze sway on wildflower & fern clumps
+      this.tweens.add({
+        targets: img,
+        angle: { from: -1.4, to: 1.4 },
+        duration: 2800 + Math.random() * 1200,
+        delay: Math.random() * 900,
         yoyo: true,
         repeat: -1,
         ease: 'Sine.easeInOut',
@@ -567,7 +621,9 @@ export class YardScene extends Phaser.Scene {
     for (const [id, vis] of this.buildingVisuals) {
       if (!aliveIds.has(id)) {
         vis.container.destroy(true);
-        vis.fenceGfx?.destroy();
+        vis.groundGfx?.destroy();
+        vis.backFenceGfx?.destroy();
+        vis.frontFenceGfx?.destroy();
         this.buildingVisuals.delete(id);
         layoutChanged = true;
       }
@@ -610,28 +666,43 @@ export class YardScene extends Phaser.Scene {
     const container = this.add.container(item.worldX, item.worldY);
     const children: Phaser.GameObjects.GameObject[] = [];
 
-    let fenceGfx: Phaser.GameObjects.Graphics | undefined;
+    let groundGfx: Phaser.GameObjects.Graphics | undefined;
+    let backFenceGfx: Phaser.GameObjects.Graphics | undefined;
+    let frontFenceGfx: Phaser.GameObjects.Graphics | undefined;
+    const fp = getRotatedFootprint(item.footprintW, item.footprintH, item.rotation);
     if (isPen && penDef) {
-      fenceGfx = this.add.graphics().setDepth(-60);
-      this.drawPenHabitat(fenceGfx, item, penDef.groundColor, penDef.borderColor);
+      groundGfx = this.add.graphics().setDepth(-62);
+      backFenceGfx = this.add.graphics().setDepth(item.worldY - fp.h * 0.5);
+      frontFenceGfx = this.add.graphics().setDepth(item.worldY + fp.h * 0.5);
+      this.drawPenHabitat(groundGfx, backFenceGfx, frontFenceGfx, item, penDef.groundColor, penDef.borderColor);
     }
 
     const shadowY = isPen ? -18 : 22;
-    const shadow = this.add.ellipse(0, shadowY, isPen ? 120 : 126, 26, 0x3a2a1d, 0.2);
+    const isFactoryOrBig = item.category === 'factory' || isPen;
+    const shadow = createDirectionalShadow(
+      this,
+      0,
+      shadowY,
+      isPen ? 64 : isFactoryOrBig ? 74 : 52,
+      isPen ? 18 : isFactoryOrBig ? 22 : 16,
+      0,
+      isFactoryOrBig ? 0.28 : 0.22,
+      item.buildingKey === 'deco_fruit_tree' ? 'canopy' : 'building'
+    );
     children.push(shadow);
 
-    const spriteY = isPen ? -20 : 28;
+    const spriteY = isPen ? (item.buildingKey === 'sheep_pasture' ? -26 : -18) : 28;
     const sprite = this.add
       .image(0, spriteY, item.texture)
       .setOrigin(0.5, 0.92)
-      .setScale(isPen ? scale * 0.78 : scale)
+      .setScale(isPen ? (item.buildingKey === 'sheep_pasture' ? 0.72 : scale * 0.78) : scale)
       .setFlipX(item.flipped)
       .setAngle(item.rotation);
     children.push(sprite);
 
     let sails: Phaser.GameObjects.Image | undefined;
     if (item.buildingKey === 'feed_mill') {
-      sails = this.add.image(-10, spriteY - 118, 'factory_windmill_sails').setScale(0.74);
+      sails = this.add.image(-12, spriteY - 129, 'factory_windmill_sails').setScale(0.58);
       children.push(sails);
     }
 
@@ -731,45 +802,131 @@ export class YardScene extends Phaser.Scene {
       }
     );
 
-    return { item, container, sprite, shadow, fenceGfx, sails, careStation, label, badge, smokeTimer: 0 };
+    return { item, container, sprite, shadow, groundGfx, backFenceGfx, frontFenceGfx, sails, careStation, label, badge, smokeTimer: 0 };
   }
 
+  /**
+   * Renders an organic, lived-in animal paddock split across THREE true depth layers:
+   *   1) groundGfx (`-62`): Feathered worn-earth + straw + clover ground patch & hoofprints
+   *   2) backFenceGfx (`penTopY`): Back timber fence rails/posts with SE ground shadow
+   *   3) frontFenceGfx (`penBottomY`): Front rails/posts with open gate gap & cast shadows
+   * Animals & pets can now walk cleanly BEHIND the front fence and IN FRONT of the back fence!
+   */
   private drawPenHabitat(
-    g: Phaser.GameObjects.Graphics,
+    groundGfx: Phaser.GameObjects.Graphics,
+    backFenceGfx: Phaser.GameObjects.Graphics,
+    frontFenceGfx: Phaser.GameObjects.Graphics,
     item: WorldBuildingItem,
     groundColorHex: string,
-    borderColorHex: string
+    _borderColorHex: string
   ): void {
     const fp = getRotatedFootprint(item.footprintW, item.footprintH, item.rotation);
     const x = item.worldX - fp.w * 0.5;
     const y = item.worldY - fp.h * 0.5;
+    const cx = item.worldX;
+    const cy = item.worldY;
     const groundColor = Phaser.Display.Color.HexStringToColor(groundColorHex).color;
-    const borderColor = Phaser.Display.Color.HexStringToColor(borderColorHex).color;
 
-    g.clear();
-    // Soft habitat lawn patch
-    g.fillStyle(groundColor, 0.92);
-    g.fillRoundedRect(x, y, fp.w, fp.h, 22);
-    // Double cozy fence border
-    g.lineStyle(5, 0x8b6240, 0.9);
-    g.strokeRoundedRect(x + 2, y + 2, fp.w - 4, fp.h - 4, 22);
-    g.lineStyle(2, borderColor, 0.85);
-    g.strokeRoundedRect(x + 8, y + 8, fp.w - 16, fp.h - 16, 18);
+    groundGfx.clear();
+    backFenceGfx.clear();
+    frontFenceGfx.clear();
 
-    // Fence posts along edges
-    g.fillStyle(0x6e4a2f, 1);
-    const posts = [
-      [x + 12, y + 12],
-      [x + fp.w - 12, y + 12],
-      [x + 12, y + fp.h - 12],
-      [x + fp.w - 12, y + fp.h - 12],
-      [x + fp.w * 0.5, y + 6],
-      [x + 6, y + fp.h * 0.5],
-      [x + fp.w - 6, y + fp.h * 0.5],
-    ];
-    for (const [px, py] of posts) {
-      g.fillCircle(px!, py!, 5);
+    // 1. Soft organic multi-lobed grass/worn-earth paddock blend (NO flat rounded rectangle!)
+    groundGfx.fillStyle(groundColor, 0.36);
+    groundGfx.fillEllipse(cx, cy + 4, fp.w * 1.06, fp.h * 1.06);
+    groundGfx.fillStyle(groundColor, 0.58);
+    groundGfx.fillEllipse(cx - 10, cy + 2, fp.w * 0.94, fp.h * 0.90);
+    // Warm trampled earth patch near front gate & shelter door
+    groundGfx.fillStyle(0xc5a273, 0.42);
+    groundGfx.fillEllipse(cx + 8, cy + fp.h * 0.24, fp.w * 0.48, fp.h * 0.38);
+    groundGfx.fillStyle(0xc5a273, 0.34);
+    groundGfx.fillEllipse(cx, cy + fp.h * 0.46, 86, 26);
+
+    // Subtle scattered golden straw wisps inside every pen
+    let s = item.worldX * 13 + item.worldY * 7;
+    const rand = () => {
+      s = (s * 16807) % 2147483647;
+      return (s - 1) / 2147483646;
+    };
+    groundGfx.lineStyle(2, 0xd9b864, 0.58);
+    for (let i = 0; i < 16; i++) {
+      const sx = x + 26 + rand() * (fp.w - 52);
+      const sy = y + 28 + rand() * (fp.h - 48);
+      const ang = rand() * Math.PI;
+      groundGfx.lineBetween(sx, sy, sx + Math.cos(ang) * 10, sy + Math.sin(ang) * 4.5);
     }
+
+    // Subtle animal tracks near gate & center
+    groundGfx.fillStyle(0x8e6b44, 0.24);
+    for (let i = 0; i < 10; i++) {
+      const tx = cx + (rand() - 0.5) * (fp.w * 0.65);
+      const ty = y + 40 + rand() * (fp.h - 54);
+      groundGfx.fillEllipse(tx, ty, 5, 3.2);
+    }
+
+    // Helper: hand-shaded timber post with SE shadow & top bevel highlight
+    const drawPost = (g: Phaser.GameObjects.Graphics, px: number, py: number) => {
+      // Soft SE ground shadow cast by fence post
+      g.fillStyle(0x3a301e, 0.24);
+      g.fillEllipse(px + 6, py + 2, 13, 5);
+      // Post trunk
+      g.fillStyle(0x865934, 1);
+      g.fillRoundedRect(px - 4.5, py - 24, 9, 25, 2.5);
+      // Top-left sunlit highlight strip
+      g.fillStyle(0xb98552, 0.85);
+      g.fillRect(px - 3.5, py - 22, 3, 21);
+      // Thin sepia outline
+      g.lineStyle(1.4, 0x4e321c, 0.9);
+      g.strokeRoundedRect(px - 4.5, py - 24, 9, 25, 2.5);
+      // Beveled wood top cap
+      g.fillStyle(0xcfa170, 1);
+      g.fillEllipse(px, py - 24, 9, 4.5);
+      g.strokeEllipse(px, py - 24, 9, 4.5);
+    };
+
+    const drawRail = (g: Phaser.GameObjects.Graphics, x1: number, y1: number, x2: number, y2: number) => {
+      // Subtle rail shadow projected down-right on earth
+      g.lineStyle(5, 0x3a301e, 0.14);
+      g.lineBetween(x1 + 3, y1 + 8, x2 + 3, y2 + 8);
+      // Two warm horizontal cedar rails
+      for (const ryOff of [-17, -8]) {
+        g.lineStyle(5.2, 0x9b6b3e, 1);
+        g.lineBetween(x1, y1 + ryOff, x2, y2 + ryOff);
+        g.lineStyle(1.8, 0xd4a46e, 0.65);
+        g.lineBetween(x1, y1 + ryOff - 1.5, x2, y2 + ryOff - 1.5);
+        g.lineStyle(1.1, 0x4e321c, 0.65);
+        g.lineBetween(x1, y1 + ryOff + 2.4, x2, y2 + ryOff + 2.4);
+      }
+    };
+
+    const left = x + 6;
+    const right = x + fp.w - 6;
+    const top = y + 8;
+    const bot = y + fp.h - 4;
+    const midX = (left + right) * 0.5;
+    const gateHalf = 28;
+
+    // 2. Back fence + back halves of side fences (renders behind animals!)
+    drawRail(backFenceGfx, left, top, right, top);
+    drawRail(backFenceGfx, left, top, left, bot - 8);
+    drawRail(backFenceGfx, right, top, right, bot - 8);
+    const backCols = 4;
+    for (let i = 0; i <= backCols; i++) {
+      drawPost(backFenceGfx, left + ((right - left) * i) / backCols, top);
+    }
+    drawPost(backFenceGfx, left, (top + bot) * 0.5);
+    drawPost(backFenceGfx, right, (top + bot) * 0.5);
+
+    // 3. Front fence with open wooden gate entrance (renders IN FRONT of animals!)
+    drawRail(frontFenceGfx, left, bot, midX - gateHalf, bot);
+    drawRail(frontFenceGfx, midX + gateHalf, bot, right, bot);
+    drawPost(frontFenceGfx, left, bot);
+    drawPost(frontFenceGfx, midX - gateHalf, bot);
+    drawPost(frontFenceGfx, midX + gateHalf, bot);
+    drawPost(frontFenceGfx, right, bot);
+
+    backFenceGfx.setDepth(top);
+    frontFenceGfx.setDepth(bot);
   }
 
   private positionBuildingVisual(vis: PlacedBuildingVisual): void {
@@ -777,9 +934,11 @@ export class YardScene extends Phaser.Scene {
     vis.container.setPosition(item.worldX, item.worldY);
     vis.container.setDepth(item.category === 'pen' ? item.worldY - 68 : item.worldY + 18);
     vis.sprite.setFlipX(item.flipped).setAngle(item.rotation);
-    if (vis.fenceGfx && item.category === 'pen') {
+    if (vis.groundGfx && vis.backFenceGfx && vis.frontFenceGfx && item.category === 'pen') {
       const penDef = getPenById(item.buildingKey);
-      if (penDef) this.drawPenHabitat(vis.fenceGfx, item, penDef.groundColor, penDef.borderColor);
+      if (penDef) {
+        this.drawPenHabitat(vis.groundGfx, vis.backFenceGfx, vis.frontFenceGfx, item, penDef.groundColor, penDef.borderColor);
+      }
       const fp = getRotatedFootprint(item.footprintW, item.footprintH, item.rotation);
       vis.label.setPosition(0, -fp.h * 0.5 - 16);
       vis.badge?.setPosition(0, fp.h * 0.5 + 4);
@@ -847,7 +1006,9 @@ export class YardScene extends Phaser.Scene {
     const existingVis = this.buildingVisuals.get(item.id);
     if (existingVis && !isNewFromInventory) {
       existingVis.container.setAlpha(0.28);
-      existingVis.fenceGfx?.setAlpha(0.28);
+      existingVis.groundGfx?.setAlpha(0.28);
+      existingVis.backFenceGfx?.setAlpha(0.28);
+      existingVis.frontFenceGfx?.setAlpha(0.28);
     }
 
     this.placement = {
@@ -935,7 +1096,9 @@ export class YardScene extends Phaser.Scene {
     const existingVis = this.buildingVisuals.get(pl.buildingId);
     if (existingVis) {
       existingVis.container.setAlpha(1);
-      existingVis.fenceGfx?.setAlpha(1);
+      existingVis.groundGfx?.setAlpha(1);
+      existingVis.backFenceGfx?.setAlpha(1);
+      existingVis.frontFenceGfx?.setAlpha(1);
       if (restoreAlpha) {
         this.positionBuildingVisual(existingVis);
       }
@@ -1051,9 +1214,16 @@ export class YardScene extends Phaser.Scene {
   // DELIVERY TRUCK & FARM PLOTS
   // ============================================================
   private buildDeliveryTruck(): void {
-    this.truckShadow = this.add
-      .ellipse(DELIVERY_TRUCK_SPOT.x, DELIVERY_TRUCK_SPOT.y - 2, 152, 26, 0x3a2a1d, 0.22)
-      .setDepth(DELIVERY_TRUCK_SPOT.y - 4);
+    this.truckShadow = createDirectionalShadow(
+      this,
+      DELIVERY_TRUCK_SPOT.x,
+      DELIVERY_TRUCK_SPOT.y - 2,
+      78,
+      16,
+      DELIVERY_TRUCK_SPOT.y - 4,
+      0.28,
+      'building'
+    );
     this.deliveryTruck = this.add
       .image(DELIVERY_TRUCK_SPOT.x, DELIVERY_TRUCK_SPOT.y, 'prop_delivery_truck')
       .setOrigin(0.5, 0.9)
@@ -1072,6 +1242,61 @@ export class YardScene extends Phaser.Scene {
         engineEvents.emit('orders:open', undefined);
       }
     );
+  }
+
+  private buildAmbientLifeAndForeground(): void {
+    this.ambientButterflies = [];
+    this.foregroundBoughs = [];
+
+    // 4 gentle pastel butterflies drifting near flower gardens & lotus pond
+    const zones: ReadonlyArray<[number, number, number, number, number]> = [
+      [520, 440, 62, 34, 0xffd2e2], // cottage garden
+      [1040, 820, 74, 42, 0xfff0a8], // fountain heart
+      [250, 860, 68, 38, 0xc8eeff], // lotus pond bank
+      [1310, 1100, 56, 32, 0xe8d4ff], // farm flower border
+    ];
+    for (let i = 0; i < zones.length; i++) {
+      const [hx, hy, rx, ry, tint] = zones[i]!;
+      const b = this.add.image(hx, hy, 'tg_butterfly').setScale(0.72).setTint(tint).setDepth(1760).setAlpha(0.9);
+      this.ambientButterflies.push({
+        sprite: b,
+        homeX: hx,
+        homeY: hy,
+        radiusX: rx,
+        radiusY: ry,
+        speed: 0.00075 + i * 0.00018,
+        phase: i * 1.9,
+      });
+    }
+
+    // Rare gliding garden songbird
+    this.ambientBird = this.add
+      .image(-60, 320, 'tg_songbird')
+      .setScale(0.95)
+      .setDepth(1820)
+      .setAlpha(0.78)
+      .setVisible(false);
+    this.birdCooldownMs = 3500;
+
+    // Subtle foreground leafy corner boughs (Layer 5 framing — zero gameplay obstruction!)
+    if (this.textures.exists('tg_fg_bough')) {
+      const corners: ReadonlyArray<[number, number, boolean, boolean, number]> = [
+        [0, 0, false, false, 0.72],
+        [YARD_WIDTH, 0, true, false, 0.72],
+        [0, YARD_HEIGHT, false, true, 0.65],
+        [YARD_WIDTH, YARD_HEIGHT, true, true, 0.65],
+      ];
+      for (const [cx, cy, fx, fy, a] of corners) {
+        const bough = this.add
+          .image(cx, cy, 'tg_fg_bough')
+          .setOrigin(fx ? 1 : 0, fy ? 1 : 0)
+          .setFlip(fx, fy)
+          .setScale(1.15)
+          .setAlpha(a)
+          .setDepth(1880);
+        this.foregroundBoughs.push(bough);
+      }
+    }
   }
 
   private setGateOpenAmount(amount: number): void {
@@ -1218,8 +1443,9 @@ export class YardScene extends Phaser.Scene {
   }
 
   private buildFarmPlots(): void {
+    const dryTex = this.textures.exists('tg_plot_dry') ? 'tg_plot_dry' : 'plot_dry';
     for (const coord of FARM_PLOT_COORDS) {
-      const soil = this.add.image(coord.x, coord.y, 'plot_dry');
+      const soil = this.add.image(coord.x, coord.y, dryTex);
       soil.setOrigin(0.5, 0.5);
       soil.setDepth(coord.y - 45);
       soil.setInteractive({ useHandCursor: true });
@@ -2089,7 +2315,7 @@ export class YardScene extends Phaser.Scene {
     vis.plotId = plot.id;
 
     if (!plot.is_unlocked) {
-      vis.soil.setTexture('plot_locked');
+      vis.soil.setTexture(this.textures.exists('tg_plot_locked') ? 'tg_plot_locked' : 'plot_locked');
       vis.crop.setVisible(false);
       vis.badge.setText('Mở khóa');
       vis.badge.setStyle({ backgroundColor: 'rgba(130, 120, 110, 0.85)' });
@@ -2097,7 +2323,15 @@ export class YardScene extends Phaser.Scene {
       return;
     }
 
-    vis.soil.setTexture(plot.watered_at ? 'plot_wet' : 'plot_dry');
+    vis.soil.setTexture(
+      plot.watered_at
+        ? this.textures.exists('tg_plot_wet')
+          ? 'tg_plot_wet'
+          : 'plot_wet'
+        : this.textures.exists('tg_plot_dry')
+          ? 'tg_plot_dry'
+          : 'plot_dry'
+    );
 
     if (!plot.crop_id) {
       vis.crop.setVisible(false);
@@ -2184,7 +2418,7 @@ export class YardScene extends Phaser.Scene {
         sheep: 0.78,
         goat: 0.8,
       };
-      const shadow = this.add.ellipse(pt.x, pt.y + 2, 42, 13, 0x3b2a1e, 0.2).setDepth(pt.y - 2);
+      const shadow = createDirectionalShadow(this, pt.x, pt.y + 2, 22, 7.5, pt.y - 2, 0.24, 'oval');
       const sprite = this.add.image(pt.x, pt.y, texKey).setOrigin(0.5, 0.92).setScale(scaleMap[a.species] ?? 0.8);
       sprite.setDepth(pt.y);
       sprite.setInteractive({ useHandCursor: true });
@@ -2353,7 +2587,7 @@ export class YardScene extends Phaser.Scene {
       const texKey = PRODUCT_TEX_MAP[a.product_item_id] ?? 'drop_egg';
       const safeTex = this.textures.exists(texKey) ? texKey : 'prop_crate';
 
-      const shadow = this.add.ellipse(pt.x, pt.y + 4, 28, 9, 0x3a2a1d, 0.22).setDepth(pt.y - 3);
+      const shadow = createDirectionalShadow(this, pt.x, pt.y + 4, 15, 5.5, pt.y - 3, 0.25, 'drop');
       const sprite = this.add
         .image(pt.x, pt.y, safeTex)
         .setOrigin(0.5, 0.85)
@@ -3452,13 +3686,74 @@ export class YardScene extends Phaser.Scene {
       }
     }
 
-    // Falling sakura petals & sunlit pollen fireflies
+    // Falling sakura petals, golden oak leaves, butterflies, songbirds & sunlit pollen motes
     if (!this.lowPerfMode) {
       this.petalTimer += delta;
-      if (this.petalTimer > 1900) {
+      if (this.petalTimer > 1700) {
         this.petalTimer = 0;
-        this.spawnSakuraBurst(1020, 125, 1);
+        const sources: ReadonlyArray<[number, number]> = [
+          [1020, 125],
+          [195, 1280],
+          [2395, 585],
+        ];
+        const [sx, sy] = sources[Math.floor(Math.random() * sources.length)]!;
+        this.spawnSakuraBurst(sx, sy, 1);
       }
+
+      this.oakLeafTimer += delta;
+      if (this.oakLeafTimer > 2800 && this.textures.exists('tg_leaf_oak')) {
+        this.oakLeafTimer = 0;
+        const oakSources: ReadonlyArray<[number, number]> = [
+          [245, 175],
+          [425, 1315],
+          [2345, 1185],
+        ];
+        const [ox, oy] = oakSources[Math.floor(Math.random() * oakSources.length)]!;
+        const leaf = this.add.image(ox + (Math.random() - 0.5) * 80, oy, 'tg_leaf_oak').setDepth(oy + 190).setScale(0.8);
+        this.tweens.add({
+          targets: leaf,
+          x: leaf.x + 64 + Math.random() * 48,
+          y: leaf.y + 115 + Math.random() * 48,
+          angle: 140 + Math.random() * 140,
+          alpha: 0,
+          duration: 2800,
+          ease: 'Sine.easeInOut',
+          onComplete: () => leaf.destroy(),
+        });
+      }
+
+      // Fluttering butterflies
+      for (const bf of this.ambientButterflies) {
+        const a = time * bf.speed + bf.phase;
+        const nx = bf.homeX + Math.cos(a) * bf.radiusX;
+        const ny = bf.homeY + Math.sin(a * 2) * bf.radiusY * 0.55;
+        bf.sprite.setPosition(nx, ny);
+        bf.sprite.setScale(0.65 + Math.abs(Math.sin(time * 0.015 + bf.phase)) * 0.25, 0.72);
+        bf.sprite.setFlipX(Math.sin(a) > 0);
+      }
+
+      // Occasional gliding songbird across the warm sunlit valley
+      if (this.ambientBird) {
+        if (!this.ambientBird.visible) {
+          this.birdCooldownMs -= delta;
+          if (this.birdCooldownMs <= 0) {
+            this.birdCooldownMs = 11000 + Math.random() * 8000;
+            const startY = 210 + Math.random() * 680;
+            this.ambientBird.setPosition(-50, startY).setVisible(true).setAlpha(0.76);
+            this.tweens.add({
+              targets: this.ambientBird,
+              x: YARD_WIDTH + 60,
+              y: startY + (Math.random() - 0.5) * 180,
+              duration: 9500 + Math.random() * 2500,
+              ease: 'Sine.easeInOut',
+              onComplete: () => this.ambientBird?.setVisible(false),
+            });
+          }
+        } else {
+          this.ambientBird.setScale(0.95, 0.78 + Math.sin(time * 0.012) * 0.24);
+        }
+      }
+
       this.ambientMoteTimer += delta;
       if (this.ambientMoteTimer > 1400) {
         this.ambientMoteTimer = 0;
@@ -3545,5 +3840,11 @@ export class YardScene extends Phaser.Scene {
     this.animalVisuals.clear();
     this.buildingVisuals.clear();
     this.dropVisuals.clear();
+    for (const bf of this.ambientButterflies) bf.sprite.destroy();
+    this.ambientButterflies = [];
+    this.ambientBird?.destroy();
+    this.ambientBird = null;
+    for (const b of this.foregroundBoughs) b.destroy();
+    this.foregroundBoughs = [];
   }
 }

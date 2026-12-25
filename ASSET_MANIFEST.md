@@ -79,3 +79,28 @@ Tất cả tài nguyên đồ họa 2D đều có nền trong suốt RGBA (`PNG`
 
 - `scripts/process-game-assets.mjs` — Cắt nền trắng flood-fill + anti-halo feathering + canh đáy bàn chân sprite sheet.
 - `scripts/generate-crafted-props.mjs` — Sinh đạo cụ, nội thất, cây trồng & VFX RGBA PNG.
+
+## 9. Tài sản v0.9.0 — Environment Art Overhaul (Hand-Painted Watercolor & Depth)
+*Tạo bằng Antigravity AI (`image-generator`), cắt nền trong suốt RGBA bằng flood-fill + khử lỗ nền kín nội bộ (`edge_and_bright_holes`) + anti-halo feathering, đồng bộ tuyệt đối bảng màu nắng ấm trên-trái (`NW → SE`) và nét viền nâu sepia `#5a3b2c`.*
+
+| Tài sản | Đường dẫn | Kích thước | Dung lượng | Vai trò | Scene |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `deco_fruit_tree` | `public/game-assets/sprites/deco_fruit_tree.png` | 198×220 | 77.0 KB | Cây cam ngọt tán nhiều lớp & hoa trắng (thay cây kẹo mút phẳng) | YardScene |
+| `prop_picnic` | `public/game-assets/sprites/prop_picnic.png` | 168×111 | 31.7 KB | Bàn trà gỗ tròn, khăn ren, ấm trà hồng & 2 ghế đẩu | YardScene |
+| `deco_flower_bed` | `public/game-assets/sprites/deco_flower_bed.png` | 148×119 | 36.0 KB | Bồn hoa gỗ rustic trồng hoa pastel & dây thường xuân | YardScene |
+| `prop_hay_bale` | `public/game-assets/sprites/prop_hay_bale.png` | 148×105 | 31.4 KB | Cụm bó rơm tròn & chữ nhật buộc dây gai + cọng rơm rơi | YardScene |
+| `factory_windmill_sails` | `public/game-assets/sprites/factory_windmill_sails.png` | 168×168 | 47.4 KB | Cánh quạt cối xay khung gỗ đan & vải bạt kem (cắt lỗ trong suốt, tâm xoay chuẩn) | YardScene |
+| `deco_lantern_garden` | `public/game-assets/sprites/deco_lantern_garden.png` | 54×158 | 11.2 KB | Đèn lồng sân vườn cổ điển sắt rèn + dây leo & ánh vàng ấm | YardScene |
+| `deco_bench_wood` | `public/game-assets/sprites/deco_bench_wood.png` | 138×131 | 31.5 KB | Ghế gỗ công viên tay sắt uốn & gối hồng pastel | YardScene |
+| `nature_flower_cluster` | `public/game-assets/sprites/nature_flower_cluster.png` | 132×105 | 31.1 KB | Cụm hoa dại + dương xỉ + cỏ ba lá (mới, dùng tạo botanical cluster) | YardScene |
+| `tree_pine` | `public/game-assets/sprites/tree_pine.png` | 162×248 | 57.3 KB | Cây thông xanh tầng lá rậm (mới, tạo chiều sâu rìa Bắc/Tây) | YardScene |
+
+*Làm sạch lỗi alpha trên tài sản hiện có:*
+- `prop_fishing_dock.png` (`210×143`, `46.1 KB`): Xóa mảng nền trắng kẹt giữa các thanh gỗ/cọc dưới cầu.
+- `nature_bush.png` (`93×74`, `14.1 KB`): Xóa pixel rác mép trên và trim sát khung thực.
+
+*Texture môi trường & bóng đổ sinh tại runtime (1 lần duy nhất, WebGL-batched):*
+- `src/game/world/ShadowSystem.ts` — 5 texture bóng đổ mềm hướng `NW → SE` (`tg_shadow_oval`, `tg_shadow_canopy`, `tg_shadow_building`, `tg_shadow_contact`, `tg_shadow_drop`).
+- `src/game/world/FarmTextures.ts` — Luống đất cày chi tiết (`tg_plot_dry`, `tg_plot_wet`, `tg_plot_locked`), cánh cổng gỗ bản lề sắt (`tg_gate_leaf_l/r`), bướm/chim/lá sồi (`tg_butterfly`, `tg_songbird`, `tg_leaf_oak`), tán lá tiền cảnh (`tg_fg_bough`).
+- `src/game/core/v07Textures.ts` — Nâng cấp `prop_care_station` tông gỗ/bạt sọc hồng kem viền sepia mảnh.
+- `src/game/world/TerrainGenerator.ts` — Nền cỏ đa tầng FBM, đường đất mềm, sân đá nhà máy, hồ sen hữu cơ & decal kể chuyện môi trường (`tg_yard_terrain_v9`).

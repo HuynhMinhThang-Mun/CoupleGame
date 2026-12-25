@@ -9,6 +9,7 @@ import {
   resolvePetTintHex,
 } from './petAssetRegistry';
 import type { PetAnimState as _PetAnimCheck } from '../core/types';
+import { registerShadowTextures } from '../world/ShadowSystem';
 
 export interface PetEntityOptions {
   id: string;
@@ -45,7 +46,9 @@ export class PetEntity extends Phaser.GameObjects.Container {
   colorVariant: string | null;
 
   private sprite: Phaser.GameObjects.Sprite;
-  private shadow: Phaser.GameObjects.Ellipse;
+  private shadow: Phaser.GameObjects.Image;
+  private readonly shadowBaseSX = 0.56;
+  private readonly shadowBaseSY = 0.42;
   private nameTag: Phaser.GameObjects.Text;
   private stateBubble: Phaser.GameObjects.Text;
 
@@ -93,8 +96,10 @@ export class PetEntity extends Phaser.GameObjects.Container {
     this.onArrivalActionCb = opts.onArrivalAction;
     this.onPositionBroadcastCb = opts.onPositionBroadcast;
 
-    // Soft dynamic contact shadow
-    this.shadow = scene.add.ellipse(0, 2, 58, 20, 0x3b2a1e, 0.24);
+    // Soft directional contact shadow (consistent NW -> SE morning sunlight)
+    registerShadowTextures(scene);
+    this.shadow = scene.add.image(5, 3, 'tg_shadow_oval');
+    this.shadow.setScale(this.shadowBaseSX, this.shadowBaseSY).setAlpha(0.28);
     this.add(this.shadow);
 
     // Animated sprite (160x160 bottom-aligned frames -> shared registry config)
@@ -258,7 +263,7 @@ export class PetEntity extends Phaser.GameObjects.Container {
     this.sprite.setY(0);
     this.sprite.setAngle(0);
     this.sprite.setScale(0.58);
-    this.shadow.setScale(1);
+    this.shadow.setScale(this.shadowBaseSX, this.shadowBaseSY);
 
     const animKey = `${this.sheetKey}_${state}`;
     if (this.scene.anims.exists(animKey)) {
@@ -311,10 +316,10 @@ export class PetEntity extends Phaser.GameObjects.Container {
           ease: 'Quad.easeOut',
           onUpdate: () => {
             const hRatio = Math.max(0.55, 1 + this.sprite.y / 65);
-            this.shadow.setScale(hRatio, hRatio);
+            this.shadow.setScale(this.shadowBaseSX * hRatio, this.shadowBaseSY * hRatio);
           },
           onComplete: () => {
-            this.shadow.setScale(1);
+            this.shadow.setScale(this.shadowBaseSX, this.shadowBaseSY);
           },
         });
         break;

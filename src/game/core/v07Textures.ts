@@ -219,43 +219,74 @@ export function registerV07ProceduralTextures(scene: Phaser.Scene): void {
     g.destroy();
   }
 
-  // 8. prop_care_station — Mini Animal Care Station kiosk (feed shelf + basket hook)
+  // 8. prop_care_station — Hand-shaded cozy wooden Animal Care Station kiosk (matches sepia ink #5a3b2c)
   if (!scene.textures.exists('prop_care_station')) {
     const g = scene.make.graphics({ x: 0, y: 0 });
-    g.fillStyle(0x3a2a1d, 0.2);
-    g.fillEllipse(28, 56, 44, 12);
-    // Posts
-    g.fillStyle(0x9a6d43, 1);
-    g.fillRect(10, 18, 5, 38);
-    g.fillRect(41, 18, 5, 38);
-    // Shelf plank
-    g.fillStyle(0xc5935f, 1);
-    g.fillRoundedRect(6, 36, 44, 7, 3);
-    g.lineStyle(1.5, 0x6b4728, 1);
-    g.strokeRoundedRect(6, 36, 44, 7, 3);
-    // Awning roof
-    g.fillStyle(0xe55e82, 1);
-    g.fillRoundedRect(4, 10, 48, 13, 5);
-    g.fillStyle(0xfff5e4, 1);
-    for (let x = 10; x < 48; x += 12) {
-      g.fillRect(x, 10, 6, 12);
+    // Soft warm ground contact shadow (offset slightly SE)
+    g.fillStyle(0x3a301e, 0.22);
+    g.fillEllipse(35, 62, 52, 14);
+    // Warm oak posts with left sunlight bevel
+    g.fillStyle(0x8e613b, 1);
+    g.fillRoundedRect(12, 20, 6, 41, 2);
+    g.fillRoundedRect(46, 20, 6, 41, 2);
+    g.fillStyle(0xba8858, 0.75);
+    g.fillRect(13, 21, 2, 38);
+    g.fillRect(47, 21, 2, 38);
+    // Cross back brace
+    g.fillStyle(0x7c5330, 1);
+    g.fillRect(16, 30, 32, 3);
+    // Shelf plank with grain bevel
+    g.fillStyle(0xb98552, 1);
+    g.fillRoundedRect(7, 40, 50, 8, 3);
+    g.fillStyle(0xd9ac7a, 0.7);
+    g.fillRoundedRect(8, 41, 48, 2.5, 1.5);
+    g.lineStyle(1.4, 0x5a3b2c, 0.85);
+    g.strokeRoundedRect(7, 40, 50, 8, 3);
+    // Scalloped cozy coral-cream fabric awning
+    g.fillStyle(0xd87b86, 1);
+    g.fillRoundedRect(5, 10, 54, 15, 5);
+    g.fillStyle(0xfff4e4, 0.96);
+    for (let x = 11; x < 54; x += 12) {
+      g.fillRect(x, 10, 6, 14);
     }
-    g.lineStyle(2, 0x7c3d4c, 1);
-    g.strokeRoundedRect(4, 10, 48, 13, 5);
-    // Tiny feed sack on shelf left
-    g.fillStyle(0xf2cb6c, 1);
-    g.fillRoundedRect(11, 24, 13, 13, 4);
-    g.lineStyle(1.5, 0xa1792d, 1);
-    g.strokeRoundedRect(11, 24, 13, 13, 4);
-    // Tiny harvest basket on shelf right
-    g.fillStyle(0xd9a066, 1);
-    g.fillRoundedRect(30, 27, 15, 10, 3);
-    g.lineStyle(1.5, 0x7a5029, 1);
-    g.strokeRoundedRect(30, 27, 15, 10, 3);
+    // Soft underside awning shadow
+    g.fillStyle(0x75423c, 0.28);
+    g.fillRect(6, 21, 52, 4);
+    // Cute scalloped trim along bottom of awning
+    for (let sx = 9; sx <= 55; sx += 9) {
+      const isCream = ((sx - 9) / 9) % 2 === 1;
+      g.fillStyle(isCream ? 0xfff4e4 : 0xd87b86, 1);
+      g.fillCircle(sx, 25, 4.5);
+    }
+    g.lineStyle(1.5, 0x5a3b2c, 0.85);
+    g.strokeRoundedRect(5, 10, 54, 15, 5);
+    // Burlap feed sack on shelf left
+    g.fillStyle(0xe5c176, 1);
+    g.fillRoundedRect(13, 27, 15, 14, 5);
+    g.fillStyle(0xf5dc9c, 0.65);
+    g.fillRoundedRect(15, 29, 6, 8, 3);
+    g.lineStyle(1.2, 0x6e4e2a, 0.85);
+    g.strokeRoundedRect(13, 27, 15, 14, 5);
+    g.lineStyle(1.4, 0x8a5e32, 0.9);
+    g.lineBetween(15, 31, 26, 31);
+    // Woven straw basket on shelf right
+    g.fillStyle(0xcf9658, 1);
+    g.fillRoundedRect(33, 30, 17, 11, 4);
+    g.fillStyle(0xebb87b, 0.6);
+    g.fillRect(35, 32, 13, 2.5);
+    g.lineStyle(1.2, 0x5a3b2c, 0.85);
+    g.strokeRoundedRect(33, 30, 17, 11, 4);
     g.beginPath();
-    g.arc(37.5, 27, 6, Math.PI, 0, false);
+    g.arc(41.5, 30, 6.2, Math.PI, 0, false);
     g.strokePath();
-    g.generateTexture('prop_care_station', 56, 62);
+    // Little tin pail beside right post
+    g.fillStyle(0x9fb5be, 1);
+    g.fillRoundedRect(24, 51, 10, 10, 2);
+    g.fillStyle(0xd2e2e8, 0.7);
+    g.fillRect(25, 52, 3, 8);
+    g.lineStyle(1.2, 0x4e5c64, 0.85);
+    g.strokeRoundedRect(24, 51, 10, 10, 2);
+    g.generateTexture('prop_care_station', 64, 68);
     g.destroy();
   }
 

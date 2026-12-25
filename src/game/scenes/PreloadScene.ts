@@ -10,8 +10,10 @@ const SPRITE_ASSETS: ReadonlyArray<[string, string]> = [
   ['house_exterior', './game-assets/sprites/house_exterior.png'],
   ['tree_oak', './game-assets/sprites/tree_oak.png'],
   ['tree_sakura', './game-assets/sprites/tree_sakura.png'],
+  ['tree_pine', './game-assets/sprites/tree_pine.png'],
   ['nature_bush', './game-assets/sprites/nature_bush.png'],
   ['nature_rock', './game-assets/sprites/nature_rock.png'],
+  ['nature_flower_cluster', './game-assets/sprites/nature_flower_cluster.png'],
 
   // Barns, factories & market (Hay Day style)
   ['prop_barn', './game-assets/sprites/prop_barn.png'],
