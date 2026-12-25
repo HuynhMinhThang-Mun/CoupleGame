@@ -478,17 +478,15 @@ function drawOrganicApron(
     }
     ctx.closePath();
   };
-  ctx.fillStyle = 'rgba(108, 120, 62, 0.20)';
-  trace(1.07, 2, 2);
-  ctx.fill();
-  ctx.fillStyle = '#c9ad82';
-  trace(1.0);
-  ctx.fill();
-  ctx.fillStyle = '#dec49c';
-  trace(0.92);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(244, 229, 198, 0.72)';
-  trace(0.76, -2, -2);
+  // Soft feathered radial earthen blend (eliminates hard concentric oval rims on path intersections)
+  const maxR = Math.max(rx, ry);
+  const grad = ctx.createRadialGradient(cx, cy, maxR * 0.12, cx, cy, maxR * 1.08);
+  grad.addColorStop(0, 'rgba(244, 229, 198, 0.86)');
+  grad.addColorStop(0.55, 'rgba(222, 196, 156, 0.68)');
+  grad.addColorStop(0.84, 'rgba(201, 173, 130, 0.34)');
+  grad.addColorStop(1, 'rgba(201, 173, 130, 0)');
+  ctx.fillStyle = grad;
+  trace(1.06);
   ctx.fill();
 
   // Scattered subtle stones & soil texture

@@ -1528,6 +1528,14 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         set({ partnerOnline: partners.length > 0 });
         uiEvents.emit('remote:presence', { partners });
       })
+      .on('system', {}, (payload: { status?: string; extension?: string; message?: string }) => {
+        if (payload?.status === 'error') {
+          console.error('[Realtime system error]', payload.extension, payload.message);
+          if (payload.extension === 'postgres_changes') {
+            set({ syncStatus: isOnline() ? 'error' : 'offline' });
+          }
+        }
+      })
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           set({ syncStatus: 'live' });

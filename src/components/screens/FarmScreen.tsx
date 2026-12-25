@@ -59,9 +59,9 @@ export const FarmScreen: React.FC = () => {
   const buyableItems = items.filter((i) => i.buy_price > 0);
 
   return (
-    <div className="max-w-lg mx-auto px-3.5 safe-px pt-3 tg-page-pb space-y-4">
+    <div className="max-w-xl mx-auto px-3.5 safe-px pt-3 tg-page-pb space-y-4">
       {/* Sub-navigation */}
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap sm:flex-nowrap gap-1.5 sm:overflow-x-auto pb-0.5">
         {(
           [
             { key: 'crops', label: 'Trồng trọt', icon: Sprout },

@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests/e2e',
-  testIgnore: /live-smoke\.spec\.ts/,
+  testIgnore: /live-(smoke|gameplay)\.spec\.ts/,
   fullyParallel: true,
   retries: 0,
   reporter: 'list',
