@@ -7,6 +7,7 @@ import {
   snapToGrid,
   validateBuildingPlacement,
 } from '@/game/core/placementGrid';
+import { FARM_PLOT_COORDS, YARD_POND } from '@/game/core/worldConfig';
 
 describe('P2 — Free Building Placement & Grid Collision', () => {
   it('snaps coordinates to 32px grid and normalizes rotations cleanly', () => {
@@ -56,8 +57,8 @@ describe('P2 — Free Building Placement & Grid Collision', () => {
     // Inside pond
     expect(
       validateBuildingPlacement({
-        x: 280,
-        y: 860,
+        x: YARD_POND.x + YARD_POND.w * 0.5,
+        y: YARD_POND.y + YARD_POND.h * 0.5,
         footprintW: 96,
         footprintH: 64,
         rotation: 0,
@@ -66,10 +67,11 @@ describe('P2 — Free Building Placement & Grid Collision', () => {
     ).toBe(false);
 
     // Inside 4x4 crop field
+    const midPlot = FARM_PLOT_COORDS[5]!;
     expect(
       validateBuildingPlacement({
-        x: 1380,
-        y: 1080,
+        x: midPlot.x,
+        y: midPlot.y,
         footprintW: 96,
         footprintH: 64,
         rotation: 0,
@@ -78,10 +80,11 @@ describe('P2 — Free Building Placement & Grid Collision', () => {
     ).toBe(false);
 
     // Directly on top of feed_mill
+    const feedMill = starters.find((b) => b.buildingKey === 'feed_mill')!;
     expect(
       validateBuildingPlacement({
-        x: 1216,
-        y: 736,
+        x: feedMill.worldX,
+        y: feedMill.worldY,
         footprintW: 128,
         footprintH: 96,
         rotation: 0,
@@ -92,8 +95,8 @@ describe('P2 — Free Building Placement & Grid Collision', () => {
     // Clear open meadow spot is valid!
     expect(
       validateBuildingPlacement({
-        x: 416,
-        y: 1184,
+        x: 320,
+        y: 1280,
         footprintW: 96,
         footprintH: 64,
         rotation: 0,

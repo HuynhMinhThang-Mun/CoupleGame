@@ -80,24 +80,26 @@ export function getYardStaticExclusions(): Rect[] {
   const cropH = lastPlot.y - firstPlot.y + 104;
 
   return [
-    { id: 'house_main', x: 615, y: 340, w: 330, h: 200 },
-    { id: 'mailbox_front', x: 845, y: 424, w: 56, h: 48 },
-    { id: 'well_garden', x: 985, y: 338, w: 96, h: 68 },
-    { id: 'picnic_table', x: 775, y: 672, w: 120, h: 56 },
+    { id: 'house_main', x: 690, y: 350, w: 340, h: 210 },
+    { id: 'mailbox_front', x: 922, y: 440, w: 58, h: 48 },
+    { id: 'well_garden', x: 1085, y: 360, w: 96, h: 68 },
+    { id: 'picnic_table', x: 775, y: 685, w: 120, h: 56 },
     { id: 'pond', x: YARD_POND.x + YARD_POND.w * 0.5, y: YARD_POND.y + YARD_POND.h * 0.5, w: YARD_POND.w + 48, h: YARD_POND.h + 40 },
     { id: 'crop_grid', x: cropCx, y: cropCy, w: cropW, h: cropH },
-    { id: 'order_board', x: 785, y: 950, w: 120, h: 90 },
-    { id: 'market_stall', x: 985, y: 940, w: 165, h: 95 },
-    { id: 'delivery_truck', x: 808, y: 1125, w: 200, h: 90 },
-    { id: 'barn_storage', x: 1735, y: 955, w: 140, h: 120 },
-    { id: 'farm_tool_station', x: 1095, y: 1020, w: 96, h: 80 },
-    { id: 'farm_storage', x: 1095, y: 1140, w: 80, h: 64 },
-    { id: 'pet_bath', x: 235, y: 430, w: 110, h: 85 },
-    { id: 'scratch_post', x: 145, y: 548, w: 56, h: 44 },
-    { id: 'pet_bed_yard', x: 285, y: 580, w: 84, h: 48 },
-    { id: 'food_bowl', x: 405, y: 520, w: 56, h: 36 },
-    { id: 'water_bowl', x: 475, y: 520, w: 52, h: 36 },
-    { id: 'pet_ball', x: 560, y: 620, w: 48, h: 36 },
+    { id: 'order_board', x: 815, y: 1090, w: 120, h: 96 },
+    { id: 'market_stall', x: 1110, y: 1090, w: 165, h: 95 },
+    { id: 'delivery_truck', x: 960, y: 1272, w: 220, h: 96 },
+    { id: 'main_gate', x: 960, y: 1495, w: 210, h: 110 },
+    { id: 'country_road', x: YARD_WIDTH * 0.5, y: 1635, w: YARD_WIDTH, h: 165 },
+    { id: 'barn_storage', x: 2070, y: 1185, w: 210, h: 155 },
+    { id: 'farm_tool_station', x: 1320, y: 1200, w: 108, h: 92 },
+    { id: 'farm_storage', x: 1320, y: 1350, w: 84, h: 68 },
+    { id: 'pet_bath', x: 245, y: 470, w: 112, h: 86 },
+    { id: 'scratch_post', x: 155, y: 602, w: 56, h: 46 },
+    { id: 'pet_bed_yard', x: 295, y: 640, w: 84, h: 48 },
+    { id: 'food_bowl', x: 418, y: 560, w: 56, h: 36 },
+    { id: 'water_bowl', x: 488, y: 560, w: 52, h: 36 },
+    { id: 'pet_ball', x: 545, y: 670, w: 48, h: 36 },
   ];
 }
 
@@ -227,18 +229,18 @@ export function getBuildableDef(buildingKey: string): BuildableCatalogDef | unde
  */
 export function createStarterWorldBuildings(): WorldBuildingItem[] {
   return [
-    // 4 distinct Animal Pens (East-North meadow, separated cleanly!)
-    { id: 'wb-pen-chicken', buildingKey: 'chicken_coop', nameVi: 'Chuồng Gà & Vịt', category: 'pen', texture: 'prop_coop', status: 'placed', worldX: 1280, worldY: 256, footprintW: 256, footprintH: 160, rotation: 0, flipped: false, level: 1, essential: true },
-    { id: 'wb-pen-cow', buildingKey: 'cow_pasture', nameVi: 'Bãi Cỏ Bò Sữa', category: 'pen', texture: 'prop_cow_barn', status: 'placed', worldX: 1632, worldY: 256, footprintW: 256, footprintH: 160, rotation: 0, flipped: false, level: 1, essential: true },
-    { id: 'wb-pen-sheep', buildingKey: 'sheep_pasture', nameVi: 'Bãi Cỏ Cừu & Dê', category: 'pen', texture: 'prop_hay_bale', status: 'placed', worldX: 1280, worldY: 480, footprintW: 256, footprintH: 160, rotation: 0, flipped: false, level: 1, essential: true },
-    { id: 'wb-pen-pig', buildingKey: 'pig_pasture', nameVi: 'Chuồng Heo Hồng', category: 'pen', texture: 'prop_barn', status: 'placed', worldX: 1632, worldY: 480, footprintW: 256, footprintH: 160, rotation: 0, flipped: false, level: 1, essential: true },
-    // 4 Factories on Artisan Row (y = 736)
-    { id: 'wb-fac-feed', buildingKey: 'feed_mill', nameVi: 'Máy Xay Cám', category: 'factory', texture: 'factory_feed_mill', status: 'placed', worldX: 1216, worldY: 736, footprintW: 128, footprintH: 96, rotation: 0, flipped: false, level: 1, essential: true },
-    { id: 'wb-fac-bakery', buildingKey: 'bakery', nameVi: 'Lò Bánh Mì', category: 'factory', texture: 'factory_bakery', status: 'placed', worldX: 1440, worldY: 736, footprintW: 128, footprintH: 96, rotation: 0, flipped: false, level: 1, essential: true },
-    { id: 'wb-fac-dairy', buildingKey: 'dairy', nameVi: 'Xưởng Sữa', category: 'factory', texture: 'factory_dairy', status: 'placed', worldX: 1632, worldY: 736, footprintW: 128, footprintH: 96, rotation: 0, flipped: false, level: 1, essential: true },
-    { id: 'wb-fac-jam', buildingKey: 'jam', nameVi: 'Xưởng Mứt & Đường', category: 'factory', texture: 'factory_jam', status: 'placed', worldX: 1824, worldY: 736, footprintW: 128, footprintH: 96, rotation: 0, flipped: false, level: 1, essential: true },
-    // Starter free-placed garden decor
-    { id: 'wb-deco-arch', buildingKey: 'deco_arch_flower', nameVi: 'Cổng Hoa Anh Đào', category: 'decor', texture: 'deco_arch_flower', status: 'placed', worldX: 640, worldY: 1248, footprintW: 96, footprintH: 64, rotation: 0, flipped: false, level: 1 },
-    { id: 'wb-deco-flowers', buildingKey: 'deco_flower_bed', nameVi: 'Bồn Hoa Pastel', category: 'decor', texture: 'deco_flower_bed', status: 'placed', worldX: 928, worldY: 736, footprintW: 80, footprintH: 64, rotation: 0, flipped: false, level: 1 },
+    // 4 spacious distinct Animal Pens (East-North rolling pasture, wide lanes between every paddock!)
+    { id: 'wb-pen-chicken', buildingKey: 'chicken_coop', nameVi: 'Chuồng Gà & Vịt', category: 'pen', texture: 'prop_coop', status: 'placed', worldX: 1440, worldY: 304, footprintW: 256, footprintH: 160, rotation: 0, flipped: false, level: 1, essential: true },
+    { id: 'wb-pen-cow', buildingKey: 'cow_pasture', nameVi: 'Bãi Cỏ Bò Sữa', category: 'pen', texture: 'prop_cow_barn', status: 'placed', worldX: 1920, worldY: 304, footprintW: 256, footprintH: 160, rotation: 0, flipped: false, level: 1, essential: true },
+    { id: 'wb-pen-sheep', buildingKey: 'sheep_pasture', nameVi: 'Bãi Cỏ Cừu & Dê', category: 'pen', texture: 'prop_hay_bale', status: 'placed', worldX: 1440, worldY: 576, footprintW: 256, footprintH: 160, rotation: 0, flipped: false, level: 1, essential: true },
+    { id: 'wb-pen-pig', buildingKey: 'pig_pasture', nameVi: 'Chuồng Heo Hồng', category: 'pen', texture: 'prop_barn', status: 'placed', worldX: 1920, worldY: 576, footprintW: 256, footprintH: 160, rotation: 0, flipped: false, level: 1, essential: true },
+    // 4 Artisan Factories spaced gracefully on the flagstone plaza (y = 864)
+    { id: 'wb-fac-feed', buildingKey: 'feed_mill', nameVi: 'Máy Xay Cám', category: 'factory', texture: 'factory_feed_mill', status: 'placed', worldX: 1440, worldY: 864, footprintW: 128, footprintH: 96, rotation: 0, flipped: false, level: 1, essential: true },
+    { id: 'wb-fac-bakery', buildingKey: 'bakery', nameVi: 'Lò Bánh Mì', category: 'factory', texture: 'factory_bakery', status: 'placed', worldX: 1696, worldY: 864, footprintW: 128, footprintH: 96, rotation: 0, flipped: false, level: 1, essential: true },
+    { id: 'wb-fac-dairy', buildingKey: 'dairy', nameVi: 'Xưởng Sữa', category: 'factory', texture: 'factory_dairy', status: 'placed', worldX: 1952, worldY: 864, footprintW: 128, footprintH: 96, rotation: 0, flipped: false, level: 1, essential: true },
+    { id: 'wb-fac-jam', buildingKey: 'jam', nameVi: 'Xưởng Mứt & Đường', category: 'factory', texture: 'factory_jam', status: 'placed', worldX: 2208, worldY: 864, footprintW: 128, footprintH: 96, rotation: 0, flipped: false, level: 1, essential: true },
+    // Starter free-placed garden decor framing cozy viewpoints
+    { id: 'wb-deco-fountain', buildingKey: 'deco_fountain', nameVi: 'Đài Phun Nước Tim', category: 'decor', texture: 'deco_fountain', status: 'placed', worldX: 1024, worldY: 864, footprintW: 96, footprintH: 88, rotation: 0, flipped: false, level: 1 },
+    { id: 'wb-deco-flowers', buildingKey: 'deco_flower_bed', nameVi: 'Bồn Hoa Pastel', category: 'decor', texture: 'deco_flower_bed', status: 'placed', worldX: 1088, worldY: 576, footprintW: 88, footprintH: 64, rotation: 0, flipped: false, level: 1 },
   ];
 }

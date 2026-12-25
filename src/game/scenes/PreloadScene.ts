@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { engineEvents, getLatestWorldSnapshot } from '../core/eventBus';
+import { PET_SHEET_LAYOUT, getUniquePetSheets } from '../pets/petAssetRegistry';
 import { registerPetAnimations } from '../pets/PetEntity';
 import { resolveInitialWorldScene } from '../core/worldPersistence';
 import { registerV07ProceduralTextures } from '../core/v07Textures';
@@ -21,6 +22,8 @@ const SPRITE_ASSETS: ReadonlyArray<[string, string]> = [
   ['prop_market_stall', './game-assets/sprites/prop_market_stall.png'],
   ['prop_order_board', './game-assets/sprites/prop_order_board.png'],
   ['prop_delivery_truck', './game-assets/sprites/prop_delivery_truck.png'],
+  ['prop_barn_storage', './game-assets/sprites/prop_barn_storage.png'],
+  ['prop_farm_tool_station', './game-assets/sprites/prop_farm_tool_station.png'],
   ['factory_feed_mill', './game-assets/sprites/factory_feed_mill.png'],
   ['factory_windmill_sails', './game-assets/sprites/factory_windmill_sails.png'],
   ['factory_bakery', './game-assets/sprites/factory_bakery.png'],
@@ -102,13 +105,7 @@ const SPRITE_ASSETS: ReadonlyArray<[string, string]> = [
   ['fx_fish_alert', './game-assets/sprites/fx_fish_alert.png'],
 ];
 
-const PET_SHEETS: ReadonlyArray<[string, string]> = [
-  ['cat_sheet', './game-assets/pets/cat_sheet.png'],
-  ['dog_sheet', './game-assets/pets/dog_sheet.png'],
-  ['bunny_sheet', './game-assets/pets/bunny_sheet.png'],
-  ['panda_sheet', './game-assets/pets/panda_sheet.png'],
-  ['fox_sheet', './game-assets/pets/fox_sheet.png'],
-];
+const PET_SHEETS = getUniquePetSheets();
 
 export class PreloadScene extends Phaser.Scene {
   constructor() {
@@ -127,8 +124,8 @@ export class PreloadScene extends Phaser.Scene {
     // Load all 5 hand-painted animated 4x2 (8-frame, 160x160 bottom-aligned) pet sprite sheets
     for (const [key, url] of PET_SHEETS) {
       this.load.spritesheet(key, url, {
-        frameWidth: 160,
-        frameHeight: 160,
+        frameWidth: PET_SHEET_LAYOUT.frameWidth,
+        frameHeight: PET_SHEET_LAYOUT.frameHeight,
       });
     }
   }

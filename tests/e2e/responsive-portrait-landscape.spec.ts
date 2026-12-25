@@ -145,13 +145,10 @@ test.describe('Responsive Mobile Portrait & Landscape Gameplay', () => {
       }
     }
 
-    // 3. Open Station Tray, Shop, Orders, Storage modals in compact 640x360 Landscape
+    // 3. Open Shop, Orders, Storage modals in compact 640x360 Landscape (duplicate Farm Tool HUD button removed!)
     await page.setViewportSize({ width: 640, height: 360 });
     await page.waitForTimeout(250);
-    await page.getByRole('button', { name: /Trạm dụng cụ/i }).click();
-    await expect(page.getByText(/Trạm Dụng Cụ Nông Trại/i)).toBeVisible();
-    await page.screenshot({ path: 'test-results/responsive/landscape-640x360-station.png' });
-    await page.getByRole('button', { name: 'Đóng trạm' }).click();
+    await expect(page.getByRole('button', { name: /Trạm dụng cụ/i })).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Cửa hàng' }).click();
     await expect(page.getByText(/Cửa Hàng & Mở Rộng/i)).toBeVisible();
@@ -192,15 +189,10 @@ test.describe('Responsive Mobile Portrait & Landscape Gameplay', () => {
       await page.screenshot({ path: `test-results/responsive/desktop-${vp.name}.png` });
     }
 
-    // Check Station Tray in narrow 360x640 Portrait
+    // Check Shop modal bounds on narrow 360x640 Portrait (duplicate Farm Tool HUD button removed!)
     await page.setViewportSize({ width: 360, height: 640 });
     await page.waitForTimeout(250);
-    await page.getByRole('button', { name: /Dụng cụ|Trạm dụng cụ/i }).click();
-    await expect(page.getByText(/Trạm Dụng Cụ Nông Trại/i)).toBeVisible();
-    await page.waitForTimeout(320);
-    await assertHudInViewport(page, { width: 360, height: 640, name: 'portrait-360x640-station' });
-    await page.screenshot({ path: 'test-results/responsive/portrait-360x640-station.png' });
-    await page.getByRole('button', { name: 'Đóng trạm' }).click();
+    await expect(page.getByRole('button', { name: /Dụng cụ|Trạm dụng cụ/i })).toHaveCount(0);
 
     // Verify Shop modal bounds on 360x640 Portrait
     await page.getByRole('button', { name: 'Cửa hàng' }).click();

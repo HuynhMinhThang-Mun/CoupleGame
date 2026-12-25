@@ -1,25 +1,37 @@
 import type { WorldObjectDef } from './types';
 
 /**
- * Together Garden v0.3.0 — Spacious Hay Day × Animal Crossing World Layout
- * Every zone has dedicated boundaries & clear walkways — ZERO overlapping sprites!
+ * Together Garden v0.8.0 — Redesigned Spacious Cozy Valley World Layout
+ * Expanded from 2000 x 1360 -> 2560 x 1760 (~1.28x W x 1.29x H, ~1.65x area).
+ * Every zone has natural breathing room, curved organic paths, and ZERO overlapping sprites!
  *
- * Zone Map (2000 x 1360):
- *   A. Ngôi nhà tổ ấm (Home Courtyard):       x: 340..940,  y: 120..490
- *   B. Sân chơi thú cưng (Pet Care Lawn):     x: 110..560,  y: 380..650
- *   C. Hồ sen & Bến câu cá (Pond + Dock):     x: 110..590,  y: 730..1030
- *   D. Chuồng trại (Pasture + Barns):         x: 1130..1870, y: 150..560
- *   E. Khu nhà máy Hay Day (Artisan Row):     x: 1110..1920, y: 615..810
- *   F. Ruộng trồng trọt (4x4 Crop Grid):      x: 1140..1640, y: 890..1240
+ * Zone Map (2560 x 1760):
+ *   A. Ngôi nhà tổ ấm (Home Courtyard):          x: 420..1140,  y: 160..540
+ *   B. Sân chơi thú cưng (Pet Spa & Lawn):       x: 110..560,   y: 410..730
+ *   C. Hồ sen & Bến câu cá (Pond + Dock):        x: 115..640,   y: 810..1160
+ *   D. Chuồng trại (4 Spacious Paddocks):        x: 1280..2260, y: 180..680
+ *   E. Khu nhà máy thủ công (Artisan Row):       x: 1320..2360, y: 740..960
+ *   F. Ruộng trồng trọt (4x4 Plots + Tool Kiosk):x: 1260..2240, y: 1030..1460
+ *   G. Chợ, Đơn hàng & Đường xe tải (South Gate):x: 680..1240,  y: 1020..1710
  */
-export const YARD_WIDTH = 2000;
-export const YARD_HEIGHT = 1360;
+export const YARD_WIDTH = 2560;
+export const YARD_HEIGHT = 1760;
 export const HOUSE_WIDTH = 1040;
 export const HOUSE_HEIGHT = 760;
 
 /**
- * 16 farm crop plot positions organized in a neat cozy garden grid (4x4)
- * on the South-East meadow with wide spacing so badges & crops never clip.
+ * South perimeter fence line & animated main garden gate where the delivery truck passes.
+ */
+export const YARD_SOUTH_FENCE_Y = 1485;
+export const MAIN_GATE = {
+  x: 960,
+  y: 1485,
+  halfOpenWidth: 88,
+};
+
+/**
+ * 16 farm crop plot positions organized in a neat spacious garden bed (4x4)
+ * on the South-East meadow. Farm Tool Station sits cleanly directly to its LEFT.
  */
 export interface CropPlotCoord {
   plotIndex: number;
@@ -29,10 +41,10 @@ export interface CropPlotCoord {
 
 export const FARM_PLOT_COORDS: CropPlotCoord[] = [];
 (() => {
-  const startX = 1220;
-  const startY = 955;
-  const gapX = 114;
-  const gapY = 88;
+  const startX = 1470;
+  const startY = 1100;
+  const gapX = 122;
+  const gapY = 94;
   for (let row = 0; row < 4; row++) {
     for (let col = 0; col < 4; col++) {
       FARM_PLOT_COORDS.push({
@@ -45,56 +57,99 @@ export const FARM_PLOT_COORDS: CropPlotCoord[] = [];
 })();
 
 /**
- * Pond ellipse definition (used for both rendering and collision).
+ * Lotus pond ellipse definition (used for both rendering and collision).
  */
 export const YARD_POND = {
   x: 115,
-  y: 735,
-  w: 375,
-  h: 250,
+  y: 815,
+  w: 430,
+  h: 295,
 };
 
 /**
  * Fishing dock coordinates (extends from East bank into pond).
  */
 export const FISHING_DOCK = {
-  x: 492,
-  y: 865,
-  petStandX: 465,
-  petStandY: 842,
-  bobberX: 305,
-  bobberY: 855,
+  x: 560,
+  y: 965,
+  petStandX: 525,
+  petStandY: 942,
+  bobberX: 335,
+  bobberY: 955,
 };
 
 /**
- * Spacious Animal pasture enclosure bounds (strictly below the barn & coop roofs!).
+ * Spacious Animal pasture zone backdrop hint (individual pens are movable worldBuildings).
  */
 export const ANIMAL_PEN_RECT = {
-  x: 1150,
-  y: 340,
-  w: 690,
-  h: 215,
+  x: 1255,
+  y: 190,
+  w: 890,
+  h: 500,
 };
 
 /**
- * Artisan Production Plaza rectangle (painted brick/stone walkway behind factories).
+ * Artisan Production Plaza backdrop (organic flagstone courtyard behind starter factories).
  */
 export const FACTORY_PLAZA_RECT = {
-  x: 1110,
-  y: 625,
-  w: 820,
-  h: 170,
+  x: 1325,
+  y: 745,
+  w: 1005,
+  h: 196,
 };
 
 /**
- * Delivery truck parking spot (along South road by Order Board — zero overlap!).
+ * Delivery truck parking spot & curved waypoint route through the Main Gate!
+ * Every waypoint stays strictly along the painted driveway & south country road.
  */
 export const DELIVERY_TRUCK_SPOT = {
-  x: 808,
-  y: 1125,
-  exitX: 1120,
-  enterX: 480,
+  x: 960,
+  y: 1272,
+  exitX: 2740,
+  enterX: 2740,
 };
+
+export interface TruckWaypoint {
+  x: number;
+  y: number;
+}
+
+/**
+ * Outbound spline: Parking bay -> curved East driveway -> open Main Gate -> Eastbound country road off-screen.
+ */
+export const TRUCK_OUTBOUND_WAYPOINTS: ReadonlyArray<TruckWaypoint> = [
+  { x: 960, y: 1272 },
+  { x: 1038, y: 1296 },
+  { x: 1068, y: 1368 },
+  { x: 1030, y: 1440 },
+  { x: 988, y: 1492 },
+  { x: 986, y: 1558 },
+  { x: 1065, y: 1598 },
+  { x: 1280, y: 1602 },
+  { x: 1680, y: 1602 },
+  { x: 2120, y: 1602 },
+  { x: 2520, y: 1602 },
+  { x: 2760, y: 1602 },
+];
+
+/**
+ * Off-screen turnaround loop + Westbound country road -> open Main Gate -> West driveway -> Parking bay.
+ */
+export const TRUCK_RETURN_WAYPOINTS: ReadonlyArray<TruckWaypoint> = [
+  { x: 2760, y: 1672 },
+  { x: 2500, y: 1672 },
+  { x: 2100, y: 1672 },
+  { x: 1680, y: 1672 },
+  { x: 1260, y: 1672 },
+  { x: 1005, y: 1666 },
+  { x: 912, y: 1622 },
+  { x: 892, y: 1558 },
+  { x: 928, y: 1492 },
+  { x: 868, y: 1428 },
+  { x: 852, y: 1352 },
+  { x: 888, y: 1292 },
+  { x: 960, y: 1272 },
+];
 
 /**
  * Interactive world objects in YardScene (exterior garden).
@@ -107,12 +162,12 @@ export const YARD_OBJECTS: WorldObjectDef[] = [
     texture: 'house_exterior',
     label: 'Ngôi nhà chung',
     category: 'door',
-    x: 615,
-    y: 410,
+    x: 690,
+    y: 425,
     scale: 1.0,
     collider: { ox: -150, oy: -120, w: 300, h: 115 },
-    interactOffset: { x: -42, y: 42 },
-    shadow: { rx: 168, ry: 34, oy: -4, alpha: 0.2 },
+    interactOffset: { x: -42, y: 46 },
+    shadow: { rx: 170, ry: 34, oy: -4, alpha: 0.2 },
     actions: [{ id: 'enter_house', label: 'Vào trong nhà', requiresPetMove: true, petAnim: 'happy' }],
   },
   {
@@ -120,8 +175,8 @@ export const YARD_OBJECTS: WorldObjectDef[] = [
     texture: 'prop_mailbox',
     label: 'Hộp thư tình yêu',
     category: 'mailbox',
-    x: 845,
-    y: 430,
+    x: 922,
+    y: 446,
     scale: 0.88,
     collider: { ox: -18, oy: -16, w: 36, h: 20 },
     interactOffset: { x: 0, y: 34 },
@@ -133,8 +188,8 @@ export const YARD_OBJECTS: WorldObjectDef[] = [
     texture: 'prop_well',
     label: 'Giếng nước ước nguyện',
     category: 'farm_object',
-    x: 985,
-    y: 350,
+    x: 1085,
+    y: 375,
     scale: 0.88,
     collider: { ox: -40, oy: -40, w: 80, h: 44, kind: 'ellipse' },
     interactOffset: { x: 0, y: 38 },
@@ -147,7 +202,7 @@ export const YARD_OBJECTS: WorldObjectDef[] = [
     label: 'Bàn trà ngoài trời',
     category: 'home_object',
     x: 775,
-    y: 685,
+    y: 695,
     scale: 0.94,
     collider: { ox: -52, oy: -30, w: 104, h: 34, kind: 'ellipse' },
     interactOffset: { x: 0, y: 42 },
@@ -162,11 +217,11 @@ export const YARD_OBJECTS: WorldObjectDef[] = [
     texture: 'prop_market_stall',
     label: 'Quầy Nông Sản & Cửa Hàng',
     category: 'farm_object',
-    x: 985,
-    y: 955,
+    x: 1110,
+    y: 1105,
     scale: 0.94,
     collider: { ox: -70, oy: -42, w: 140, h: 46 },
-    interactOffset: { x: 0, y: 44 },
+    interactOffset: { x: 0, y: 46 },
     shadow: { rx: 76, ry: 16, oy: -2, alpha: 0.2 },
     actions: [
       { id: 'open_seeds', label: 'Mua hạt giống', requiresPetMove: false },
@@ -180,12 +235,12 @@ export const YARD_OBJECTS: WorldObjectDef[] = [
     texture: 'prop_order_board',
     label: 'Bảng Đơn Hàng NPC',
     category: 'farm_object',
-    x: 785,
-    y: 965,
-    scale: 0.92,
-    collider: { ox: -44, oy: -30, w: 88, h: 32 },
+    x: 815,
+    y: 1105,
+    scale: 0.78,
+    collider: { ox: -44, oy: -26, w: 88, h: 28 },
     interactOffset: { x: 0, y: 42 },
-    shadow: { rx: 48, ry: 12, oy: -2, alpha: 0.2 },
+    shadow: { rx: 46, ry: 12, oy: -2, alpha: 0.2 },
     actions: [
       { id: 'open_orders', label: 'Xem & giao đơn hàng', requiresPetMove: false },
     ],
@@ -195,12 +250,12 @@ export const YARD_OBJECTS: WorldObjectDef[] = [
     texture: 'prop_farm_tool_station',
     label: 'Trạm Dụng Cụ Nông Trại',
     category: 'farm_object',
-    x: 1095,
-    y: 1020,
-    scale: 0.96,
-    collider: { ox: -34, oy: -24, w: 68, h: 28 },
-    interactOffset: { x: -48, y: 12 },
-    shadow: { rx: 38, ry: 11, oy: -1, alpha: 0.2 },
+    x: 1320,
+    y: 1215,
+    scale: 0.78,
+    collider: { ox: -38, oy: -26, w: 76, h: 30 },
+    interactOffset: { x: -46, y: 16 },
+    shadow: { rx: 42, ry: 12, oy: -1, alpha: 0.2 },
     actions: [
       { id: 'open_farm_station', label: 'Mở khay hạt giống & dụng cụ', requiresPetMove: false },
     ],
@@ -210,12 +265,12 @@ export const YARD_OBJECTS: WorldObjectDef[] = [
     texture: 'prop_crate',
     label: 'Kho Silo (Hạt giống & Nông sản)',
     category: 'farm_object',
-    x: 1095,
-    y: 1145,
-    scale: 0.86,
-    collider: { ox: -28, oy: -22, w: 56, h: 26 },
+    x: 1320,
+    y: 1355,
+    scale: 0.88,
+    collider: { ox: -30, oy: -22, w: 60, h: 26 },
     interactOffset: { x: -46, y: 8 },
-    shadow: { rx: 30, ry: 9, oy: -1, alpha: 0.18 },
+    shadow: { rx: 32, ry: 10, oy: -1, alpha: 0.18 },
     actions: [
       { id: 'open_storage', label: 'Quản lý & nâng cấp kho', requiresPetMove: false },
       { id: 'open_sell', label: 'Bán nông sản', requiresPetMove: false },
@@ -226,25 +281,25 @@ export const YARD_OBJECTS: WorldObjectDef[] = [
     texture: 'prop_barn_storage',
     label: 'Kho Nông Trại (Barn)',
     category: 'farm_object',
-    x: 1735,
-    y: 965,
-    scale: 0.96,
-    collider: { ox: -54, oy: -44, w: 108, h: 48 },
-    interactOffset: { x: 0, y: 38 },
-    shadow: { rx: 60, ry: 16, oy: -2, alpha: 0.22 },
+    x: 2070,
+    y: 1215,
+    scale: 0.92,
+    collider: { ox: -78, oy: -62, w: 156, h: 66 },
+    interactOffset: { x: 0, y: 46 },
+    shadow: { rx: 92, ry: 22, oy: -2, alpha: 0.22 },
     actions: [
       { id: 'open_storage', label: 'Mở Kho Nông Trại & Nâng cấp', requiresPetMove: false },
     ],
   },
 
-  // ---- ZONE B: PET CARE PLAYGROUND (well separated from house!) ----
+  // ---- ZONE B: PET CARE PLAYGROUND (spacious spa deck & clover lawn) ----
   {
     id: 'pet_bath',
     texture: 'prop_bath',
     label: 'Bồn tắm bong bóng',
     category: 'pet_object',
-    x: 235,
-    y: 445,
+    x: 245,
+    y: 485,
     scale: 0.96,
     collider: { ox: -36, oy: -24, w: 72, h: 28, kind: 'ellipse' },
     interactOffset: { x: 0, y: 28 },
@@ -258,8 +313,8 @@ export const YARD_OBJECTS: WorldObjectDef[] = [
     texture: 'prop_scratch_post',
     label: 'Trụ cào móng mèo',
     category: 'pet_object',
-    x: 145,
-    y: 555,
+    x: 155,
+    y: 610,
     scale: 0.9,
     collider: { ox: -18, oy: -16, w: 36, h: 18 },
     interactOffset: { x: 34, y: 12 },
@@ -271,8 +326,8 @@ export const YARD_OBJECTS: WorldObjectDef[] = [
     texture: 'prop_pet_bed',
     label: 'Nệm ngủ êm ái',
     category: 'pet_object',
-    x: 285,
-    y: 585,
+    x: 295,
+    y: 645,
     scale: 0.94,
     interactOffset: { x: 0, y: 4 },
     shadow: { rx: 38, ry: 12, oy: -1, alpha: 0.18 },
@@ -283,8 +338,8 @@ export const YARD_OBJECTS: WorldObjectDef[] = [
     texture: 'prop_food_bowl',
     label: 'Bát thức ăn',
     category: 'pet_object',
-    x: 405,
-    y: 525,
+    x: 418,
+    y: 565,
     scale: 0.9,
     collider: { ox: -20, oy: -12, w: 40, h: 16, kind: 'ellipse' },
     interactOffset: { x: 0, y: 26 },
@@ -299,8 +354,8 @@ export const YARD_OBJECTS: WorldObjectDef[] = [
     texture: 'prop_water_bowl',
     label: 'Bát nước uống',
     category: 'pet_object',
-    x: 475,
-    y: 525,
+    x: 488,
+    y: 565,
     scale: 0.88,
     collider: { ox: -18, oy: -12, w: 36, h: 16, kind: 'ellipse' },
     interactOffset: { x: 0, y: 26 },
@@ -312,8 +367,8 @@ export const YARD_OBJECTS: WorldObjectDef[] = [
     texture: 'prop_ball',
     label: 'Quả bóng đồ chơi',
     category: 'pet_object',
-    x: 560,
-    y: 625,
+    x: 545,
+    y: 675,
     scale: 0.88,
     interactOffset: { x: 0, y: 18 },
     shadow: { rx: 18, ry: 6, oy: -1, alpha: 0.18 },
@@ -333,21 +388,17 @@ export const YARD_OBJECTS: WorldObjectDef[] = [
     actions: [{ id: 'start_fishing', label: 'Thả cần câu cá', requiresPetMove: true, petAnim: 'fish' }],
   },
 
-  // ---- ZONE D: ANIMAL BARNS & FACTORIES ----
-  // Now rendered dynamically as movable, free-placement `worldBuildings` inside YardScene!
-  // See src/game/core/placementGrid.ts & src/game/core/economyConfig.ts.
-
-  // ---- SCENIC TREES & NATURE (clean outer frame, zero building overlap!) ----
+  // ---- SCENIC TREES, LANTERNS & NATURE (clean valley frame, zero obstruction!) ----
   {
     id: 'tree_oak_nw',
     texture: 'tree_oak',
     label: 'Cây sồi cổ thụ',
     category: 'farm_object',
     x: 245,
-    y: 230,
-    scale: 1.0,
+    y: 255,
+    scale: 1.05,
     collider: { ox: -26, oy: -22, w: 52, h: 26, kind: 'ellipse' },
-    shadow: { rx: 60, ry: 18, oy: -2, alpha: 0.18 },
+    shadow: { rx: 64, ry: 18, oy: -2, alpha: 0.18 },
     actions: [{ id: 'shake_tree', label: 'Rung lá cây', requiresPetMove: true, petAnim: 'jump' }],
   },
   {
@@ -355,11 +406,11 @@ export const YARD_OBJECTS: WorldObjectDef[] = [
     texture: 'tree_sakura',
     label: 'Cây anh đào hồng',
     category: 'farm_object',
-    x: 960,
-    y: 195,
-    scale: 1.02,
+    x: 1020,
+    y: 205,
+    scale: 1.05,
     collider: { ox: -26, oy: -22, w: 52, h: 26, kind: 'ellipse' },
-    shadow: { rx: 60, ry: 18, oy: -2, alpha: 0.16 },
+    shadow: { rx: 62, ry: 18, oy: -2, alpha: 0.16 },
     actions: [{ id: 'shake_sakura', label: 'Ngắm hoa rơi', requiresPetMove: true, petAnim: 'happy' }],
   },
   {
@@ -367,45 +418,105 @@ export const YARD_OBJECTS: WorldObjectDef[] = [
     texture: 'tree_sakura',
     label: 'Cây anh đào bờ hồ',
     category: 'farm_object',
-    x: 175,
-    y: 1185,
-    scale: 1.04,
+    x: 195,
+    y: 1365,
+    scale: 1.08,
     collider: { ox: -28, oy: -22, w: 56, h: 26, kind: 'ellipse' },
-    shadow: { rx: 62, ry: 18, oy: -2, alpha: 0.16 },
+    shadow: { rx: 64, ry: 18, oy: -2, alpha: 0.16 },
     actions: [{ id: 'shake_sakura', label: 'Hứng cánh hoa', requiresPetMove: true, petAnim: 'happy' }],
   },
   {
-    id: 'tree_oak_ne',
+    id: 'tree_oak_sw',
     texture: 'tree_oak',
-    label: 'Cây sồi góc Đông',
+    label: 'Cây sồi góc Tây Nam',
     category: 'farm_object',
-    x: 1905,
-    y: 260,
+    x: 425,
+    y: 1395,
     scale: 0.96,
     collider: { ox: -24, oy: -20, w: 48, h: 24, kind: 'ellipse' },
     shadow: { rx: 56, ry: 17, oy: -2, alpha: 0.18 },
     actions: [{ id: 'shake_tree', label: 'Nghỉ mát dưới cây', requiresPetMove: true, petAnim: 'sit' }],
   },
   {
+    id: 'tree_oak_ne',
+    texture: 'tree_oak',
+    label: 'Cây sồi góc Đông Bắc',
+    category: 'farm_object',
+    x: 2365,
+    y: 265,
+    scale: 1.04,
+    collider: { ox: -24, oy: -20, w: 48, h: 24, kind: 'ellipse' },
+    shadow: { rx: 60, ry: 18, oy: -2, alpha: 0.18 },
+    actions: [{ id: 'shake_tree', label: 'Nghỉ mát dưới cây', requiresPetMove: true, petAnim: 'sit' }],
+  },
+  {
+    id: 'tree_sakura_east',
+    texture: 'tree_sakura',
+    label: 'Cây anh đào cánh đồng',
+    category: 'farm_object',
+    x: 2395,
+    y: 665,
+    scale: 1.0,
+    collider: { ox: -26, oy: -22, w: 52, h: 26, kind: 'ellipse' },
+    shadow: { rx: 58, ry: 17, oy: -2, alpha: 0.16 },
+    actions: [{ id: 'shake_sakura', label: 'Ngắm hoa rơi', requiresPetMove: true, petAnim: 'happy' }],
+  },
+  {
     id: 'tree_oak_se',
     texture: 'tree_oak',
-    label: 'Cây sồi góc vườn',
+    label: 'Cây sồi góc Đông Nam',
     category: 'farm_object',
-    x: 1895,
-    y: 1020,
-    scale: 0.98,
+    x: 2345,
+    y: 1265,
+    scale: 1.05,
     collider: { ox: -24, oy: -20, w: 48, h: 24, kind: 'ellipse' },
-    shadow: { rx: 58, ry: 18, oy: -2, alpha: 0.18 },
+    shadow: { rx: 60, ry: 18, oy: -2, alpha: 0.18 },
     actions: [{ id: 'shake_tree', label: 'Rung lá cây', requiresPetMove: true, petAnim: 'jump' }],
+  },
+  {
+    id: 'tree_fruit_east',
+    texture: 'deco_fruit_tree',
+    label: 'Cây cam ngọt',
+    category: 'farm_object',
+    x: 2215,
+    y: 1410,
+    scale: 0.96,
+    collider: { ox: -22, oy: -18, w: 44, h: 20, kind: 'ellipse' },
+    shadow: { rx: 46, ry: 14, oy: -2, alpha: 0.16 },
+    actions: [{ id: 'shake_tree', label: 'Ngắm quả chín', requiresPetMove: true, petAnim: 'happy' }],
+  },
+  {
+    id: 'lantern_gate_left',
+    texture: 'deco_lantern_garden',
+    label: 'Đèn lồng cổng trái',
+    category: 'farm_object',
+    x: 842,
+    y: 1468,
+    scale: 0.84,
+    collider: { ox: -14, oy: -12, w: 28, h: 16, kind: 'ellipse' },
+    shadow: { rx: 16, ry: 6, oy: -1, alpha: 0.16 },
+    actions: [{ id: 'sniff_flower', label: 'Ngắm đèn ấm', requiresPetMove: false }],
+  },
+  {
+    id: 'lantern_gate_right',
+    texture: 'deco_lantern_garden',
+    label: 'Đèn lồng cổng phải',
+    category: 'farm_object',
+    x: 1078,
+    y: 1468,
+    scale: 0.84,
+    collider: { ox: -14, oy: -12, w: 28, h: 16, kind: 'ellipse' },
+    shadow: { rx: 16, ry: 6, oy: -1, alpha: 0.16 },
+    actions: [{ id: 'sniff_flower', label: 'Ngắm đèn ấm', requiresPetMove: false }],
   },
   {
     id: 'bush_home_left',
     texture: 'nature_bush',
     label: 'Bụi hoa dại',
     category: 'farm_object',
-    x: 365,
+    x: 410,
     y: 355,
-    scale: 0.85,
+    scale: 0.88,
     collider: { ox: -22, oy: -14, w: 44, h: 16, kind: 'ellipse' },
     shadow: { rx: 24, ry: 8, oy: 0, alpha: 0.14 },
     actions: [{ id: 'sniff_flower', label: 'Ngửi hoa thơm', requiresPetMove: true, petAnim: 'happy' }],
@@ -415,8 +526,8 @@ export const YARD_OBJECTS: WorldObjectDef[] = [
     texture: 'nature_bush',
     label: 'Bụi hoa hồng phấn',
     category: 'farm_object',
-    x: 455,
-    y: 1065,
+    x: 545,
+    y: 1185,
     scale: 0.88,
     collider: { ox: -22, oy: -14, w: 44, h: 16, kind: 'ellipse' },
     shadow: { rx: 25, ry: 8, oy: 0, alpha: 0.14 },
@@ -427,9 +538,9 @@ export const YARD_OBJECTS: WorldObjectDef[] = [
     texture: 'nature_rock',
     label: 'Đá rêu cạnh hồ',
     category: 'farm_object',
-    x: 112,
-    y: 995,
-    scale: 0.84,
+    x: 115,
+    y: 1130,
+    scale: 0.88,
     collider: { ox: -22, oy: -16, w: 44, h: 20, kind: 'ellipse' },
     shadow: { rx: 24, ry: 8, oy: 0, alpha: 0.16 },
     actions: [{ id: 'sniff_rock', label: 'Khám phá tảng đá', requiresPetMove: true, petAnim: 'sit' }],
@@ -439,11 +550,23 @@ export const YARD_OBJECTS: WorldObjectDef[] = [
     texture: 'nature_bush',
     label: 'Bụi hoa cạnh ruộng',
     category: 'farm_object',
-    x: 1745,
-    y: 1185,
-    scale: 0.88,
+    x: 1995,
+    y: 1415,
+    scale: 0.9,
     collider: { ox: -22, oy: -14, w: 44, h: 16, kind: 'ellipse' },
     shadow: { rx: 25, ry: 8, oy: 0, alpha: 0.14 },
+    actions: [{ id: 'sniff_flower', label: 'Ngửi hoa thơm', requiresPetMove: true, petAnim: 'happy' }],
+  },
+  {
+    id: 'bush_barn_east',
+    texture: 'nature_bush',
+    label: 'Bụi hoa bên kho',
+    category: 'farm_object',
+    x: 2235,
+    y: 1160,
+    scale: 0.86,
+    collider: { ox: -22, oy: -14, w: 44, h: 16, kind: 'ellipse' },
+    shadow: { rx: 24, ry: 8, oy: 0, alpha: 0.14 },
     actions: [{ id: 'sniff_flower', label: 'Ngửi hoa thơm', requiresPetMove: true, petAnim: 'happy' }],
   },
 ];

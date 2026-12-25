@@ -559,14 +559,14 @@ export interface YardDecorSlot {
  * (zero overlap with house, barn, factories, crop beds, pond, or paths).
  */
 export const YARD_DECOR_SLOTS: YardDecorSlot[] = [
-  { slotIndex: 0, label: 'Cổng vào vườn', x: 655, y: 1235 },
-  { slotIndex: 1, label: 'Cạnh bàn trà', x: 910, y: 745 },
-  { slotIndex: 2, label: 'Đồi cỏ Tây Nam', x: 350, y: 1165 },
-  { slotIndex: 3, label: 'Góc dạo hồ sen', x: 540, y: 1095 },
-  { slotIndex: 4, label: 'Sân trước nhà', x: 905, y: 520 },
-  { slotIndex: 5, label: 'Lối vào ruộng hoa', x: 965, y: 1195 },
-  { slotIndex: 6, label: 'Vườn sau phía Tây', x: 165, y: 265 },
-  { slotIndex: 7, label: 'Bãi cỏ Đông Nam', x: 1845, y: 1165 },
+  { slotIndex: 0, label: 'Cổng vào vườn', x: 745, y: 1415 },
+  { slotIndex: 1, label: 'Cạnh bàn trà', x: 965, y: 745 },
+  { slotIndex: 2, label: 'Đồi cỏ Tây Nam', x: 350, y: 1285 },
+  { slotIndex: 3, label: 'Góc dạo hồ sen', x: 645, y: 1185 },
+  { slotIndex: 4, label: 'Sân trước nhà', x: 960, y: 550 },
+  { slotIndex: 5, label: 'Góc chợ Đông Nam', x: 1215, y: 1425 },
+  { slotIndex: 6, label: 'Vườn sau phía Tây', x: 185, y: 315 },
+  { slotIndex: 7, label: 'Bãi cỏ Đông Nam', x: 2295, y: 1385 },
 ];
 
 export interface YardPlacedDecor {

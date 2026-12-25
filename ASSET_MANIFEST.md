@@ -64,5 +64,18 @@ Tất cả tài nguyên đồ họa 2D đều có nền trong suốt RGBA (`PNG`
 | `animal_duck` | `public/game-assets/sprites/animal_duck.png` | 74×74 | Vịt trắng trong chuồng (tạo Trứng Vịt) | YardScene |
 | `animal_pig` | `public/game-assets/sprites/animal_pig.png` | 92×80 | Heo hồng (tạo Nấm Truffle) | YardScene |
 | `animal_goat` | `public/game-assets/sprites/animal_goat.png` | 94×88 | Dê mini có chuông vàng (tạo Sữa Dê) | YardScene |
+## 8. Tài sản v0.8.0 — Redesigned Hand-Painted Props & Unified Pet Registry
+*Cắt nền trong suốt RGBA từ Antigravity AI (`image-generator`) bằng flood-fill + anti-halo feathering, đồng bộ bảng màu viền nâu ấm `#624030` với `house_exterior`, `factory_*` và `deco_arch_flower`.*
+
+| Tài sản | Đường dẫn | Kích thước | Dung lượng | Vai trò | Scene |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `prop_delivery_truck` | `public/game-assets/sprites/prop_delivery_truck.png` | 240×134 | 65.6 KB | Xe tải giao hàng cổ điển xanh mint + tim hồng (spline route qua cổng chính) | YardScene |
+| `prop_order_board` | `public/game-assets/sprites/prop_order_board.png` | 137×176 | 43.3 KB | Bảng đơn hàng gỗ có mái sọc hồng kem & dây leo hoa | YardScene |
+| `prop_barn_storage` | `public/game-assets/sprites/prop_barn_storage.png` | 230×214 | 99.8 KB | Kho Nông Trại (Barn) gỗ đỏ đất nung & cửa X | YardScene |
+| `prop_farm_tool_station` | `public/game-assets/sprites/prop_farm_tool_station.png` | 125×168 | 45.2 KB | Trạm Dụng Cụ Nông Trại mái xanh sage (hạt giống, bình tưới, liềm) | YardScene |
+
+*5 sprite sheet thú cưng dùng chung giữa Phaser 4 và React qua `src/game/pets/petAssetRegistry.ts`:*
+- `cat_sheet.png`, `dog_sheet.png` (dùng cho `dog` & `shiba` kèm tone vàng thống nhất), `bunny_sheet.png`, `panda_sheet.png`, `fox_sheet.png` (mỗi file 640×320, 8 frame 160×160 bottom-aligned).
+
 - `scripts/process-game-assets.mjs` — Cắt nền trắng flood-fill + anti-halo feathering + canh đáy bàn chân sprite sheet.
 - `scripts/generate-crafted-props.mjs` — Sinh đạo cụ, nội thất, cây trồng & VFX RGBA PNG.

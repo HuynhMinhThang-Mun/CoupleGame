@@ -2352,15 +2352,6 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                 className="pointer-events-auto flex flex-col justify-end items-end gap-1.5 max-h-full overflow-y-auto no-scrollbar shrink-0"
               >
                 <div className="flex flex-col gap-1.5 items-end">{renderZoomButtons(true)}</div>
-                {activeScene === 'yard' && !buildEditYard && !stationTray && (
-                  <button
-                    onClick={() => setStationTray({ kind: 'farm' })}
-                    className="min-h-[36px] px-2.5 py-1.5 rounded-full bg-[#fffaf5]/95 border border-[#a9d9b7] shadow-md text-[10px] font-extrabold text-[#2e6e44] flex items-center gap-1 whitespace-nowrap active:scale-95"
-                  >
-                    <Sprout className="w-3.5 h-3.5 shrink-0" />
-                    <span>Trạm dụng cụ</span>
-                  </button>
-                )}
               </div>
             </div>
           </div>
@@ -2398,18 +2389,6 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                   </div>
                 )}
               </div>
-
-              {/* Compact Station Trigger button on right */}
-              {activeScene === 'yard' && !buildEditYard && !stationTray && (
-                <button
-                  {...stopCanvasEvent}
-                  onClick={() => setStationTray({ kind: 'farm' })}
-                  className="pointer-events-auto shrink-0 min-h-[38px] tg-touch-target px-3 py-1.5 rounded-full bg-[#fffaf5]/95 border border-[#a9d9b7] shadow-md text-[11px] font-extrabold text-[#2e6e44] flex items-center gap-1.5 whitespace-nowrap active:scale-95"
-                >
-                  <Sprout className="w-3.5 h-3.5 shrink-0" />
-                  <span>{viewport.isNarrow ? 'Dụng cụ' : 'Trạm dụng cụ'}</span>
-                </button>
-              )}
             </div>
 
             {showDemoHint && (

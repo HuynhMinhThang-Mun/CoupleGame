@@ -12,9 +12,13 @@ import {
   DELIVERY_TRUCK_SPOT,
   FARM_PLOT_COORDS,
   FISHING_DOCK,
+  MAIN_GATE,
+  TRUCK_OUTBOUND_WAYPOINTS,
+  TRUCK_RETURN_WAYPOINTS,
   YARD_HEIGHT,
   YARD_OBJECTS,
   YARD_POND,
+  YARD_SOUTH_FENCE_Y,
   YARD_WIDTH,
 } from '../core/worldConfig';
 import {
@@ -181,6 +185,12 @@ export class YardScene extends Phaser.Scene {
   private deliveryTruck: Phaser.GameObjects.Image | null = null;
   private truckShadow: Phaser.GameObjects.Ellipse | null = null;
   private truckBusy = false;
+  private truckRouteTween: Phaser.Tweens.Tween | null = null;
+  private truckWaitTimer: Phaser.Time.TimerEvent | null = null;
+  private truckDustTimer = 0;
+  private gateLeftLeaf: Phaser.GameObjects.Rectangle | null = null;
+  private gateRightLeaf: Phaser.GameObjects.Rectangle | null = null;
+  private gateOpenProgress = 0;
   private orderBoardBadge: Phaser.GameObjects.Text | null = null;
   private wasdKeys: {
     W: Phaser.Input.Keyboard.Key;
@@ -215,9 +225,9 @@ export class YardScene extends Phaser.Scene {
   private camStartScrollX = 0;
   private camStartScrollY = 0;
   private lastPinchDist: number | null = null;
-  private lastCamMid: { x: number; y: number } = { x: 960, y: 660 };
+  private lastCamMid: { x: number; y: number } = { x: 1180, y: 820 };
   private lastViewportSize: { width: number; height: number } = { width: 0, height: 0 };
-  private minZoom = 0.48;
+  private minZoom = 0.42;
   private maxZoom = 1.9;
 
   // Timers & cleanup
@@ -283,8 +293,8 @@ export class YardScene extends Phaser.Scene {
     this.updateResponsiveZoomBounds();
     cam.setZoom(this.getIdealZoom());
     const isPortrait = this.scale.height > this.scale.width;
-    const initMidX = isPortrait ? 580 : 960;
-    const initMidY = isPortrait ? 600 : 660;
+    const initMidX = isPortrait ? 860 : 1200;
+    const initMidY = isPortrait ? 780 : 860;
     cam.centerOn(initMidX, initMidY);
     this.lastCamMid = { x: initMidX, y: initMidY };
     this.lastViewportSize = { width: this.scale.width, height: this.scale.height };
@@ -342,21 +352,73 @@ export class YardScene extends Phaser.Scene {
   }
 
   private buildStaticFences(): void {
-    const addFence = (x: number, y: number, w = 132) => {
+    const addFence = (x: number, y: number, w = 136) => {
       const f = this.add.image(x, y, 'prop_fence').setOrigin(0.5, 0.9);
-      f.setScale(w / 145, 0.9);
+      f.setScale(w / 145, 0.92);
       f.setDepth(y);
     };
-    for (let x = 390; x <= 810; x += 140) addFence(x, 125, 140);
-    for (let x = 1160; x <= 1860; x += 140) addFence(x, 145, 140);
-    addFence(280, 1265, 150);
-    addFence(440, 1265, 150);
-    addFence(830, 1265, 150);
-    addFence(990, 1265, 150);
+
+    // Continuous cozy north perimeter fence across the valley
+    for (let x = 140; x <= YARD_WIDTH - 140; x += 142) {
+      addFence(x, 122, 144);
+    }
+
+    // Continuous south perimeter fence with clean Main Gate opening for the delivery truck!
+    const gateLeftEdge = MAIN_GATE.x - MAIN_GATE.halfOpenWidth - 6;
+    const gateRightEdge = MAIN_GATE.x + MAIN_GATE.halfOpenWidth + 6;
+    for (let x = 120; x < gateLeftEdge - 50; x += 140) {
+      addFence(x, YARD_SOUTH_FENCE_Y, 142);
+    }
+    for (let x = gateRightEdge + 72; x <= YARD_WIDTH - 120; x += 140) {
+      addFence(x, YARD_SOUTH_FENCE_Y, 142);
+    }
+
+    // Gate timber posts framing the Main Gate
+    const postStyle = { color: 0x6e4a2f, stroke: 0x4b311e };
+    for (const px of [gateLeftEdge, gateRightEdge]) {
+      this.add.rectangle(px, MAIN_GATE.y - 22, 18, 56, postStyle.color)
+        .setStrokeStyle(2.5, postStyle.stroke)
+        .setDepth(MAIN_GATE.y + 4);
+      this.add.circle(px, MAIN_GATE.y - 52, 9, 0x8f623d)
+        .setStrokeStyle(2, postStyle.stroke)
+        .setDepth(MAIN_GATE.y + 5);
+    }
+
+    // Twin animated wooden swinging gate leaves (pivot on outer posts!)
+    const leafW = MAIN_GATE.halfOpenWidth - 2;
+    this.gateLeftLeaf = this.add
+      .rectangle(gateLeftEdge + 6, MAIN_GATE.y - 16, leafW, 28, 0xb68152)
+      .setOrigin(0, 0.5)
+      .setStrokeStyle(2.5, 0x5c3c24)
+      .setDepth(MAIN_GATE.y + 2);
+    this.gateRightLeaf = this.add
+      .rectangle(gateRightEdge - 6, MAIN_GATE.y - 16, leafW, 28, 0xb68152)
+      .setOrigin(1, 0.5)
+      .setStrokeStyle(2.5, 0x5c3c24)
+      .setDepth(MAIN_GATE.y + 2);
+    this.gateOpenProgress = 0;
+
+    // Gorgeous hand-painted sakura wooden archway framing the Main Gate
+    if (this.textures.exists('deco_arch_flower')) {
+      this.add
+        .image(MAIN_GATE.x, MAIN_GATE.y + 8, 'deco_arch_flower')
+        .setOrigin(0.5, 0.96)
+        .setScale(1.12)
+        .setDepth(MAIN_GATE.y + 62);
+    }
   }
 
   private rebuildFencesAndColliders(): void {
     const colliders: WorldCollider[] = [];
+
+    // Keep pets safely inside the fenced garden (above south fence & country delivery road!)
+    colliders.push({
+      id: 'south_country_road',
+      x: 0,
+      y: YARD_SOUTH_FENCE_Y - 8,
+      w: YARD_WIDTH,
+      h: YARD_HEIGHT - YARD_SOUTH_FENCE_Y + 8,
+    });
 
     // Pond ellipse collider
     colliders.push({
@@ -442,8 +504,10 @@ export class YardScene extends Phaser.Scene {
       house_main: { text: '🏡 Vào nhà', ox: -54, oy: -12 },
       fishing_dock: { text: '🎣 Câu cá', ox: 0, oy: -48 },
       pet_bath: { text: '🫧 Tắm', ox: 0, oy: -98 },
-      market_stall: { text: '🛒 Cửa hàng', ox: 0, oy: -135 },
-      order_board: { text: '📋 Đơn hàng', ox: 0, oy: -132 },
+      market_stall: { text: '🛒 Cửa hàng', ox: 0, oy: -140 },
+      order_board: { text: '📋 Đơn hàng', ox: 0, oy: -148 },
+      farm_tool_station: { text: '🧰 Dụng cụ', ox: 0, oy: -134 },
+      barn_storage: { text: '🏚️ Kho Barn', ox: 0, oy: -190 },
     };
     const lbl = labelMap[def.id];
     if (lbl) {
@@ -462,7 +526,7 @@ export class YardScene extends Phaser.Scene {
 
     if (def.id === 'order_board') {
       this.orderBoardBadge = this.add
-        .text(def.x + 36, def.y - 102, '', {
+        .text(def.x + 56, def.y - 118, '', {
           fontFamily: 'Nunito, sans-serif',
           fontSize: '10px',
           fontStyle: 'bold',
@@ -572,12 +636,12 @@ export class YardScene extends Phaser.Scene {
     }
 
     const labelOffsetY = isPen
-      ? -item.footprintH * 0.5 - 12
+      ? -item.footprintH * 0.5 - 16
       : item.buildingKey === 'feed_mill'
-        ? -165
+        ? -170
         : item.category === 'factory'
-          ? -142
-          : -88;
+          ? -146
+          : -92;
     const label = this.add
       .text(0, labelOffsetY, `${def?.emoji ?? ''} ${item.nameVi}`.trim(), {
         fontFamily: 'Nunito, sans-serif',
@@ -593,7 +657,7 @@ export class YardScene extends Phaser.Scene {
     let badge: Phaser.GameObjects.Text | undefined;
     if (item.category === 'factory' || isPen) {
       badge = this.add
-        .text(0, isPen ? item.footprintH * 0.5 - 12 : -18, '', {
+        .text(0, isPen ? item.footprintH * 0.5 + 4 : -12, '', {
           fontFamily: 'Nunito, sans-serif',
           fontSize: '10px',
           fontStyle: 'bold',
@@ -717,8 +781,8 @@ export class YardScene extends Phaser.Scene {
       const penDef = getPenById(item.buildingKey);
       if (penDef) this.drawPenHabitat(vis.fenceGfx, item, penDef.groundColor, penDef.borderColor);
       const fp = getRotatedFootprint(item.footprintW, item.footprintH, item.rotation);
-      vis.label.setPosition(0, -fp.h * 0.5 - 12);
-      vis.badge?.setPosition(0, fp.h * 0.5 - 12);
+      vis.label.setPosition(0, -fp.h * 0.5 - 16);
+      vis.badge?.setPosition(0, fp.h * 0.5 + 4);
       vis.careStation?.setPosition(-fp.w * 0.5 + 34, fp.h * 0.5 - 16);
     }
     // Keep animals belonging to a moved pen smoothly inside its new position!
@@ -752,6 +816,11 @@ export class YardScene extends Phaser.Scene {
 
   private beginPlacement(item: WorldBuildingItem, isNewFromInventory: boolean): void {
     this.cancelPlacement();
+    this.truckRouteTween?.stop();
+    this.truckRouteTween = null;
+    this.truckWaitTimer?.remove(false);
+    this.truckWaitTimer = null;
+    this.truckBusy = false;
     const startX = isNewFromInventory
       ? Math.round(this.cameras.main.midPoint.x)
       : item.worldX;
@@ -983,12 +1052,12 @@ export class YardScene extends Phaser.Scene {
   // ============================================================
   private buildDeliveryTruck(): void {
     this.truckShadow = this.add
-      .ellipse(DELIVERY_TRUCK_SPOT.x, DELIVERY_TRUCK_SPOT.y - 2, 156, 26, 0x3a2a1d, 0.2)
+      .ellipse(DELIVERY_TRUCK_SPOT.x, DELIVERY_TRUCK_SPOT.y - 2, 152, 26, 0x3a2a1d, 0.22)
       .setDepth(DELIVERY_TRUCK_SPOT.y - 4);
     this.deliveryTruck = this.add
       .image(DELIVERY_TRUCK_SPOT.x, DELIVERY_TRUCK_SPOT.y, 'prop_delivery_truck')
-      .setOrigin(0.5, 0.92)
-      .setScale(0.86)
+      .setOrigin(0.5, 0.9)
+      .setScale(0.68)
       .setDepth(DELIVERY_TRUCK_SPOT.y);
     this.deliveryTruck.setInteractive({ useHandCursor: true });
     this.deliveryTruck.on(
@@ -1005,40 +1074,144 @@ export class YardScene extends Phaser.Scene {
     );
   }
 
+  private setGateOpenAmount(amount: number): void {
+    const clamped = Phaser.Math.Clamp(amount, 0, 1);
+    this.gateOpenProgress = clamped;
+    // Swings both wooden gate leaves smoothly outward away from the road!
+    if (this.gateLeftLeaf) {
+      this.gateLeftLeaf.setScale(1 - clamped * 0.72, 1);
+      this.gateLeftLeaf.setAngle(clamped * 68);
+      this.gateLeftLeaf.setAlpha(1 - clamped * 0.15);
+    }
+    if (this.gateRightLeaf) {
+      this.gateRightLeaf.setScale(1 - clamped * 0.72, 1);
+      this.gateRightLeaf.setAngle(-clamped * 68);
+      this.gateRightLeaf.setAlpha(1 - clamped * 0.15);
+    }
+  }
+
+  private updateGateProximity(truckX: number, truckY: number): void {
+    const dist = Math.hypot(truckX - MAIN_GATE.x, truckY - MAIN_GATE.y);
+    const targetOpen = dist < 175 ? 1 : 0;
+    const next = this.gateOpenProgress + (targetOpen - this.gateOpenProgress) * 0.18;
+    if (Math.abs(next - this.gateOpenProgress) > 0.004) {
+      this.setGateOpenAmount(next);
+    }
+  }
+
+  private followTruckSpline(
+    waypoints: ReadonlyArray<{ x: number; y: number }>,
+    durationMs: number,
+    ease: string,
+    onDone: () => void
+  ): void {
+    if (!this.deliveryTruck || !this.truckShadow || this.isShuttingDown) return;
+    const truck = this.deliveryTruck;
+    const shadow = this.truckShadow;
+    const pts = waypoints.map((p) => new Phaser.Math.Vector2(p.x, p.y));
+    const spline = new Phaser.Curves.Spline(pts);
+    const progress = { t: 0 };
+    const sample = new Phaser.Math.Vector2();
+    const prev = spline.getPoint(0);
+
+    this.truckDustTimer = 0;
+    this.truckRouteTween?.stop();
+    this.truckRouteTween = this.tweens.add({
+      targets: progress,
+      t: 1,
+      duration: durationMs,
+      ease,
+      onUpdate: () => {
+        if (!this.deliveryTruck || !this.truckShadow || this.isShuttingDown) return;
+        spline.getPoint(progress.t, sample);
+        const dx = sample.x - prev.x;
+        const dy = sample.y - prev.y;
+
+        truck.setPosition(sample.x, sample.y + Math.sin(progress.t * 42) * 1.4);
+        shadow.setPosition(sample.x, sample.y - 2);
+        truck.setDepth(sample.y);
+        shadow.setDepth(sample.y - 4);
+
+        // Smooth natural facing & subtle tilt (never flips upside down!)
+        if (Math.hypot(dx, dy) > 0.4) {
+          const movingLeft = dx < -0.35;
+          truck.setFlipX(movingLeft);
+          const rawTilt = Math.atan2(dy, Math.abs(dx) + 0.001) * (180 / Math.PI);
+          const clampedTilt = Phaser.Math.Clamp(rawTilt * 0.24, -10, 10);
+          truck.setAngle(movingLeft ? -clampedTilt : clampedTilt);
+        }
+
+        // Subtle exhaust/dust puff behind rear bumper
+        this.truckDustTimer += 1;
+        if (!this.lowPerfMode && this.truckDustTimer % 9 === 0 && sample.x > -40 && sample.x < YARD_WIDTH + 40) {
+          const rearX = sample.x + (truck.flipX ? 66 : -66);
+          const dust = this.add.circle(rearX, sample.y - 10, 6 + Math.random() * 4, 0xf6ebd4, 0.65).setDepth(sample.y - 3);
+          this.tweens.add({
+            targets: dust,
+            x: rearX + (truck.flipX ? 18 : -18),
+            y: sample.y - 22,
+            scale: 1.8,
+            alpha: 0,
+            duration: 520,
+            ease: 'Sine.easeOut',
+            onComplete: () => dust.destroy(),
+          });
+        }
+
+        this.updateGateProximity(sample.x, sample.y);
+        prev.copy(sample);
+      },
+      onComplete: () => {
+        this.truckRouteTween = null;
+        onDone();
+      },
+    });
+  }
+
   private runTruckDeliveryAnimation(): void {
-    if (!this.deliveryTruck || !this.truckShadow || this.truckBusy) return;
+    if (!this.deliveryTruck || !this.truckShadow || this.truckBusy || this.isShuttingDown) return;
     this.truckBusy = true;
     const truck = this.deliveryTruck;
     const shadow = this.truckShadow;
     soundEngine.playTruckDeliver();
 
+    // Step 1: Tiny joyful rev bounce at parking bay
     this.tweens.add({
       targets: truck,
-      y: DELIVERY_TRUCK_SPOT.y - 10,
+      y: DELIVERY_TRUCK_SPOT.y - 8,
       duration: 140,
       yoyo: true,
       ease: 'Sine.easeOut',
       onComplete: () => {
-        this.spawnChimneySmoke(truck.x - 56, truck.y - 16);
-        this.tweens.add({
-          targets: [truck, shadow],
-          x: DELIVERY_TRUCK_SPOT.exitX,
-          duration: 1100,
-          ease: 'Cubic.easeIn',
-          onComplete: () => {
-            this.spawnSparkleAt(DELIVERY_TRUCK_SPOT.x, DELIVERY_TRUCK_SPOT.y - 40);
-            truck.setX(DELIVERY_TRUCK_SPOT.enterX);
-            shadow.setX(DELIVERY_TRUCK_SPOT.enterX);
-            this.tweens.add({
-              targets: [truck, shadow],
-              x: DELIVERY_TRUCK_SPOT.x,
-              duration: 1200,
-              ease: 'Cubic.easeOut',
-              onComplete: () => {
-                this.truckBusy = false;
-              },
+        if (this.isShuttingDown) {
+          this.truckBusy = false;
+          return;
+        }
+        // Step 2: Drive curved driveway -> open Main Gate -> Eastbound country road off-screen
+        this.followTruckSpline(TRUCK_OUTBOUND_WAYPOINTS, 4200, 'Sine.easeInOut', () => {
+          this.setGateOpenAmount(0);
+          // Step 3: Natural off-screen delivery turnaround pause
+          this.truckWaitTimer = this.time.delayedCall(650, () => {
+            this.truckWaitTimer = null;
+            if (this.isShuttingDown || !this.deliveryTruck || !this.truckShadow) {
+              this.truckBusy = false;
+              return;
+            }
+            const firstRet = TRUCK_RETURN_WAYPOINTS[0]!;
+            truck.setPosition(firstRet.x, firstRet.y).setFlipX(true).setAngle(0);
+            shadow.setPosition(firstRet.x, firstRet.y - 2);
+
+            // Step 4: Return Westbound -> open Main Gate -> curved driveway -> park smoothly facing RIGHT
+            this.followTruckSpline(TRUCK_RETURN_WAYPOINTS, 4400, 'Sine.easeInOut', () => {
+              truck.setPosition(DELIVERY_TRUCK_SPOT.x, DELIVERY_TRUCK_SPOT.y).setFlipX(false).setAngle(0);
+              shadow.setPosition(DELIVERY_TRUCK_SPOT.x, DELIVERY_TRUCK_SPOT.y - 2);
+              truck.setDepth(DELIVERY_TRUCK_SPOT.y);
+              shadow.setDepth(DELIVERY_TRUCK_SPOT.y - 4);
+              this.setGateOpenAmount(0);
+              this.spawnSparkleAt(DELIVERY_TRUCK_SPOT.x, DELIVERY_TRUCK_SPOT.y - 42);
+              this.truckBusy = false;
             });
-          },
+          });
         });
       },
     });
@@ -1100,8 +1273,8 @@ export class YardScene extends Phaser.Scene {
     targetObjId: 'farm_storage' | 'barn_storage' = 'farm_storage'
   ): void {
     const crate = this.objectSprites.get(targetObjId) ?? this.objectSprites.get('farm_storage');
-    const tx = crate?.x ?? (targetObjId === 'barn_storage' ? 1735 : 1095);
-    const ty = (crate?.y ?? (targetObjId === 'barn_storage' ? 965 : 1145)) - 28;
+    const tx = crate?.x ?? (targetObjId === 'barn_storage' ? 2070 : 1320);
+    const ty = (crate?.y ?? (targetObjId === 'barn_storage' ? 1215 : 1355)) - 28;
     if (this.textures.exists(textureKey)) {
       const icon = this.add.image(x, y - 16, textureKey).setScale(0.75).setDepth(2400);
       this.tweens.add({
@@ -1627,6 +1800,11 @@ export class YardScene extends Phaser.Scene {
         this.gridOverlayGfx?.setVisible(enabled || Boolean(this.placement));
         if (!enabled) {
           this.cancelPlacement();
+    this.truckRouteTween?.stop();
+    this.truckRouteTween = null;
+    this.truckWaitTimer?.remove(false);
+    this.truckWaitTimer = null;
+    this.truckBusy = false;
           engineEvents.emit('building:selected', null);
         }
         engineEvents.emit('toast', {
@@ -1651,6 +1829,11 @@ export class YardScene extends Phaser.Scene {
       }),
       uiEvents.on('world:cancelPlacement', () => {
         this.cancelPlacement();
+    this.truckRouteTween?.stop();
+    this.truckRouteTween = null;
+    this.truckWaitTimer?.remove(false);
+    this.truckWaitTimer = null;
+    this.truckBusy = false;
       }),
       uiEvents.on('world:rotateActive', ({ flip }) => {
         const pl = this.placement;
@@ -1742,7 +1925,7 @@ export class YardScene extends Phaser.Scene {
         } else if (command === 'fish') {
           this.startFishingCommand();
         } else if (command === 'wander') {
-          const pt = this.navGrid.getRandomWalkablePoint(300, 1020, 440, 960);
+          const pt = this.navGrid.getRandomWalkablePoint(300, 1200, 480, 1260);
           if (pt) pet.walkTo(pt.x, pt.y, { playerControlled: true });
         }
       }),
@@ -1754,7 +1937,7 @@ export class YardScene extends Phaser.Scene {
       uiEvents.on('camera:reset', () => {
         const pet = this.getActivePet();
         if (pet) this.cameras.main.pan(pet.x, pet.y - 30, 320, 'Sine.easeOut', true);
-        else this.cameras.main.pan(720, 600, 320, 'Sine.easeOut', true);
+        else this.cameras.main.pan(1200, 860, 320, 'Sine.easeOut', true);
       }),
       uiEvents.on('settings:perf', ({ lowPerfMode }) => {
         this.lowPerfMode = lowPerfMode;
@@ -1800,10 +1983,10 @@ export class YardScene extends Phaser.Scene {
 
     // 2. Strictly render ONLY pets belonging to 'yard' (zero duplicate ghost pets across scenes!)
     const defaultPositions: ReadonlyArray<[number, number]> = [
-      [585, 560],
-      [695, 585],
-      [485, 610],
-      [760, 565],
+      [660, 545],
+      [760, 575],
+      [560, 590],
+      [845, 565],
     ];
     const yardPets = snap.pets.filter((p) => (p.world_scene ?? 'yard') === 'yard');
     const aliveIds = new Set(yardPets.map((p) => p.id));
@@ -1820,6 +2003,7 @@ export class YardScene extends Phaser.Scene {
       if (existing) {
         existing.syncStats({
           name: p.name,
+          colorVariant: p.color_variant,
           hunger: displayStats.hunger,
           happiness: displayStats.happiness,
           hygiene: displayStats.hygiene,
@@ -1833,6 +2017,7 @@ export class YardScene extends Phaser.Scene {
           id: p.id,
           name: p.name,
           species: p.species,
+          colorVariant: p.color_variant,
           x: spawn.x,
           y: spawn.y,
           hunger: displayStats.hunger,
@@ -2947,6 +3132,11 @@ export class YardScene extends Phaser.Scene {
     this.isTransitioning = true;
     this.cancelFishing();
     this.cancelPlacement();
+    this.truckRouteTween?.stop();
+    this.truckRouteTween = null;
+    this.truckWaitTimer?.remove(false);
+    this.truckWaitTimer = null;
+    this.truckBusy = false;
     engineEvents.emit('wheel:close', undefined);
 
     // Move active pet (or all pets currently in yard) safely into 'house' BEFORE transition!
@@ -3091,13 +3281,13 @@ export class YardScene extends Phaser.Scene {
   private updateResponsiveZoomBounds(): void {
     const w = this.scale.width;
     const h = this.scale.height;
-    this.minZoom = Math.max(w / YARD_WIDTH, h / YARD_HEIGHT, 0.48);
+    this.minZoom = Math.max(w / YARD_WIDTH, h / YARD_HEIGHT, 0.42);
     this.maxZoom = 1.9;
   }
 
   private getIdealZoom(): number {
     const isPortrait = this.scale.height > this.scale.width;
-    return Phaser.Math.Clamp(isPortrait ? 0.68 : 0.78, this.minZoom, this.maxZoom);
+    return Phaser.Math.Clamp(isPortrait ? 0.62 : 0.72, this.minZoom, this.maxZoom);
   }
 
   private onResize(): void {
@@ -3127,8 +3317,8 @@ export class YardScene extends Phaser.Scene {
 
     // Keep the previously viewed world center anchored across orientation/size changes
     if (sizeChanged) {
-      const targetX = this.lastCamMid.x || this.getActivePet()?.x || (h > w ? 580 : 960);
-      const targetY = this.lastCamMid.y || this.getActivePet()?.y || (h > w ? 600 : 660);
+      const targetX = this.lastCamMid.x || this.getActivePet()?.x || (h > w ? 860 : 1200);
+      const targetY = this.lastCamMid.y || this.getActivePet()?.y || (h > w ? 780 : 860);
       cam.centerOn(targetX, targetY);
       this.lastCamMid = { x: cam.midPoint.x, y: cam.midPoint.y };
     }
@@ -3267,7 +3457,7 @@ export class YardScene extends Phaser.Scene {
       this.petalTimer += delta;
       if (this.petalTimer > 1900) {
         this.petalTimer = 0;
-        this.spawnSakuraBurst(960, 120, 1);
+        this.spawnSakuraBurst(1020, 125, 1);
       }
       this.ambientMoteTimer += delta;
       if (this.ambientMoteTimer > 1400) {
@@ -3330,6 +3520,11 @@ export class YardScene extends Phaser.Scene {
       this.onPageHideBound = null;
     }
     this.cancelPlacement();
+    this.truckRouteTween?.stop();
+    this.truckRouteTween = null;
+    this.truckWaitTimer?.remove(false);
+    this.truckWaitTimer = null;
+    this.truckBusy = false;
     if (this.fishing.phase !== 'idle' && this.fishing.sessionId && !this.latestSnapshot?.isDemoMode) {
       engineEvents.emit('fishing:cancelRequest', { sessionId: this.fishing.sessionId });
     }

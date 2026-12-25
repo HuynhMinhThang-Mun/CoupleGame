@@ -5,12 +5,14 @@ import { SetupGuideScreen } from '@/components/auth/SetupGuideScreen';
 import type { PetSpecies } from '@/types/game';
 
 describe('UI Components', () => {
-  it('renders every PetAvatar species with accessories cleanly', () => {
+  it('renders every PetAvatar species using the shared real pet sprite sheet registry', () => {
     const species: PetSpecies[] = ['dog', 'cat', 'bunny', 'panda', 'fox', 'shiba'];
-    const { rerender } = render(<PetAvatar species="bunny" accessory="acc_bow_pink" />);
+    const { rerender, container } = render(<PetAvatar species="bunny" accessory="acc_bow_pink" />);
     for (const sp of species) {
       rerender(<PetAvatar species={sp} colorVariant="peach" accessory="acc_crown_gold" sleeping={false} />);
-      expect(document.querySelector('svg')).toBeInTheDocument();
+      const avatar = container.querySelector(`[data-pet-species="${sp}"]`);
+      expect(avatar).toBeInTheDocument();
+      expect(avatar?.getAttribute('data-pet-sheet')).toMatch(/_sheet$/);
     }
   });
 

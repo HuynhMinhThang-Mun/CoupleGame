@@ -3,11 +3,18 @@ import type { FacingDir, PetAnimState, WorldObjectDef } from '../core/types';
 import type { GridPoint, NavigationGrid } from '../pathfinding/NavigationGrid';
 import { decideNextPetBehavior } from './PetStateMachine';
 import { soundEngine } from '../audio/SoundEngine';
+import {
+  PET_ANIM_CLIPS,
+  getPetAssetEntry,
+  resolvePetTintHex,
+} from './petAssetRegistry';
+import type { PetAnimState as _PetAnimCheck } from '../core/types';
 
 export interface PetEntityOptions {
   id: string;
   name: string;
   species: 'cat' | 'dog' | 'bunny' | 'panda' | 'fox' | 'shiba';
+  colorVariant?: string | null;
   x: number;
   y: number;
   isSleeping: boolean;
@@ -35,6 +42,7 @@ export class PetEntity extends Phaser.GameObjects.Container {
   petName: string;
   readonly species: PetEntityOptions['species'];
   readonly sheetKey: string;
+  colorVariant: string | null;
 
   private sprite: Phaser.GameObjects.Sprite;
   private shadow: Phaser.GameObjects.Ellipse;
@@ -72,17 +80,9 @@ export class PetEntity extends Phaser.GameObjects.Container {
     this.petId = opts.id;
     this.petName = opts.name;
     this.species = opts.species;
-    // Map every species to its real dedicated hand-painted 4x2 sprite sheet!
-    this.sheetKey =
-      opts.species === 'dog' || opts.species === 'shiba'
-        ? 'dog_sheet'
-        : opts.species === 'bunny'
-          ? 'bunny_sheet'
-          : opts.species === 'panda'
-            ? 'panda_sheet'
-            : opts.species === 'fox'
-              ? 'fox_sheet'
-              : 'cat_sheet';
+    const assetEntry = getPetAssetEntry(opts.species);
+    this.sheetKey = assetEntry.sheetKey;
+    this.colorVariant = opts.colorVariant ?? null;
     this.navGrid = opts.navGrid;
     this.hunger = opts.hunger;
     this.happiness = opts.happiness;
@@ -97,27 +97,15 @@ export class PetEntity extends Phaser.GameObjects.Container {
     this.shadow = scene.add.ellipse(0, 2, 58, 20, 0x3b2a1e, 0.24);
     this.add(this.shadow);
 
-    // Animated sprite (160x160 bottom-aligned frames -> origin 0.5, 0.94)
-    this.sprite = scene.add.sprite(0, 0, this.sheetKey, 0);
-    this.sprite.setOrigin(0.5, 0.94);
-    this.sprite.setScale(0.6);
-    if (this.species === 'shiba') {
-      this.sprite.setTint(0xffdf9e);
-    }
+    // Animated sprite (160x160 bottom-aligned frames -> shared registry config)
+    this.sprite = scene.add.sprite(0, 0, this.sheetKey, assetEntry.thumbnailFrame);
+    this.sprite.setOrigin(assetEntry.worldOrigin.x, assetEntry.worldOrigin.y);
+    this.sprite.setScale(assetEntry.worldScale);
+    this.applyColorVariantTint();
     this.add(this.sprite);
 
     // Compact cozy floating name badge
-    const speciesBadge =
-      this.species === 'bunny'
-        ? '🐰 '
-        : this.species === 'panda'
-          ? '🐼 '
-          : this.species === 'fox'
-            ? '🦊 '
-            : this.species === 'dog' || this.species === 'shiba'
-              ? '🐶 '
-              : '🐱 ';
-    this.nameTag = scene.add.text(0, -98, `${speciesBadge}${this.petName}`, {
+    this.nameTag = scene.add.text(0, -98, `${assetEntry.emoji} ${this.petName}`, {
       fontFamily: 'Nunito, sans-serif',
       fontSize: '12px',
       fontStyle: 'bold',
@@ -193,20 +181,21 @@ export class PetEntity extends Phaser.GameObjects.Container {
     else soundEngine.playMeow();
   }
 
-  syncStats(stats: { name?: string; hunger: number; happiness: number; hygiene: number; energy: number; isSleeping: boolean }): void {
+  private applyColorVariantTint(): void {
+    const tintHex = resolvePetTintHex(this.species, this.colorVariant);
+    if (tintHex !== null) this.sprite.setTint(tintHex);
+    else this.sprite.clearTint();
+  }
+
+  syncStats(stats: { name?: string; colorVariant?: string | null; hunger: number; happiness: number; hygiene: number; energy: number; isSleeping: boolean }): void {
     if (stats.name && stats.name !== this.petName) {
       this.petName = stats.name;
-      const speciesBadge =
-        this.species === 'bunny'
-          ? '🐰 '
-          : this.species === 'panda'
-            ? '🐼 '
-            : this.species === 'fox'
-              ? '🦊 '
-              : this.species === 'dog' || this.species === 'shiba'
-                ? '🐶 '
-                : '🐱 ';
-      this.nameTag.setText(`${speciesBadge}${this.petName}`);
+      const assetEntry = getPetAssetEntry(this.species);
+      this.nameTag.setText(`${assetEntry.emoji} ${this.petName}`);
+    }
+    if (stats.colorVariant !== undefined && stats.colorVariant !== this.colorVariant) {
+      this.colorVariant = stats.colorVariant ?? null;
+      if (this.animState !== 'sad') this.applyColorVariantTint();
     }
     this.hunger = stats.hunger;
     this.happiness = stats.happiness;
@@ -409,10 +398,8 @@ export class PetEntity extends Phaser.GameObjects.Container {
         break;
     }
 
-    if (state !== 'sad' && this.species !== 'shiba') {
-      this.sprite.clearTint();
-    } else if (state !== 'sad' && this.species === 'shiba') {
-      this.sprite.setTint(0xffdf9e);
+    if (state !== 'sad') {
+      this.applyColorVariantTint();
     }
   }
 
@@ -582,27 +569,12 @@ export class PetEntity extends Phaser.GameObjects.Container {
  */
 export function registerPetAnimations(scene: Phaser.Scene, sheetKey: string): void {
   if (!scene.textures.exists(sheetKey)) return;
-  const defs: ReadonlyArray<{ key: string; frames: number[]; frameRate: number; repeat: number }> = [
-    { key: `${sheetKey}_idle`, frames: [0], frameRate: 1, repeat: -1 },
-    { key: `${sheetKey}_walk`, frames: [1, 0, 2, 0], frameRate: 7, repeat: -1 },
-    { key: `${sheetKey}_run`, frames: [1, 6, 2, 6], frameRate: 10, repeat: -1 },
-    { key: `${sheetKey}_sit`, frames: [3], frameRate: 1, repeat: -1 },
-    { key: `${sheetKey}_sleep`, frames: [4], frameRate: 1, repeat: -1 },
-    { key: `${sheetKey}_eat`, frames: [5, 0], frameRate: 3, repeat: -1 },
-    { key: `${sheetKey}_play`, frames: [6, 1, 6, 2], frameRate: 6, repeat: -1 },
-    { key: `${sheetKey}_jump`, frames: [6], frameRate: 1, repeat: -1 },
-    { key: `${sheetKey}_happy`, frames: [7, 6], frameRate: 3, repeat: -1 },
-    { key: `${sheetKey}_petting`, frames: [7], frameRate: 1, repeat: -1 },
-    { key: `${sheetKey}_sad`, frames: [3], frameRate: 1, repeat: -1 },
-    { key: `${sheetKey}_bathe`, frames: [7, 3, 6], frameRate: 4, repeat: -1 },
-    { key: `${sheetKey}_fish`, frames: [3], frameRate: 1, repeat: -1 },
-  ];
-
-  for (const def of defs) {
-    if (scene.anims.exists(def.key)) continue;
+  for (const [state, def] of Object.entries(PET_ANIM_CLIPS) as Array<[_PetAnimCheck, { frames: readonly number[]; frameRate: number; repeat: number }]>) {
+    const key = `${sheetKey}_${state}`;
+    if (scene.anims.exists(key)) continue;
     scene.anims.create({
-      key: def.key,
-      frames: scene.anims.generateFrameNumbers(sheetKey, { frames: def.frames }),
+      key,
+      frames: scene.anims.generateFrameNumbers(sheetKey, { frames: [...def.frames] }),
       frameRate: def.frameRate,
       repeat: def.repeat,
     });

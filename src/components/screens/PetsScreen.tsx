@@ -267,8 +267,8 @@ export const PetsScreen: React.FC = () => {
             )}
           </div>
 
-          <div className="flex justify-center py-2 rounded-3xl bg-gradient-to-b from-[#fff3f6] to-[#eef8f0] dark:from-[#362433] dark:to-[#203028]">
-            <PetAvatar species={newSpecies} colorVariant={newColor} size={156} />
+          <div className="flex justify-center py-3 rounded-3xl bg-gradient-to-b from-[#fff3f6] via-[#fffaf0] to-[#dff0d8] dark:from-[#362433] dark:via-[#2c2530] dark:to-[#203028] border border-[#f0dce0] dark:border-white/10 shadow-inner">
+            <PetAvatar species={newSpecies} colorVariant={newColor} size={184} />
           </div>
 
           <form onSubmit={handleAdopt} className="space-y-4">
@@ -280,13 +280,13 @@ export const PetsScreen: React.FC = () => {
                     type="button"
                     key={sp}
                     onClick={() => setNewSpecies(sp)}
-                    className={`p-2 rounded-2xl border text-xs font-bold flex flex-col items-center gap-0.5 ${
+                    className={`p-2 rounded-2xl border text-xs font-bold flex flex-col items-center gap-1 transition-all ${
                       newSpecies === sp
-                        ? 'bg-[var(--accent-pink-soft)] border-[var(--accent-pink)] text-[var(--accent-pink)]'
+                        ? 'bg-[var(--accent-pink-soft)] border-[var(--accent-pink)] text-[var(--accent-pink)] scale-[1.02]'
                         : 'bg-[var(--bg-surface-soft)] border-transparent'
                     }`}
                   >
-                    <span className="text-xl">{PET_SPECIES_META[sp].emoji}</span>
+                    <PetAvatar species={sp} size={46} />
                     <span>{PET_SPECIES_META[sp].label}</span>
                   </button>
                 ))}
@@ -356,13 +356,13 @@ export const PetsScreen: React.FC = () => {
               setStageAction('idle');
               setActionCaption('');
             }}
-            className={`shrink-0 px-3.5 py-2 rounded-2xl text-xs font-extrabold border inline-flex items-center gap-1.5 ${
+            className={`shrink-0 px-2.5 py-1.5 rounded-2xl text-xs font-extrabold border inline-flex items-center gap-1.5 ${
               p.id === activePet?.id
                 ? 'bg-[var(--accent-pink-soft)] border-[var(--accent-pink)] text-[var(--accent-pink)]'
                 : 'bg-[var(--bg-surface)] border-[var(--border-soft)] text-[var(--text-secondary)]'
             }`}
           >
-            <span>{PET_SPECIES_META[p.species].emoji}</span>
+            <PetAvatar species={p.species} colorVariant={p.color_variant} size={26} />
             <span>{p.name}</span>
             <span className="opacity-70">Lv.{p.level}</span>
           </button>
@@ -403,8 +403,15 @@ export const PetsScreen: React.FC = () => {
               </button>
             </div>
 
-            {/* Interactive Animated Pet Illustration Stage */}
-            <div className="relative flex flex-col items-center justify-center py-4 min-h-[218px]">
+            {/* Interactive Animated Pet Illustration Stage — Cozy Meadow Backdrop */}
+            <div className="relative flex flex-col items-center justify-center py-5 min-h-[246px]">
+              {/* Soft garden lawn cushion pedestal matching YardScene */}
+              {!isSleepMode && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute bottom-11 w-56 h-16 rounded-full border-2 border-[#b7cfa3]/60 dark:border-[#6f9160]/40 bg-gradient-to-b from-[#d8f0c0]/80 to-[#b2db90]/65 dark:from-[#2f4d31]/70 dark:to-[#223824]/60 shadow-inner"
+                />
+              )}
               {/* Night stars & moon when sleeping */}
               {isSleepMode && (
                 <div className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -479,7 +486,7 @@ export const PetsScreen: React.FC = () => {
                   sleeping={isSleepMode}
                   happy={stats.happiness >= 40}
                   action={stageAction}
-                  size={172}
+                  size={196}
                 />
               </button>
 
@@ -721,12 +728,12 @@ export const PetsScreen: React.FC = () => {
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="flex justify-center">
+            <div className="flex justify-center py-2 rounded-3xl bg-gradient-to-b from-[#fff3f6] to-[#e6f4dc] dark:from-[#342332] dark:to-[#1f3026]">
               <PetAvatar
                 species={activePet.species}
                 colorVariant={editColor}
                 accessory={editAcc || null}
-                size={120}
+                size={148}
               />
             </div>
             <input

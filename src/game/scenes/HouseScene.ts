@@ -678,7 +678,7 @@ export class HouseScene extends Phaser.Scene {
       const stats = computeDisplayPetStats(p);
       const existing = this.pets.get(p.id);
       if (existing) {
-        existing.syncStats({ name: p.name, ...stats });
+        existing.syncStats({ name: p.name, colorVariant: p.color_variant, ...stats });
         return;
       }
       const [fx, fy] = spawns[idx % spawns.length]!;
@@ -687,6 +687,7 @@ export class HouseScene extends Phaser.Scene {
         id: p.id,
         name: p.name,
         species: p.species,
+        colorVariant: p.color_variant,
         x: spawn.x,
         y: spawn.y,
         ...stats,
