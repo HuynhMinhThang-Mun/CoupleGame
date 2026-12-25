@@ -66,19 +66,27 @@ async function hasOverflow(page: Page): Promise<boolean> {
   return page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
 }
 
-async function checkButtonsSingleRow(page: Page, containerSelector: string, labels: string[]): Promise<boolean> {
+async function checkButtonsSingleRow(page: Page, containerSelector: string, labels: string[]): Promise<{ ok: boolean; detail: string }> {
   return page.evaluate(
     ({ sel, lbls }) => {
-      const buttons = [...document.querySelectorAll(`${sel} button`)].filter((el) =>
-        lbls.some((l) => el.textContent?.trim() === l)
-      );
-      if (buttons.length < lbls.length) return false;
-      const rects = buttons.map((b) => (b as HTMLElement).getBoundingClientRect());
-      const firstTop = Math.round(rects[0]!.top);
-      const sameRow = rects.every((r) => Math.abs(Math.round(r.top) - firstTop) <= 2);
+      const buttons = [...document.querySelectorAll(`${sel} button`)].filter((el) => {
+        const r = (el as HTMLElement).getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && lbls.some((l) => el.textContent?.trim() === l);
+      });
+      if (buttons.length < lbls.length) {
+        return { ok: false, detail: `matched ${buttons.length}/${lbls.length}` };
+      }
+      const rects = buttons.map((b) => ({
+        text: b.textContent?.trim(),
+        top: Math.round((b as HTMLElement).getBoundingClientRect().top),
+      }));
+      const firstTop = rects[0]!.top;
+      const sameRow = rects.every((r) => Math.abs(r.top - firstTop) <= 2);
       const parent = buttons[0]!.parentElement;
-      const noClip = parent ? parent.scrollWidth <= parent.clientWidth + 2 : true;
-      return sameRow && noClip;
+      const sw = parent?.scrollWidth ?? 0;
+      const cw = parent?.clientWidth ?? 0;
+      const noClip = sw <= cw + 2;
+      return { ok: sameRow && noClip, detail: `tops=${JSON.stringify(rects)}, sw=${sw}, cw=${cw}` };
     },
     { sel: containerSelector, lbls: labels }
   );
@@ -210,11 +218,11 @@ test.describe('Production Deep Live Gameplay QA (ALL FEATURES)', () => {
 
         if (tab.name === 'Nông trại') {
           const singleRow = await checkButtonsSingleRow(p1, 'main', ['Trồng trọt', 'Chuồng trại', 'Cửa hàng', 'Đơn hàng', 'Chế biến']);
-          record('Desktop single-row tabs (Nông trại)', singleRow ? 'PASS' : 'FAIL', singleRow ? 'All 5 sub-tabs on 1 row' : 'Sub-tab wrapped onto 2nd row!');
+          record('Desktop single-row tabs (Nông trại)', singleRow.ok ? 'PASS' : 'FAIL', singleRow.detail);
         }
         if (tab.name === 'Đôi ta') {
           const singleRow = await checkButtonsSingleRow(p1, 'main', ['Tâm trạng & Thư', 'Nhật ký', 'Hỏi đáp đôi', 'Mini-game']);
-          record('Desktop single-row tabs (Đôi ta)', singleRow ? 'PASS' : 'FAIL', singleRow ? 'All 4 sub-tabs on 1 row' : 'Sub-tab wrapped onto 2nd row!');
+          record('Desktop single-row tabs (Đôi ta)', singleRow.ok ? 'PASS' : 'FAIL', singleRow.detail);
         }
       }
 
