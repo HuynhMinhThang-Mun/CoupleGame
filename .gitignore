@@ -5,6 +5,7 @@ node_modules/
 
 # Build outputs
 dist/
+dist-staging/
 dev-dist/
 build/
 coverage/
@@ -13,13 +14,19 @@ coverage/
 # Environment variables & Secrets (NEVER commit secrets!)
 .env
 .env.local
+.env.staging
+.env.production
 .env.*.local
 supabase/.temp/
 supabase/.branches/
 
+# Local embedded PostgreSQL test data
+.pgdata-test/
+
 # Playwright / Test artifacts
 playwright-report/
 test-results/
+.pg-test-data/
 
 # OS & Editor
 .DS_Store

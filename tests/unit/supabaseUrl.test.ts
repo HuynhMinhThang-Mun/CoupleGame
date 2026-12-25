@@ -31,4 +31,28 @@ describe('normalizeSupabaseUrl', () => {
       '/rest/v1/'
     );
   });
+
+  it('distinguishes email hourly rate limit from generic request rate limit', () => {
+    expect(
+      formatErrorVi({ code: 'over_email_send_rate_limit', message: 'email rate limit exceeded' })
+    ).toContain('SMTP riêng');
+    expect(
+      formatErrorVi({
+        code: 'over_email_send_rate_limit',
+        message: 'For security purposes, you can only request this after 45 seconds.',
+      })
+    ).toContain('45 giây');
+    expect(
+      formatErrorVi({ code: 'over_email_send_rate_limit', message: 'Too many requests' })
+    ).toContain('1 giờ');
+    expect(
+      formatErrorVi({ code: 'over_request_rate_limit', message: 'request rate limit reached' })
+    ).toBe('Thao tác quá nhanh, vui lòng đợi một chút.');
+    expect(
+      formatErrorVi({
+        code: 'email_address_not_authorized',
+        message: 'Email address not authorized',
+      })
+    ).toContain('SMTP riêng');
+  });
 });
