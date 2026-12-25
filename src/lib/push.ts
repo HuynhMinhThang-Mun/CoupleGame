@@ -287,29 +287,35 @@ export async function subscribeWebPush(
     };
   }
 
-  const { error } = await sb.from('push_subscriptions').upsert(
-    {
-      user_id: userId,
-      couple_id: coupleId,
-      endpoint: sub.endpoint,
-      p256dh,
-      auth_key: authKey,
-      platform: detectPlatform(),
-      user_agent: navigator.userAgent.slice(0, 180),
-      active: true,
-      failure_count: 0,
-      last_error: null,
-      disabled_at: null,
-      disabled_reason: null,
-    },
-    { onConflict: 'endpoint' }
-  );
+  if (!userId || !coupleId) {
+    return {
+      ok: false,
+      message: 'Thiếu thông tin tài khoản hoặc cặp đôi để lưu đăng ký thông báo.',
+      backendSynced: false,
+    };
+  }
+
+  const { error } = await sb.rpc('register_push_subscription', {
+    p_couple_id: coupleId,
+    p_endpoint: sub.endpoint,
+    p_p256dh: p256dh,
+    p_auth_key: authKey,
+    p_platform: detectPlatform(),
+    p_user_agent: navigator.userAgent.slice(0, 180),
+  });
 
   // NEVER report success unless backend actually persisted the subscription!
   if (error) {
+    if (error.message.includes('PUSH_ENDPOINT_KEY_MISMATCH')) {
+      return {
+        ok: false,
+        message: 'Khóa đăng ký thông báo trên trình duyệt không khớp với máy chủ. Hãy đặt lại quyền thông báo của trang web rồi bật lại.',
+        backendSynced: false,
+      };
+    }
     return {
       ok: false,
-      message: `Không thể lưu đăng ký thông báo lên máy chủ (${error.message.slice(0, 90)}).`,
+      message: `Không thể lưu đăng ký thông báo lên máy chủ (${error.message.slice(0, 140)}).`,
       backendSynced: false,
     };
   }
@@ -320,6 +326,33 @@ export async function subscribeWebPush(
     endpoint: sub.endpoint,
     backendSynced: true,
   };
+}
+
+/**
+ * Mark the current browser's push subscription inactive for the outgoing user
+ * without revoking browser PushManager permission so switching accounts on a
+ * shared device stays private and re-enables in one tap.
+ */
+export async function deactivateWebPushOnSignOut(userId: string): Promise<void> {
+  if (!userId || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  const sb = getSupabase();
+  if (!sb) return;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = await reg?.pushManager?.getSubscription();
+    if (!sub?.endpoint) return;
+    await sb
+      .from('push_subscriptions')
+      .update({
+        active: false,
+        disabled_at: new Date().toISOString(),
+        disabled_reason: 'user_signed_out',
+      })
+      .eq('user_id', userId)
+      .eq('endpoint', sub.endpoint);
+  } catch {
+    // Never block sign-out on push cleanup errors.
+  }
 }
 
 export async function unsubscribeWebPush(userId: string): Promise<{ ok: boolean; message: string }> {

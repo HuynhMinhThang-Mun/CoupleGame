@@ -17,6 +17,7 @@ import { createIdempotencyKey } from '@/lib/idempotency';
 import { syncServerTime } from '@/lib/serverTime';
 import { isOnline, safeStorageGet, safeStorageSet, triggerHaptic } from '@/platform/adapter';
 import { resolveNotificationTarget, type ResolvedNotificationTarget } from '@/lib/notifications';
+import { deactivateWebPushOnSignOut } from '@/lib/push';
 import type {
   Achievement,
   AppNotification,
@@ -849,6 +850,9 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       await clearOfflineQueueForUser(uid).catch(() => {});
     }
     const remainingQueue = await getOfflineQueue().catch(() => get().offlineQueue);
+    if (uid) {
+      await deactivateWebPushOnSignOut(uid).catch(() => {});
+    }
     if (sb) await sb.auth.signOut().catch(() => {});
     set({
       session: null,
