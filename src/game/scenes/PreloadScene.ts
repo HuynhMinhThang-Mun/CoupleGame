@@ -20,7 +20,6 @@ const SPRITE_ASSETS: ReadonlyArray<[string, string]> = [
   ['prop_cow_barn', './game-assets/sprites/prop_cow_barn.png'],
   ['prop_coop', './game-assets/sprites/prop_coop.png'],
   ['prop_hay_bale', './game-assets/sprites/prop_hay_bale.png'],
-  ['prop_trough', './game-assets/sprites/prop_trough.png'],
   ['prop_market_stall', './game-assets/sprites/prop_market_stall.png'],
   ['prop_order_board', './game-assets/sprites/prop_order_board.png'],
   ['prop_delivery_truck', './game-assets/sprites/prop_delivery_truck.png'],
