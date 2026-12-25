@@ -136,10 +136,10 @@ describe('Pre-Major Update Stabilization Regression Tests', () => {
     expect(store).toContain('set({ messages: prevMessages })');
   });
 
-  it('updates missing RPC error hint to mention migrations 0010–0017 and uses server time in relative timestamps', () => {
+  it('updates missing RPC error hint to mention migrations 0010–0018 and uses server time in relative timestamps', () => {
     const msg = formatErrorVi({ code: 'PGRST202', message: 'Could not find the function public.foo' });
     expect(msg).toContain('20261223000010_audit_security_fixes.sql');
-    expect(msg).toContain('0017');
+    expect(msg).toContain('0018');
 
     // Simulate device clock 1 hour behind server
     const serverNow = Date.parse('2026-12-23T12:00:00Z');
@@ -178,5 +178,42 @@ describe('Pre-Major Update Stabilization Regression Tests', () => {
     const coupleLink = read('src/components/auth/CoupleLinkScreen.tsx');
     expect(coupleLink).toContain('Hủy yêu cầu ghép đôi');
     expect(coupleLink).toContain('leaveCoupleSpace');
+  });
+
+  it('locks down deprecated submit_minigame_score and aligns minigame & XP parity (migration 0018)', () => {
+    const m18 = read('supabase/migrations/20261225000018_live_audit_fixes.sql');
+    expect(m18).toContain("DEPRECATED_RPC");
+    expect(m18).toMatch(/revoke all on function public\.submit_minigame_score\(uuid, text, integer, text\) from public, anon, authenticated;/i);
+    expect(m18).toContain('greatest(0, 3 - v_plays_today)');
+    expect(m18).toContain('when v_plays_today < 3 then least(25, greatest(5, v_score / 8))');
+    expect(m18).not.toMatch(/grant execute on function public\.submit_minigame_score/i);
+
+    const coupleScreen = read('src/components/screens/CoupleScreen.tsx');
+    expect(coupleScreen).toContain('3 lượt thưởng hôm nay');
+    expect(coupleScreen).not.toContain('5 lượt thưởng');
+
+    const econ = read('src/game/core/economyConfig.ts');
+    expect(econ).toContain('return 100 * lv + 25 * (lv - 1) * (lv - 1);');
+  });
+
+  it('guards YardScene storage/fishing races and GameWorldScreen live UX regressions', () => {
+    const yard = read('src/game/scenes/YardScene.ts');
+    expect(yard).toContain('if (this.fishing.phase !== \'idle\') return;');
+    expect(yard).toContain('if (storage.siloUsed + 3 > storage.siloCapacity)');
+    expect(yard).toContain('if (storage.barnUsed + 1 > storage.barnCapacity)');
+    const readyIdx = yard.indexOf("uiEvents.on('fishing:sessionReady'");
+    expect(readyIdx).toBeGreaterThan(-1);
+    expect(yard.slice(readyIdx, readyIdx + 240)).toContain("fishing:cancelRequest");
+
+    const world = read('src/game/ui/GameWorldScreen.tsx');
+    expect(world).not.toContain('activeWorld.crops.slice(0, 8)');
+    const biteBtnIdx = world.indexOf('CÁ CẮN CÂU');
+    expect(biteBtnIdx).toBeGreaterThan(-1);
+    expect(world.slice(Math.max(0, biteBtnIdx - 260), biteBtnIdx)).toContain('animate-pulse');
+    expect(world.slice(Math.max(0, biteBtnIdx - 260), biteBtnIdx)).not.toContain('animate-bounce');
+    expect(world).toContain('formatCountdown(rec.durationSec)');
+    expect(world).toContain('formatCountdown(crop.growth_seconds)');
+    expect(world).toContain('sm:flex-wrap');
+    expect(world).toContain('Đã hết phân bón hữu cơ!');
   });
 });

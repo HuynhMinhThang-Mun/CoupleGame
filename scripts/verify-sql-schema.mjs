@@ -162,6 +162,22 @@ if (fs.existsSync(mig15Path)) {
   }
 }
 
+// 8. Verify deprecated RPC `submit_minigame_score` stays revoked in latest migration state
+{
+  let lastState = 'revoked';
+  for (const f of migFiles) {
+    const content = fs.readFileSync(path.join(migDir, f), 'utf8');
+    const re = /(grant\s+execute|revoke\s+all)\s+on\s+function\s+public\.submit_minigame_score\b[^\n;]*/gi;
+    for (const m of content.matchAll(re)) {
+      if (/^grant/i.test(m[1]) && /\bauthenticated\b/i.test(m[0])) lastState = 'granted';
+      if (/^revoke/i.test(m[1]) && /\bauthenticated\b/i.test(m[0])) lastState = 'revoked';
+    }
+  }
+  if (lastState === 'granted') {
+    errors.push('Deprecated RPC public.submit_minigame_score must NOT remain granted to authenticated in final migration state!');
+  }
+}
+
 if (errors.length > 0) {
   console.error('SQL & Security Verification FAILED:');
   for (const e of errors) console.error('  ✗', e);

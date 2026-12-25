@@ -635,15 +635,17 @@ export const PetsScreen: React.FC = () => {
                       </div>
                       {qty > 0 ? (
                         <button
+                          disabled={Boolean(pendingKeys[`pet:${activePet.id}:feed`])}
                           onClick={() => void handleFeed(food.id, em, food.name_vi)}
-                          className="btn-primary px-3 py-1.5 text-xs"
+                          className="btn-primary px-3 py-1.5 text-xs disabled:opacity-50"
                         >
                           Cho ăn
                         </button>
                       ) : (
                         <button
+                          disabled={Boolean(pendingKeys[`buy:${food.id}`])}
                           onClick={() => void buyItem(food.id, 1)}
-                          className="btn-soft px-3 py-1.5 text-xs"
+                          className="btn-soft px-3 py-1.5 text-xs disabled:opacity-50"
                         >
                           Mua {food.buy_price} xu
                         </button>
@@ -652,8 +654,9 @@ export const PetsScreen: React.FC = () => {
                   );
                 })}
                 <button
+                  disabled={Boolean(pendingKeys[`pet:${activePet.id}:feed`])}
                   onClick={() => void handleFeed(null, '🍪', 'bánh quy nhẹ')}
-                  className="w-full btn-soft py-2 text-xs"
+                  className="w-full btn-soft py-2 text-xs disabled:opacity-50"
                 >
                   Cho ăn nhẹ miễn phí (+14 độ no)
                 </button>
@@ -674,7 +677,7 @@ export const PetsScreen: React.FC = () => {
                 return (
                   <button
                     key={acc.id}
-                    disabled={!unlocked}
+                    disabled={!unlocked || Boolean(pendingKeys[`pet:${activePet.id}:style`])}
                     onClick={() => void stylePet(activePet.id, { accessory: equipped ? '' : acc.id })}
                     className={`p-2.5 rounded-2xl border text-center space-y-0.5 ${
                       equipped

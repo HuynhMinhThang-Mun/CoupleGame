@@ -242,7 +242,7 @@ export const FarmScreen: React.FC = () => {
                 return (
                   <button
                     key={sp}
-                    disabled={Boolean(pendingKeys[`buy_animal:${sp}`])}
+                    disabled={animals.length >= (farm?.barn_capacity ?? 4) || Boolean(pendingKeys[`buy_animal:${sp}`])}
                     onClick={() => void buyAnimal(sp, animalName.trim() || m.label)}
                     className="p-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-center space-y-0.5 active:scale-95 transition-transform disabled:opacity-50"
                   >
@@ -354,7 +354,7 @@ export const FarmScreen: React.FC = () => {
                 <div className="flex items-center justify-between">
                   <p className="text-sm font-extrabold">🛍️ {order.customer_name}</p>
                   <span className="text-xs font-extrabold text-[var(--accent-amber)]">
-                    +{order.reward_coins} xu • +{order.reward_hearts} tim
+                    +{order.reward_coins} xu • +{order.reward_hearts} tim • +{order.reward_xp} XP
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -504,7 +504,7 @@ export const FarmScreen: React.FC = () => {
                             {c.name_vi} <span className="text-[var(--accent-pink)]">x{qty}</span>
                           </p>
                           <p className="text-[10px] text-[var(--text-muted)]">
-                            {Math.round(c.growth_seconds / 60 * 10) / 10} phút • +{c.xp_reward} XP
+                            {formatCountdown(c.growth_seconds)} • +{c.xp_reward} XP
                           </p>
                         </div>
                       </div>

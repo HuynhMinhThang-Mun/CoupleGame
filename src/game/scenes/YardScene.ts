@@ -24,6 +24,7 @@ import {
   type RolledCatch,
 } from '../core/catalogV3';
 import {
+  computeStorageSummary,
   getPenById,
   getPenForSpecies,
   type PenId,
@@ -1179,6 +1180,21 @@ export class YardScene extends Phaser.Scene {
         }
 
         if (tool === 'harvest' && plot.crop_id && getRemainingSeconds(plot.ready_at) === 0) {
+          const storage = computeStorageSummary(
+            snap.inventories,
+            snap.items,
+            snap.siloLevel ?? 1,
+            snap.barnLevel ?? 1
+          );
+          if (storage.siloUsed + 3 > storage.siloCapacity) {
+            if (this.paintedCount === 0) {
+              engineEvents.emit('toast', {
+                kind: 'error',
+                text: `Kho Silo đã đầy (${storage.siloUsed}/${storage.siloCapacity})! Hãy bán bớt nông sản hoặc nâng cấp kho.`,
+              });
+            }
+            return;
+          }
           this.paintedIds.add(plot.id);
           this.paintedCount++;
           soundEngine.playHarvest();
@@ -1260,6 +1276,22 @@ export class YardScene extends Phaser.Scene {
         if (!animal || !animal.product_ready_at || getRemainingSeconds(animal.product_ready_at) > 0) continue;
         const pen = getPenForSpecies(animal.species);
         if (pen.collectTool !== tool) continue;
+
+        const storage = computeStorageSummary(
+          snap.inventories,
+          snap.items,
+          snap.siloLevel ?? 1,
+          snap.barnLevel ?? 1
+        );
+        if (storage.barnUsed + 1 > storage.barnCapacity) {
+          if (this.paintedCount === 0) {
+            engineEvents.emit('toast', {
+              kind: 'error',
+              text: `Kho Nông Trại đã đầy (${storage.barnUsed}/${storage.barnCapacity})! Sản phẩm vẫn nằm ở chuồng — hãy bán bớt hoặc nâng cấp kho.`,
+            });
+          }
+          return;
+        }
 
         this.paintedIds.add(drop.animalId);
         this.paintedCount++;
@@ -1633,7 +1665,12 @@ export class YardScene extends Phaser.Scene {
         this.cancelFishing();
       }),
       uiEvents.on('fishing:sessionReady', ({ sessionId, biteDelayMs }) => {
-        if (this.fishing.phase === 'idle') return;
+        if (this.fishing.phase === 'idle') {
+          if (!this.latestSnapshot?.isDemoMode) {
+            engineEvents.emit('fishing:cancelRequest', { sessionId });
+          }
+          return;
+        }
         this.fishing.sessionId = sessionId;
         this.fishing.awaitingServerSession = false;
         this.fishing.serverBiteDelayMs = Math.max(1200, Math.min(8000, biteDelayMs));
@@ -2302,6 +2339,7 @@ export class YardScene extends Phaser.Scene {
   private startFishingCommand(): void {
     const pet = this.getActivePet();
     if (!pet) return;
+    if (this.fishing.phase !== 'idle') return;
     if (this.isBathingActive) {
       engineEvents.emit('toast', { kind: 'info', text: 'Chờ bé tắm xong đã nhé!' });
       return;

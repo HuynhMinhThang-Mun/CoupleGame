@@ -498,7 +498,7 @@ export const CoupleScreen: React.FC = () => {
               <h2 className="text-sm font-extrabold">Lật Thẻ Khu Vườn</h2>
               <p className="text-[11px] text-[var(--text-muted)]">
                 Số lượt: {moves} • Xác minh máy chủ
-                {playsRemaining !== null ? ` • Còn ${playsRemaining}/5 lượt thưởng hôm nay` : ' • Tối đa 5 lượt thưởng/ngày'}
+                {playsRemaining !== null ? ` • Còn ${playsRemaining}/3 lượt thưởng hôm nay` : ' • Tối đa 3 lượt thưởng/ngày'}
               </p>
             </div>
             <button onClick={() => void startMemoryGame()} disabled={gameLoading || !online} className="btn-soft px-3 py-1.5 text-xs disabled:opacity-50">
@@ -541,7 +541,7 @@ export const CoupleScreen: React.FC = () => {
                 : rewardConfirmed === true
                   ? awardedCoins && awardedCoins > 0
                     ? `🎉 Hoàn thành sau ${moves} lượt! Máy chủ đã cộng +${awardedCoins} xu.`
-                    : `🎉 Hoàn thành sau ${moves} lượt! (Đã hết 5 lượt nhận thưởng hôm nay.)`
+                    : `🎉 Hoàn thành sau ${moves} lượt! (Đã hết 3 lượt nhận thưởng hôm nay.)`
                   : `Hoàn thành sau ${moves} lượt! Đang xác minh kết quả...`}
             </div>
           )}

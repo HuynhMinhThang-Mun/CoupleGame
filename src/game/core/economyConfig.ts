@@ -171,12 +171,12 @@ export function getPenById(penId: string): AnimalPenDef | undefined {
 }
 
 /**
- * Matches SQL `_xp_needed_for_level(p_level integer)`:
- *   Lv 1 -> 120, Lv 2 -> 210, Lv 3 -> 320, scaling smoothly.
+ * Matches SQL `_xp_needed_for_level(p_level integer)` & `src/lib/serverTime.ts`:
+ *   Lv 1 -> 100, Lv 2 -> 225, Lv 3 -> 400, scaling smoothly.
  */
 export function xpNeededForLevel(level: number): number {
   const lv = Math.max(1, Math.floor(level));
-  return 100 + lv * 80 + (lv - 1) * (lv - 1) * 20;
+  return 100 * lv + 25 * (lv - 1) * (lv - 1);
 }
 
 export type ProgressionTier = 'early' | 'mid' | 'late';

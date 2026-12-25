@@ -168,6 +168,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const clearFocusPetRequest = useGameStore((s) => s.clearFocusPetRequest);
   const notificationNavRequest = useGameStore((s) => s.notificationNavRequest);
   const clearNotificationNavRequest = useGameStore((s) => s.clearNotificationNavRequest);
+  const pendingKeys = useGameStore((s) => s.pendingKeys);
   const pushToast = useGameStore((s) => s.pushToast);
 
   // Local demo sandbox state (ONLY active if demoOnly=true)
@@ -832,7 +833,13 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                 return { ...p, crop_id: cropDef.id, planted_at: now, ready_at: readyAt, watered_at: null, fertilized_at: null };
               }
               if (req.action === 'water') {
-                return { ...p, watered_at: now, ready_at: new Date(Date.now() + 8000).toISOString() };
+                if (!p.crop_id || !p.ready_at || p.watered_at) return p;
+                const remMs = Date.parse(p.ready_at) - Date.now();
+                if (remMs <= 0) return p;
+                const cropDef = s.crops.find((c) => c.id === p.crop_id);
+                const boostMs = (cropDef?.water_boost_seconds ?? 8) * 1000;
+                const nextReadyMs = Math.max(Date.now(), Date.parse(p.ready_at) - boostMs);
+                return { ...p, watered_at: now, ready_at: new Date(nextReadyMs).toISOString() };
               }
               if (req.action === 'harvest' && p.crop_id) {
                 const cropDef = s.crops.find((c) => c.id === p.crop_id);
@@ -850,7 +857,16 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                 }
                 return { ...p, crop_id: null, planted_at: null, watered_at: null, fertilized_at: null, ready_at: null };
               }
-              if (req.action === 'fertilize' && (inv.fertilizer_organic ?? 0) > 0) {
+              if (req.action === 'fertilize') {
+                if (!p.crop_id) return p;
+                if (p.fertilized_at) {
+                  blockedMsg = 'Ô đất này đã được bón phân rồi!';
+                  return p;
+                }
+                if ((inv.fertilizer_organic ?? 0) < 1) {
+                  blockedMsg = 'Đã hết phân bón hữu cơ! Hãy mua thêm ở Cửa hàng nhé.';
+                  return p;
+                }
                 inv.fertilizer_organic = (inv.fertilizer_organic ?? 1) - 1;
                 return { ...p, fertilized_at: now, ready_at: new Date(Date.now() - 1000).toISOString() };
               }
@@ -1527,7 +1543,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
           </div>
           {/* Seed Shelf */}
           <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-            {activeWorld.crops.slice(0, 8).map((crop) => {
+            {activeWorld.crops.map((crop) => {
               const qty = activeInventories[crop.seed_item_id] ?? 0;
               const active = farmTool === 'seed' && activeSeedCropId === crop.id;
               return (
@@ -2169,7 +2185,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                 {fishingPhase === 'bite' ? (
                   <button
                     onClick={() => uiEvents.emit('fishing:reel', undefined)}
-                    className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#f27c9c] to-[#f29e44] text-white text-xs sm:text-sm font-black shadow-md animate-bounce"
+                    className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#f27c9c] to-[#f29e44] text-white text-xs sm:text-sm font-black shadow-md animate-pulse ring-2 ring-[#f6b15c]/70"
                   >
                     🎣 CÁ CẮN CÂU! Kéo cần ngay!
                   </button>
@@ -2668,7 +2684,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                       })}
                     </div>
                     <button
-                      disabled={!canFulfill}
+                      disabled={!canFulfill || (!demoOnly && Boolean(pendingKeys[`order:${order.id}`]))}
                       onClick={() => void handleFulfillOrder(order)}
                       className="w-full btn-primary py-2 text-xs disabled:opacity-50"
                     >
@@ -2711,8 +2727,9 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                   {openFactoryDef.descriptionVi}
                 </p>
                 <button
+                  disabled={!demoOnly && Boolean(pendingKeys[`build_factory:${openFactoryDef.id}`])}
                   onClick={() => void handleBuildFactory(openFactoryDef.id)}
-                  className="w-full btn-primary py-2.5 text-sm"
+                  className="w-full btn-primary py-2.5 text-sm disabled:opacity-50"
                 >
                   🏗️ Xây dựng ngay ({openFactoryDef.buildCost} xu)
                 </button>
@@ -2748,7 +2765,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                       return (
                         <button
                           key={job.id}
-                          disabled={!ready}
+                          disabled={!ready || (!demoOnly && Boolean(pendingKeys[`craft_collect:${job.id}`]))}
                           onClick={() => void handleCollectJob(openFactoryDef.id, job)}
                           className={`p-2 rounded-xl border text-center space-y-0.5 ${
                             ready
@@ -2785,11 +2802,11 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                             {rec.ingredients
                               .map((ing) => `${ing.labelVi} ${activeInventories[ing.itemId] ?? 0}/${ing.qty}`)
                               .join(' • ')}{' '}
-                            • {rec.durationSec}s
+                            • {formatCountdown(rec.durationSec)}
                           </p>
                         </div>
                         <button
-                          disabled={!hasAll || queueFull}
+                          disabled={!hasAll || queueFull || (!demoOnly && Boolean(pendingKeys[`craft_start:${openFactoryDef.id}`]))}
                           onClick={() => void handleStartCraft(openFactoryDef.id, rec.id)}
                           className="btn-primary px-3 py-1.5 text-xs shrink-0 disabled:opacity-50"
                         >
@@ -2808,7 +2825,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       {/* Unified Farm Shop, Factories, Garden Decor & Fish Log Modal */}
       {showShopModal && (
         <div {...stopCanvasEvent} className="tg-modal-backdrop">
-          <div className="w-full max-w-md card-cozy p-4 space-y-2.5 anim-pop tg-modal-panel">
+          <div className="w-full max-w-lg card-cozy p-4 space-y-2.5 anim-pop tg-modal-panel">
             <div className="flex items-center justify-between gap-2 shrink-0">
               <div className="min-w-0">
                 <h2 className="text-base font-black flex items-center gap-1.5">
@@ -2824,7 +2841,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
               </button>
             </div>
 
-            <div className="flex flex-nowrap overflow-x-auto no-scrollbar gap-1 p-1 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] shrink-0">
+            <div className="flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar gap-1 p-1 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] shrink-0">
               {(
                 [
                   { key: 'seeds', label: 'Hạt giống', icon: Sprout },
@@ -2869,8 +2886,9 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                       </div>
                     </div>
                     <button
+                      disabled={!demoOnly && Boolean(pendingKeys[`buy:${it.id}`])}
                       onClick={() => void handleQuickBuyItem(it.id, 1)}
-                      className="btn-primary px-3 py-1.5 text-xs shrink-0"
+                      className="btn-primary px-3 py-1.5 text-xs shrink-0 disabled:opacity-50"
                     >
                       {it.buy_price} xu
                     </button>
@@ -2901,8 +2919,9 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                             </div>
                           </div>
                           <button
+                            disabled={!demoOnly && Boolean(pendingKeys[`sell:${it.id}`])}
                             onClick={() => void handleQuickSellItem(it.id, 1)}
-                            className="btn-soft px-3 py-1.5 text-xs shrink-0 text-[var(--accent-mint)]"
+                            className="btn-soft px-3 py-1.5 text-xs shrink-0 text-[var(--accent-mint)] disabled:opacity-50"
                           >
                             Bán 1 (+{it.sell_price})
                           </button>
@@ -2929,8 +2948,9 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                       return (
                         <button
                           key={sp}
+                          disabled={!demoOnly && Boolean(pendingKeys[`buy_animal:${sp}`])}
                           onClick={() => void handleQuickBuyAnimal(sp, newAnimalName)}
-                          className="p-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-center space-y-0.5 active:scale-95 transition-transform"
+                          className="p-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-center space-y-0.5 active:scale-95 transition-transform disabled:opacity-50"
                         >
                           <span className="text-2xl">{m.emoji}</span>
                           <p className="text-[11px] font-extrabold">{m.label}</p>
@@ -3101,7 +3121,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                     </div>
                     <button
                       onClick={() => void handleBuyBathSponge()}
-                      disabled={activeBathUses + BATH_SPONGE_USES_PER_BUY > BATH_SPONGE_MAX_USES}
+                      disabled={activeBathUses + BATH_SPONGE_USES_PER_BUY > BATH_SPONGE_MAX_USES || (!demoOnly && Boolean(pendingKeys['buy:bath_sponge']))}
                       className="btn-primary px-3 py-1.5 text-xs shrink-0 disabled:opacity-50"
                     >
                       +{BATH_SPONGE_USES_PER_BUY} lượt ({BATH_SPONGE_COST} xu)
@@ -3116,7 +3136,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                     </div>
                     <button
                       onClick={() => void handleBuyFishingRod()}
-                      disabled={activeRodUses + FISHING_ROD_USES_PER_BUY > FISHING_ROD_MAX_USES}
+                      disabled={activeRodUses + FISHING_ROD_USES_PER_BUY > FISHING_ROD_MAX_USES || (!demoOnly && Boolean(pendingKeys['buy:fishing_rod']))}
                       className="btn-primary px-3 py-1.5 text-xs shrink-0 disabled:opacity-50"
                     >
                       +{FISHING_ROD_USES_PER_BUY} lượt ({FISHING_ROD_COST} xu)
@@ -3140,7 +3160,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                     </div>
                     <button
                       onClick={() => void handleBuyFishingRod()}
-                      disabled={activeRodUses + FISHING_ROD_USES_PER_BUY > FISHING_ROD_MAX_USES}
+                      disabled={activeRodUses + FISHING_ROD_USES_PER_BUY > FISHING_ROD_MAX_USES || (!demoOnly && Boolean(pendingKeys['buy:fishing_rod']))}
                       className="btn-primary px-3 py-1.5 text-xs shrink-0 disabled:opacity-50"
                     >
                       +{FISHING_ROD_USES_PER_BUY} lượt ({FISHING_ROD_COST} xu)
@@ -3218,7 +3238,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                       <span className="truncate">{crop.name_vi}</span>
                     </p>
                     <p className="text-[10px] font-bold text-[var(--text-secondary)]">
-                      Kho: {qty} • {crop.growth_seconds}s
+                      Kho: {qty} • {formatCountdown(crop.growth_seconds)}
                     </p>
                     {qty > 0 ? (
                       <button
@@ -3312,8 +3332,9 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                     </p>
                   </div>
                   <button
+                    disabled={!demoOnly && Boolean(pendingKeys['upgrade_storage:silo'])}
                     onClick={() => void handleUpgradeStorage('silo')}
-                    className="btn-primary px-3 py-1.5 text-[11px] shrink-0"
+                    className="btn-primary px-3 py-1.5 text-[11px] shrink-0 disabled:opacity-50"
                   >
                     +30 chỗ ({getStorageUpgradeCost(activeSiloLevel)} xu)
                   </button>
@@ -3350,8 +3371,9 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                     </p>
                   </div>
                   <button
+                    disabled={!demoOnly && Boolean(pendingKeys['upgrade_storage:barn'])}
                     onClick={() => void handleUpgradeStorage('barn')}
-                    className="btn-primary px-3 py-1.5 text-[11px] shrink-0"
+                    className="btn-primary px-3 py-1.5 text-[11px] shrink-0 disabled:opacity-50"
                   >
                     +25 chỗ ({getStorageUpgradeCost(activeBarnLevel)} xu)
                   </button>

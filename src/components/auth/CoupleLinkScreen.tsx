@@ -34,6 +34,7 @@ export const CoupleLinkScreen: React.FC = () => {
   const [codeInput, setCodeInput] = useState('');
   const [inviteInfo, setInviteInfo] = useState<{ code: string; expiresAt: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [genBusy, setGenBusy] = useState(false);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -123,10 +124,16 @@ export const CoupleLinkScreen: React.FC = () => {
   // Case 2: Already created space, waiting for partner to enter 6-digit code
   if (couple && members.length === 1 && isOwner) {
     const handleGen = async () => {
+      if (genBusy) return;
+      setGenBusy(true);
       setErr(null);
-      const res = await generateCode();
-      if (!res.ok) setErr(res.error ?? 'Không thể sinh mã.');
-      else if (res.code && res.expiresAt) setInviteInfo({ code: res.code, expiresAt: res.expiresAt });
+      try {
+        const res = await generateCode();
+        if (!res.ok) setErr(res.error ?? 'Không thể sinh mã.');
+        else if (res.code && res.expiresAt) setInviteInfo({ code: res.code, expiresAt: res.expiresAt });
+      } finally {
+        setGenBusy(false);
+      }
     };
 
     const handleCopy = async () => {
@@ -136,7 +143,7 @@ export const CoupleLinkScreen: React.FC = () => {
         setCopied(true);
         setTimeout(() => setCopied(false), 1800);
       } catch {
-        // Fallback silently
+        setErr('Không thể tự sao chép, vui lòng chép mã thủ công.');
       }
     };
 
@@ -167,8 +174,8 @@ export const CoupleLinkScreen: React.FC = () => {
               </button>
             </div>
           ) : (
-            <button onClick={handleGen} className="w-full btn-primary py-3 text-sm">
-              Tạo mã mời 6 chữ số
+            <button disabled={genBusy} onClick={() => void handleGen()} className="w-full btn-primary py-3 text-sm disabled:opacity-50">
+              {genBusy ? 'Đang tạo mã...' : 'Tạo mã mời 6 chữ số'}
             </button>
           )}
 
@@ -196,7 +203,12 @@ export const CoupleLinkScreen: React.FC = () => {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr(null);
-    const res = await createSpace(spaceName, loveDate);
+    const trimmed = spaceName.trim();
+    if (trimmed.length < 2) {
+      setErr('Tên khu vườn cần tối thiểu 2 ký tự.');
+      return;
+    }
+    const res = await createSpace(trimmed, loveDate);
     if (!res.ok) setErr(res.error ?? 'Không thể tạo không gian.');
   };
 
