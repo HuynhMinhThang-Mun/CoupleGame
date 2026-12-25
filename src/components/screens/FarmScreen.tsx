@@ -59,9 +59,9 @@ export const FarmScreen: React.FC = () => {
   const buyableItems = items.filter((i) => i.buy_price > 0);
 
   return (
-    <div className="max-w-xl mx-auto px-3.5 safe-px pt-3 tg-page-pb space-y-4">
+    <div className="max-w-2xl mx-auto px-3.5 safe-px pt-3 tg-page-pb space-y-4">
       {/* Sub-navigation */}
-      <div className="flex flex-wrap sm:flex-nowrap gap-1.5 sm:overflow-x-auto pb-0.5">
+      <div className="flex flex-wrap sm:flex-nowrap gap-1.5 sm:justify-center pb-0.5">
         {(
           [
             { key: 'crops', label: 'Trồng trọt', icon: Sprout },
@@ -74,7 +74,7 @@ export const FarmScreen: React.FC = () => {
           <button
             key={key}
             onClick={() => setSubTab(key)}
-            className={`shrink-0 px-3.5 py-2 rounded-2xl text-xs font-extrabold border inline-flex items-center gap-1.5 ${
+            className={`shrink-0 px-3 py-2 rounded-2xl text-xs font-extrabold border inline-flex items-center gap-1.5 ${
               subTab === key
                 ? 'bg-[var(--accent-mint-soft)] border-[var(--accent-mint)] text-[var(--accent-mint)]'
                 : 'bg-[var(--bg-surface)] border-[var(--border-soft)] text-[var(--text-secondary)]'

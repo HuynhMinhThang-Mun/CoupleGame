@@ -73,8 +73,12 @@ async function checkButtonsSingleRow(page: Page, containerSelector: string, labe
         lbls.some((l) => el.textContent?.trim() === l)
       );
       if (buttons.length < lbls.length) return false;
-      const tops = buttons.map((b) => Math.round((b as HTMLElement).getBoundingClientRect().top));
-      return tops.every((t) => Math.abs(t - tops[0]!) <= 2);
+      const rects = buttons.map((b) => (b as HTMLElement).getBoundingClientRect());
+      const firstTop = Math.round(rects[0]!.top);
+      const sameRow = rects.every((r) => Math.abs(Math.round(r.top) - firstTop) <= 2);
+      const parent = buttons[0]!.parentElement;
+      const noClip = parent ? parent.scrollWidth <= parent.clientWidth + 2 : true;
+      return sameRow && noClip;
     },
     { sel: containerSelector, lbls: labels }
   );
