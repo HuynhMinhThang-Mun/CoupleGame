@@ -290,6 +290,19 @@
   right: max(0.75rem, env(safe-area-inset-right, 0px));
 }
 
+/* In-world toast: floats cleanly above the bottom dock without covering HUD or build/edit toolbars */
+.tg-toast-world-offset {
+  bottom: calc(var(--tg-nav-h) + var(--safe-bottom) + 7.25rem);
+  left: max(0.75rem, env(safe-area-inset-left, 0px));
+  right: max(0.75rem, env(safe-area-inset-right, 0px));
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .tg-toast-world-offset {
+    bottom: calc(var(--tg-nav-h) + var(--safe-bottom) + 0.75rem);
+  }
+}
+
 .tg-pwa-banner-offset {
   bottom: calc(var(--tg-nav-h) + var(--safe-bottom) + 0.625rem);
   left: max(0.75rem, env(safe-area-inset-left, 0px));

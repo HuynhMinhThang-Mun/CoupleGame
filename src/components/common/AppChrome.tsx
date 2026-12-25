@@ -196,13 +196,17 @@ export const BottomNav: React.FC<{ docked?: boolean }> = ({ docked = false }) =>
   );
 };
 
-export const ToastStack: React.FC = () => {
+export const ToastStack: React.FC<{ inWorld?: boolean }> = ({ inWorld = false }) => {
   const toasts = useGameStore((s) => s.toasts);
   const dismiss = useGameStore((s) => s.dismissToast);
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed tg-toast-offset z-50 flex flex-col items-center gap-2 pointer-events-none">
+    <div
+      className={`fixed ${
+        inWorld ? 'tg-toast-world-offset' : 'tg-toast-offset'
+      } z-50 flex flex-col items-center gap-2 pointer-events-none`}
+    >
       {toasts.map((t) => (
         <div
           key={t.id}

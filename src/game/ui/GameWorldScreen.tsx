@@ -1398,6 +1398,18 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   };
 
   const handleStartPlaceBuilding = (buildingId: string) => {
+    const target = activeWorldBuildings.find((b) => b.id === buildingId);
+    if (target) {
+      setSelectedYardBuilding({
+        id: target.id,
+        buildingKey: target.buildingKey,
+        nameVi: target.nameVi,
+        category: target.category,
+        rotation: target.rotation,
+        flipped: target.flipped,
+        essential: target.essential,
+      });
+    }
     setShowShopModal(false);
     setBuildEditYard(true);
     setPlacingBuildingId(buildingId);
@@ -1882,15 +1894,6 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
         </div>
       )}
 
-      {/* Demo Toast */}
-      {demoToast && (
-        <div className="fixed tg-toast-offset z-50 flex justify-center pointer-events-none">
-          <div className="px-4 py-2 rounded-2xl bg-[#fffaf5]/95 border border-[#f2dce2] shadow-lg text-xs font-extrabold text-[#442c38] max-w-sm text-center">
-            {demoToast}
-          </div>
-        </div>
-      )}
-
       {/* Unified Non-Blocking Responsive HUD Overlay (Portrait & Landscape) */}
       <div className={`absolute inset-0 z-20 flex flex-col justify-between pointer-events-none ${hudSafeClass}`}>
         {/* ═══ TOP HUD BAR + CONTEXTUAL BANNERS (zero overlapping fixed offsets) ═══ */}
@@ -2317,6 +2320,15 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                   <Check className="w-3.5 h-3.5" />
                   Đặt ngay
                 </button>
+              </div>
+            </div>
+          )}
+
+          {/* Demo Toast rendered in-flow beneath top HUD & contextual toolbars (zero overlap!) */}
+          {demoToast && (
+            <div className="flex justify-center pointer-events-none">
+              <div className="px-3.5 py-1.5 rounded-2xl bg-[#fffaf5]/95 border border-[#f2dce2] shadow-lg text-[11px] sm:text-xs font-extrabold text-[#442c38] max-w-sm text-center anim-pop">
+                {demoToast}
               </div>
             </div>
           )}

@@ -84,6 +84,7 @@ export function getYardStaticExclusions(): Rect[] {
     { id: 'mailbox_front', x: 922, y: 440, w: 58, h: 48 },
     { id: 'well_garden', x: 1085, y: 360, w: 96, h: 68 },
     { id: 'picnic_table', x: 775, y: 685, w: 120, h: 56 },
+    { id: 'bench_fountain_garden', x: 912, y: 742, w: 88, h: 48 },
     { id: 'pond', x: YARD_POND.x + YARD_POND.w * 0.5, y: YARD_POND.y + YARD_POND.h * 0.5, w: YARD_POND.w + 48, h: YARD_POND.h + 40 },
     { id: 'crop_grid', x: cropCx, y: cropCy, w: cropW, h: cropH },
     { id: 'order_board', x: 815, y: 1090, w: 120, h: 96 },
@@ -177,6 +178,70 @@ export function validateBuildingPlacement(params: {
   }
 
   return { valid: true, snappedX, snappedY };
+}
+
+/**
+ * Finds the nearest valid 32px-snapped position around (startX, startY) so newly
+ * placed buildings from inventory never spawn overlapping a pond, bench, or pen.
+ */
+export function findNearestValidPlacement(params: {
+  startX: number;
+  startY: number;
+  footprintW: number;
+  footprintH: number;
+  rotation: number;
+  ignoreId?: string;
+  placedBuildings: WorldBuildingItem[];
+  mapWidth?: number;
+  mapHeight?: number;
+  margin?: number;
+  staticExclusions?: Rect[];
+  maxRings?: number;
+}): { x: number; y: number; valid: boolean } {
+  const baseCheck = validateBuildingPlacement({
+    x: params.startX,
+    y: params.startY,
+    footprintW: params.footprintW,
+    footprintH: params.footprintH,
+    rotation: params.rotation,
+    ignoreId: params.ignoreId,
+    placedBuildings: params.placedBuildings,
+    mapWidth: params.mapWidth,
+    mapHeight: params.mapHeight,
+    margin: params.margin,
+    staticExclusions: params.staticExclusions,
+  });
+  if (baseCheck.valid) {
+    return { x: baseCheck.snappedX, y: baseCheck.snappedY, valid: true };
+  }
+
+  const maxRings = params.maxRings ?? 14;
+  for (let r = 1; r <= maxRings; r++) {
+    for (let dx = -r; dx <= r; dx++) {
+      for (let dy = -r; dy <= r; dy++) {
+        if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
+        const tx = baseCheck.snappedX + dx * PLACEMENT_GRID_SIZE;
+        const ty = baseCheck.snappedY + dy * PLACEMENT_GRID_SIZE;
+        const check = validateBuildingPlacement({
+          x: tx,
+          y: ty,
+          footprintW: params.footprintW,
+          footprintH: params.footprintH,
+          rotation: params.rotation,
+          ignoreId: params.ignoreId,
+          placedBuildings: params.placedBuildings,
+          mapWidth: params.mapWidth,
+          mapHeight: params.mapHeight,
+          margin: params.margin,
+          staticExclusions: params.staticExclusions,
+        });
+        if (check.valid) {
+          return { x: check.snappedX, y: check.snappedY, valid: true };
+        }
+      }
+    }
+  }
+  return { x: baseCheck.snappedX, y: baseCheck.snappedY, valid: false };
 }
 
 /**

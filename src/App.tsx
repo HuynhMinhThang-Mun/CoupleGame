@@ -196,7 +196,7 @@ export const App: React.FC = () => {
 
   return (
     <ErrorBoundary>
-      <ToastStack />
+      <ToastStack inWorld={activeTab === 'world'} />
       <PwaUpdateBanner />
 
       {passwordRecovery && session && (

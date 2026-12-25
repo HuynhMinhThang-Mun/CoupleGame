@@ -34,6 +34,7 @@ import {
   type PenId,
 } from '../core/economyConfig';
 import {
+  findNearestValidPlacement,
   getBuildableDef,
   getRotatedFootprint,
   normalizeRotation,
@@ -169,6 +170,8 @@ export class YardScene extends Phaser.Scene {
   private gridOverlayGfx: Phaser.GameObjects.Graphics | null = null;
   private placement: PlacementState | null = null;
   private buildEditMode = false;
+  private isDraggingGhost = false;
+  private placementTapCandidate: { sx: number; sy: number; wx: number; wy: number } | null = null;
 
   // Farm drag-brush tools (P1-A & P1-B)
   private activeTool: FarmToolMode = 'select';
@@ -691,18 +694,20 @@ export class YardScene extends Phaser.Scene {
     );
     children.push(shadow);
 
-    const spriteY = isPen ? (item.buildingKey === 'sheep_pasture' ? -26 : -18) : 28;
     const sprite = this.add
-      .image(0, spriteY, item.texture)
-      .setOrigin(0.5, 0.92)
+      .image(0, 0, item.texture)
+      .setOrigin(0.5, 0.5)
       .setScale(isPen ? (item.buildingKey === 'sheep_pasture' ? 0.72 : scale * 0.78) : scale)
       .setFlipX(item.flipped)
       .setAngle(item.rotation);
+    const spriteY = this.getBuildingSpriteOffsetY(item, sprite.displayHeight);
+    sprite.setY(spriteY);
     children.push(sprite);
 
     let sails: Phaser.GameObjects.Image | undefined;
     if (item.buildingKey === 'feed_mill') {
-      sails = this.add.image(-12, spriteY - 129, 'factory_windmill_sails').setScale(0.58);
+      const sailOffY = sprite.displayHeight * 0.42 - 129;
+      sails = this.add.image(-12, spriteY + sailOffY, 'factory_windmill_sails').setScale(0.58);
       children.push(sails);
     }
 
@@ -929,11 +934,37 @@ export class YardScene extends Phaser.Scene {
     frontFenceGfx.setDepth(bot);
   }
 
+  private getBuildingSpriteOffsetY(item: WorldBuildingItem, displayHeight: number): number {
+    if (item.category === 'pen') {
+      return item.buildingKey === 'sheep_pasture' ? -26 : -18;
+    }
+    const rot = normalizeRotation(item.rotation);
+    if (rot === 90 || rot === 270) return 0;
+    if (item.category === 'factory') return Math.round(28 - displayHeight * 0.42);
+    return 0;
+  }
+
+  private applyBuildingSpritePose(vis: PlacedBuildingVisual): void {
+    const { item } = vis;
+    const spriteY = this.getBuildingSpriteOffsetY(item, vis.sprite.displayHeight);
+    vis.sprite.setY(spriteY).setFlipX(item.flipped).setAngle(item.rotation);
+    if (!vis.sails || item.buildingKey !== 'feed_mill') return;
+    const rot = normalizeRotation(item.rotation);
+    const sailDist = 129 - vis.sprite.displayHeight * 0.42;
+    const rad = (rot * Math.PI) / 180;
+    const sx = -12 * (item.flipped ? -1 : 1);
+    const sy = -sailDist;
+    vis.sails.setPosition(
+      sx * Math.cos(rad) - sy * Math.sin(rad),
+      spriteY + sx * Math.sin(rad) + sy * Math.cos(rad)
+    );
+  }
+
   private positionBuildingVisual(vis: PlacedBuildingVisual): void {
     const { item } = vis;
     vis.container.setPosition(item.worldX, item.worldY);
     vis.container.setDepth(item.category === 'pen' ? item.worldY - 68 : item.worldY + 18);
-    vis.sprite.setFlipX(item.flipped).setAngle(item.rotation);
+    this.applyBuildingSpritePose(vis);
     if (vis.groundGfx && vis.backFenceGfx && vis.frontFenceGfx && item.category === 'pen') {
       const penDef = getPenById(item.buildingKey);
       if (penDef) {
@@ -975,17 +1006,25 @@ export class YardScene extends Phaser.Scene {
 
   private beginPlacement(item: WorldBuildingItem, isNewFromInventory: boolean): void {
     this.cancelPlacement();
-    this.truckRouteTween?.stop();
-    this.truckRouteTween = null;
-    this.truckWaitTimer?.remove(false);
-    this.truckWaitTimer = null;
-    this.truckBusy = false;
-    const startX = isNewFromInventory
+    let startX = isNewFromInventory
       ? Math.round(this.cameras.main.midPoint.x)
       : item.worldX;
-    const startY = isNewFromInventory
+    let startY = isNewFromInventory
       ? Math.round(this.cameras.main.midPoint.y)
       : item.worldY;
+    if (isNewFromInventory) {
+      const best = findNearestValidPlacement({
+        startX,
+        startY,
+        footprintW: item.footprintW,
+        footprintH: item.footprintH,
+        rotation: item.rotation,
+        ignoreId: item.id,
+        placedBuildings: this.latestSnapshot?.worldBuildings ?? [],
+      });
+      startX = best.x;
+      startY = best.y;
+    }
     const def = getBuildableDef(item.buildingKey);
     const scale = def?.scale ?? 0.9;
     const fp = getRotatedFootprint(item.footprintW, item.footprintH, item.rotation);
@@ -994,12 +1033,13 @@ export class YardScene extends Phaser.Scene {
       .rectangle(0, 0, fp.w, fp.h, 0x45c46f, 0.28)
       .setStrokeStyle(3, 0x2f9e55, 0.95);
     const ghostSprite = this.add
-      .image(0, item.category === 'pen' ? -20 : 28, item.texture)
-      .setOrigin(0.5, 0.92)
-      .setScale(item.category === 'pen' ? scale * 0.78 : scale)
+      .image(0, 0, item.texture)
+      .setOrigin(0.5, 0.5)
+      .setScale(item.category === 'pen' ? (item.buildingKey === 'sheep_pasture' ? 0.72 : scale * 0.78) : scale)
       .setFlipX(item.flipped)
       .setAngle(item.rotation)
       .setAlpha(0.78);
+    ghostSprite.setY(this.getBuildingSpriteOffsetY(item, ghostSprite.displayHeight));
     const ghostContainer = this.add.container(startX, startY, [ghostBox, ghostSprite]).setDepth(2600);
 
     // Hide original visual while dragging it
@@ -1053,12 +1093,16 @@ export class YardScene extends Phaser.Scene {
     pl.reason = check.reason;
 
     const fp = getRotatedFootprint(pl.item.footprintW, pl.item.footprintH, pl.rotation);
+    const spriteY = this.getBuildingSpriteOffsetY(
+      { ...pl.item, rotation: pl.rotation },
+      pl.ghostSprite.displayHeight
+    );
     pl.ghostContainer.setPosition(check.snappedX, check.snappedY);
     pl.ghostBox
       .setSize(fp.w, fp.h)
       .setFillStyle(check.valid ? 0x45c46f : 0xe55e6a, 0.28)
       .setStrokeStyle(3, check.valid ? 0x2f9e55 : 0xc93b4b, 0.95);
-    pl.ghostSprite.setFlipX(pl.flipped).setAngle(pl.rotation);
+    pl.ghostSprite.setY(spriteY).setFlipX(pl.flipped).setAngle(pl.rotation);
   }
 
   private confirmPlacement(): void {
@@ -1105,6 +1149,8 @@ export class YardScene extends Phaser.Scene {
     }
     pl.ghostContainer.destroy(true);
     this.placement = null;
+    this.isDraggingGhost = false;
+    this.placementTapCandidate = null;
     if (!this.buildEditMode) {
       this.gridOverlayGfx?.setVisible(false);
     }
@@ -1770,10 +1816,28 @@ export class YardScene extends Phaser.Scene {
 
       const worldPt = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
 
-      // Placement ghost dragging
+      // Placement mode: drag ON the ghost to move it; drag OUTSIDE to pan camera; tap OUTSIDE to jump ghost
       if (this.placement) {
-        this.updatePlacementPreview(worldPt.x, worldPt.y);
-        this.isPainting = true;
+        const pl = this.placement;
+        const fp = getRotatedFootprint(pl.item.footprintW, pl.item.footprintH, pl.rotation);
+        const touchPad = 32;
+        const onGhost =
+          Math.abs(worldPt.x - pl.x) <= fp.w * 0.5 + touchPad &&
+          Math.abs(worldPt.y - pl.y) <= fp.h * 0.5 + touchPad;
+        if (onGhost) {
+          this.isDraggingGhost = true;
+          this.placementTapCandidate = null;
+          this.isDraggingCam = false;
+          this.updatePlacementPreview(worldPt.x, worldPt.y);
+        } else {
+          this.isDraggingGhost = false;
+          this.placementTapCandidate = { sx: pointer.x, sy: pointer.y, wx: worldPt.x, wy: worldPt.y };
+          this.isDraggingCam = true;
+          this.dragStartX = pointer.x;
+          this.dragStartY = pointer.y;
+          this.camStartScrollX = this.cameras.main.scrollX;
+          this.camStartScrollY = this.cameras.main.scrollY;
+        }
         return;
       }
 
@@ -1813,9 +1877,16 @@ export class YardScene extends Phaser.Scene {
 
       const worldPt = cam.getWorldPoint(pointer.x, pointer.y);
 
-      if (this.placement && pointer.isDown && this.isPainting) {
+      if (this.placement && pointer.isDown && this.isDraggingGhost) {
         this.updatePlacementPreview(worldPt.x, worldPt.y);
         return;
+      }
+      if (this.placement && this.placementTapCandidate && pointer.isDown) {
+        if (Math.hypot(pointer.x - this.placementTapCandidate.sx, pointer.y - this.placementTapCandidate.sy) > 12) {
+          this.placementTapCandidate = null;
+        } else {
+          return;
+        }
       }
 
       if (this.activeTool !== 'select' && this.activeTool !== 'build_edit') {
@@ -1861,7 +1932,18 @@ export class YardScene extends Phaser.Scene {
         this.paintedIds.clear();
         this.paintedCount = 0;
         this.isDraggingCam = false;
+        this.isDraggingGhost = false;
         this.lastPinchDist = null;
+
+        if (this.placement && this.placementTapCandidate) {
+          const tap = this.placementTapCandidate;
+          this.placementTapCandidate = null;
+          if (!this.isPointerOverHud(pointer)) {
+            this.updatePlacementPreview(tap.wx, tap.wy);
+          }
+          return;
+        }
+        this.placementTapCandidate = null;
 
         if (this.placement || this.buildEditMode || this.activeTool !== 'select') return;
         if (this.isPointerOverHud(pointer) || currentlyOver.length > 0 || pointer.getDistance() > 14) return;
@@ -2026,11 +2108,6 @@ export class YardScene extends Phaser.Scene {
         this.gridOverlayGfx?.setVisible(enabled || Boolean(this.placement));
         if (!enabled) {
           this.cancelPlacement();
-    this.truckRouteTween?.stop();
-    this.truckRouteTween = null;
-    this.truckWaitTimer?.remove(false);
-    this.truckWaitTimer = null;
-    this.truckBusy = false;
           engineEvents.emit('building:selected', null);
         }
         engineEvents.emit('toast', {
@@ -2055,11 +2132,6 @@ export class YardScene extends Phaser.Scene {
       }),
       uiEvents.on('world:cancelPlacement', () => {
         this.cancelPlacement();
-    this.truckRouteTween?.stop();
-    this.truckRouteTween = null;
-    this.truckWaitTimer?.remove(false);
-    this.truckWaitTimer = null;
-    this.truckBusy = false;
       }),
       uiEvents.on('world:rotateActive', ({ flip }) => {
         const pl = this.placement;

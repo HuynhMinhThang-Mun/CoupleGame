@@ -28,8 +28,12 @@ interface FurnitureVisual {
   def: WorldObjectDef;
   defaultX: number;
   defaultY: number;
+  centerOffsetY: number;
+  baseShadowW: number;
+  baseShadowH: number;
   sprite: Phaser.GameObjects.Image;
   shadow?: Phaser.GameObjects.Ellipse;
+  selectionRing?: Phaser.GameObjects.Rectangle;
   rotation: number;
   pendingSave?: {
     requestId: string;
@@ -163,32 +167,52 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private spawnFurniture(def: WorldObjectDef): void {
+    const baseShadowW = (def.shadow?.rx ?? 0) * 2;
+    const baseShadowH = (def.shadow?.ry ?? 0) * 2;
     const shadow = def.shadow
       ? this.add
           .ellipse(
             def.x,
             def.y + (def.shadow.oy ?? 0),
-            def.shadow.rx * 2,
-            def.shadow.ry * 2,
+            baseShadowW,
+            baseShadowH,
             0x3a2a1d,
             def.shadow.alpha ?? 0.18
           )
           .setDepth(def.y - 2)
       : undefined;
 
+    // Use center origin so 90/180/270 deg rotations spin cleanly in place around the visual center
+    // while keeping def.x / def.y as the ground anchor (100% backward compatible with saved DB coords).
     const sprite = this.add.image(def.x, def.y, def.texture);
-    sprite.setOrigin(0.5, 0.9);
     sprite.setScale(def.scale ?? 1);
+    const centerOffsetY = sprite.displayHeight * 0.4; // matches previous (0.9 - 0.5) anchor offset
+    sprite.setOrigin(0.5, 0.5);
+    sprite.setPosition(def.x, def.y - centerOffsetY);
     sprite.setDepth(def.y);
     sprite.setInteractive({ useHandCursor: true, draggable: true });
     sprite.setData('defId', def.id);
+
+    const selectionRing =
+      def.category !== 'door'
+        ? this.add
+            .rectangle(def.x, def.y - centerOffsetY, sprite.displayWidth + 10, sprite.displayHeight + 10)
+            .setFillStyle(0xffe49e, 0.12)
+            .setStrokeStyle(3, 0xe55e82, 0.95)
+            .setDepth(def.y + 1)
+            .setVisible(false)
+        : undefined;
 
     const fv: FurnitureVisual = {
       def,
       defaultX: def.x,
       defaultY: def.y,
+      centerOffsetY,
+      baseShadowW,
+      baseShadowH,
       sprite,
       shadow,
+      selectionRing,
       rotation: 0,
     };
 
@@ -228,16 +252,15 @@ export class HouseScene extends Phaser.Scene {
       if (!this.editMode || def.category === 'door') return;
       this.isDraggingFurniture = true;
       const cx = Phaser.Math.Clamp(dragX, HOUSE_FURNITURE_BOUNDS.minX, HOUSE_FURNITURE_BOUNDS.maxX);
-      const cy = Phaser.Math.Clamp(dragY, HOUSE_FURNITURE_BOUNDS.minY, HOUSE_FURNITURE_BOUNDS.maxY);
-      sprite.setPosition(cx, cy).setDepth(cy);
-      if (shadow) shadow.setPosition(cx, cy + (def.shadow?.oy ?? 0)).setDepth(cy - 2);
+      const cy = Phaser.Math.Clamp(dragY + fv.centerOffsetY, HOUSE_FURNITURE_BOUNDS.minY, HOUSE_FURNITURE_BOUNDS.maxY);
+      this.applyFurnitureVisualTransform(fv, cx, cy, sprite.flipX, fv.rotation);
     });
 
     sprite.on(Phaser.Input.Events.GAMEOBJECT_DRAG_END, () => {
       if (!this.editMode || def.category === 'door') return;
       this.isDraggingFurniture = false;
       const nextX = Math.round(Phaser.Math.Clamp(sprite.x, HOUSE_FURNITURE_BOUNDS.minX, HOUSE_FURNITURE_BOUNDS.maxX));
-      const nextY = Math.round(Phaser.Math.Clamp(sprite.y, HOUSE_FURNITURE_BOUNDS.minY, HOUSE_FURNITURE_BOUNDS.maxY));
+      const nextY = Math.round(Phaser.Math.Clamp(sprite.y + fv.centerOffsetY, HOUSE_FURNITURE_BOUNDS.minY, HOUSE_FURNITURE_BOUNDS.maxY));
       const prev = fv.pendingSave ?? {
         requestId: '',
         prevX: def.x,
@@ -251,16 +274,51 @@ export class HouseScene extends Phaser.Scene {
     this.furnVisuals.set(def.id, fv);
   }
 
+  private applyFurnitureVisualTransform(
+    fv: FurnitureVisual,
+    anchorX: number,
+    anchorY: number,
+    flipped: boolean,
+    rotation: number
+  ): void {
+    const swap = rotation === 90 || rotation === 270;
+    const visualY = anchorY - fv.centerOffsetY;
+    fv.sprite
+      .setPosition(anchorX, visualY)
+      .setDepth(anchorY)
+      .setFlipX(flipped)
+      .setAngle(rotation);
+    if (fv.shadow) {
+      const shW = swap ? Math.max(fv.baseShadowH * 1.4, fv.baseShadowW * 0.52) : fv.baseShadowW;
+      const shH = swap ? Math.min(fv.baseShadowW * 0.55, fv.baseShadowH * 1.7) : fv.baseShadowH;
+      fv.shadow
+        .setPosition(anchorX, visualY + (swap ? 14 : fv.centerOffsetY + (fv.def.shadow?.oy ?? 0)))
+        .setSize(shW, shH)
+        .setDepth(anchorY - 2);
+    }
+    if (fv.selectionRing) {
+      const rw = (swap ? fv.sprite.displayHeight : fv.sprite.displayWidth) + 10;
+      const rh = (swap ? fv.sprite.displayWidth : fv.sprite.displayHeight) + 10;
+      fv.selectionRing
+        .setPosition(anchorX, visualY)
+        .setSize(rw, rh)
+        .setDepth(anchorY + 1);
+    }
+  }
+
   private selectFurniture(furnId: string | null): void {
     this.selectedFurnId = furnId;
     for (const [id, fv] of this.furnVisuals) {
       if (fv.def.category === 'door') continue;
       if (!this.editMode) {
         fv.sprite.clearTint();
+        fv.selectionRing?.setVisible(false);
       } else if (id === furnId) {
-        fv.sprite.setTint(0xffdf99);
+        fv.sprite.setTint(0xffe6ad);
+        fv.selectionRing?.setVisible(true);
       } else {
-        fv.sprite.setTint(0xfff4d8);
+        fv.sprite.setTint(0xfff7e6);
+        fv.selectionRing?.setVisible(false);
       }
     }
     if (furnId && this.editMode) {
@@ -292,14 +350,7 @@ export class HouseScene extends Phaser.Scene {
     fv.def.x = nextX;
     fv.def.y = nextY;
     fv.rotation = normRot;
-    fv.sprite
-      .setPosition(nextX, nextY)
-      .setDepth(nextY)
-      .setFlipX(nextFlipped)
-      .setAngle(normRot);
-    if (fv.shadow) {
-      fv.shadow.setPosition(nextX, nextY + (fv.def.shadow?.oy ?? 0)).setDepth(nextY - 2);
-    }
+    this.applyFurnitureVisualTransform(fv, nextX, nextY, nextFlipped, normRot);
 
     this.rebuildNavColliders();
     const updatedDefs = Array.from(this.furnVisuals.values(), (x) => x.def);
@@ -357,10 +408,7 @@ export class HouseScene extends Phaser.Scene {
         fv.def.x = prevX;
         fv.def.y = prevY;
         fv.rotation = prevRotation;
-        fv.sprite.setPosition(prevX, prevY).setDepth(prevY).setFlipX(prevFlipped).setAngle(prevRotation);
-        if (fv.shadow) {
-          fv.shadow.setPosition(prevX, prevY + (fv.def.shadow?.oy ?? 0)).setDepth(prevY - 2);
-        }
+        this.applyFurnitureVisualTransform(fv, prevX, prevY, prevFlipped, prevRotation);
         this.rebuildNavColliders();
         const updatedDefs = Array.from(this.furnVisuals.values(), (x) => x.def);
         for (const pet of this.pets.values()) {
@@ -416,27 +464,32 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private setupInput(): void {
-    this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
-      if (this.isPointerOverHud(pointer)) return;
-      soundEngine.unlock();
-      if (this.input.pointer1.isDown && this.input.pointer2.isDown) {
-        this.isDraggingCam = false;
-        this.lastPinchDist = Phaser.Math.Distance.Between(
-          this.input.pointer1.x,
-          this.input.pointer1.y,
-          this.input.pointer2.x,
-          this.input.pointer2.y
-        );
-        return;
+    this.input.on(
+      Phaser.Input.Events.POINTER_DOWN,
+      (pointer: Phaser.Input.Pointer, currentlyOver: Phaser.GameObjects.GameObject[]) => {
+        if (this.isPointerOverHud(pointer)) return;
+        soundEngine.unlock();
+        if (this.input.pointer1.isDown && this.input.pointer2.isDown) {
+          this.isDraggingCam = false;
+          this.lastPinchDist = Phaser.Math.Distance.Between(
+            this.input.pointer1.x,
+            this.input.pointer1.y,
+            this.input.pointer2.x,
+            this.input.pointer2.y
+          );
+          return;
+        }
+        // In edit mode, allow panning when dragging empty floor (touching furniture drags it instead).
+        const canPan = !this.isDraggingFurniture && (!this.editMode || currentlyOver.length === 0);
+        if (canPan) {
+          this.isDraggingCam = true;
+          this.dragStartX = pointer.x;
+          this.dragStartY = pointer.y;
+          this.camStartScrollX = this.cameras.main.scrollX;
+          this.camStartScrollY = this.cameras.main.scrollY;
+        }
       }
-      if (!this.editMode && !this.isDraggingFurniture) {
-        this.isDraggingCam = true;
-        this.dragStartX = pointer.x;
-        this.dragStartY = pointer.y;
-        this.camStartScrollX = this.cameras.main.scrollX;
-        this.camStartScrollY = this.cameras.main.scrollY;
-      }
-    });
+    );
 
     this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => {
       const cam = this.cameras.main;
@@ -455,7 +508,7 @@ export class HouseScene extends Phaser.Scene {
         return;
       }
       this.lastPinchDist = null;
-      if (this.editMode || this.isDraggingFurniture || !this.isDraggingCam || !pointer.isDown) return;
+      if (this.isDraggingFurniture || !this.isDraggingCam || !pointer.isDown) return;
       const dx = (pointer.x - this.dragStartX) / cam.zoom;
       const dy = (pointer.y - this.dragStartY) / cam.zoom;
       cam.setScroll(this.camStartScrollX - dx, this.camStartScrollY - dy);
@@ -627,16 +680,7 @@ export class HouseScene extends Phaser.Scene {
         fv.def.x = resolved.x;
         fv.def.y = resolved.y;
         fv.rotation = resolved.rotation;
-        fv.sprite
-          .setPosition(resolved.x, resolved.y)
-          .setDepth(resolved.y)
-          .setFlipX(resolved.flipped)
-          .setAngle(resolved.rotation);
-        if (fv.shadow) {
-          fv.shadow
-            .setPosition(resolved.x, resolved.y + (fv.def.shadow?.oy ?? 0))
-            .setDepth(resolved.y - 2);
-        }
+        this.applyFurnitureVisualTransform(fv, resolved.x, resolved.y, resolved.flipped, resolved.rotation);
         moved = true;
       }
     }

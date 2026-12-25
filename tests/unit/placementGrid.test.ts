@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   PLACEMENT_GRID_SIZE,
   createStarterWorldBuildings,
+  findNearestValidPlacement,
   getRotatedFootprint,
   normalizeRotation,
   snapToGrid,
   validateBuildingPlacement,
 } from '@/game/core/placementGrid';
-import { FARM_PLOT_COORDS, YARD_POND } from '@/game/core/worldConfig';
+import { FARM_PLOT_COORDS, YARD_HEIGHT, YARD_POND, YARD_WIDTH } from '@/game/core/worldConfig';
 
 describe('P2 — Free Building Placement & Grid Collision', () => {
   it('snaps coordinates to 32px grid and normalizes rotations cleanly', () => {
@@ -98,6 +99,69 @@ describe('P2 — Free Building Placement & Grid Collision', () => {
         x: 320,
         y: 1280,
         footprintW: 96,
+        footprintH: 64,
+        rotation: 0,
+        placedBuildings: starters,
+      }).valid
+    ).toBe(true);
+  });
+
+  it('allows placement in expanded 2560x1760 east/south zones and rejects true out-of-bounds', () => {
+    const starters = createStarterWorldBuildings();
+    expect(YARD_WIDTH).toBe(2560);
+    expect(YARD_HEIGHT).toBe(1760);
+
+    // East meadow zone (previously failed against old 1952 bound!)
+    expect(
+      validateBuildingPlacement({
+        x: 2368,
+        y: 1024,
+        footprintW: 128,
+        footprintH: 96,
+        rotation: 0,
+        placedBuildings: starters,
+      }).valid
+    ).toBe(true);
+
+    // Far east edge right on margin boundary fails (2496 + 64 = 2560 > 2512)
+    expect(
+      validateBuildingPlacement({
+        x: 2496,
+        y: 1024,
+        footprintW: 128,
+        footprintH: 96,
+        rotation: 0,
+        placedBuildings: starters,
+      }).valid
+    ).toBe(false);
+
+    // Bench near fountain is excluded so decor cannot spawn on top of it
+    expect(
+      validateBuildingPlacement({
+        x: 912,
+        y: 742,
+        footprintW: 88,
+        footprintH: 64,
+        rotation: 0,
+        placedBuildings: starters,
+      }).valid
+    ).toBe(false);
+
+    // findNearestValidPlacement escapes pond / bench cleanly
+    const escaped = findNearestValidPlacement({
+      startX: 912,
+      startY: 742,
+      footprintW: 88,
+      footprintH: 64,
+      rotation: 0,
+      placedBuildings: starters,
+    });
+    expect(escaped.valid).toBe(true);
+    expect(
+      validateBuildingPlacement({
+        x: escaped.x,
+        y: escaped.y,
+        footprintW: 88,
         footprintH: 64,
         rotation: 0,
         placedBuildings: starters,
