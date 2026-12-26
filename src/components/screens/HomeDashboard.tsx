@@ -262,15 +262,20 @@ export const HomeDashboard: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveTab('pet')}
-          className="card-cozy p-3 text-left space-y-1.5 active:translate-y-[2px] transition-transform"
+          className="card-cozy p-3 text-left space-y-1 active:translate-y-[2px] transition-transform min-w-0"
         >
           <div className="w-9 h-9 rounded-2xl bg-[var(--accent-pink-soft)] border border-[var(--border-soft)] text-[var(--accent-pink)] grid place-items-center">
             <PawPrint className="w-4 h-4" />
           </div>
           <p className="text-[11px] font-bold text-[var(--text-muted)]">Thú cưng</p>
-          <p className="text-xs font-extrabold leading-tight truncate tabular-nums">
-            {mainPet ? `${mainPet.name} (${petStats?.hunger ?? 0}%)` : 'Nhận nuôi'}
+          <p className="text-xs font-extrabold leading-tight truncate">
+            {mainPet ? mainPet.name : 'Nhận nuôi'}
           </p>
+          {mainPet && (
+            <p className="text-[10px] font-bold text-[var(--accent-pink)] leading-none tabular-nums">
+              No {petStats?.hunger ?? 0}%
+            </p>
+          )}
         </button>
 
         <button

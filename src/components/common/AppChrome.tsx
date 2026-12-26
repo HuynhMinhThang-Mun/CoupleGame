@@ -261,23 +261,27 @@ export const ToastStack: React.FC<{ inWorld?: boolean }> = ({ inWorld = false })
   const dismiss = useGameStore((s) => s.dismissToast);
   if (toasts.length === 0) return null;
 
+  const visibleToasts = inWorld ? toasts.slice(-2) : toasts;
+
   return (
     <div
       role="status"
       aria-live="polite"
       className={`fixed ${
         inWorld ? 'tg-toast-world-offset' : 'tg-toast-offset'
-      } z-50 flex flex-col items-center gap-2 pointer-events-none`}
+      } z-50 flex flex-col items-center gap-1.5 pointer-events-none`}
     >
-      {toasts.map((t) => (
+      {visibleToasts.map((t) => (
         <div
           key={t.id}
-          className={`pointer-events-auto anim-pop max-w-sm w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl border-2 text-xs font-extrabold shadow-[var(--shadow-float)] ${
+          className={`pointer-events-auto anim-pop ${
+            inWorld ? 'max-w-xs px-3 py-1.5 rounded-full text-[11px]' : 'max-w-sm px-3.5 py-2.5 rounded-2xl text-xs'
+          } w-fit max-w-[min(22rem,calc(100vw-1.5rem))] flex items-center gap-2 border-2 font-extrabold shadow-[var(--shadow-float)] backdrop-blur-md ${
             t.kind === 'error'
-              ? 'bg-[#fff1f2] dark:bg-rose-950/95 text-rose-800 dark:text-rose-200 border-rose-300 dark:border-rose-700'
+              ? 'bg-[#fff1f2]/95 dark:bg-rose-950/95 text-rose-800 dark:text-rose-200 border-rose-300 dark:border-rose-700'
               : t.kind === 'success'
-                ? 'bg-[#edf9f0] dark:bg-emerald-950/95 text-[#27603c] dark:text-emerald-200 border-[#a9d9b7] dark:border-emerald-700'
-                : 'bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-soft)]'
+                ? 'bg-[#edf9f0]/95 dark:bg-emerald-950/95 text-[#27603c] dark:text-emerald-200 border-[#a9d9b7] dark:border-emerald-700'
+                : 'bg-[var(--bg-glass)] text-[var(--text-primary)] border-[var(--border-soft)]'
           }`}
         >
           <span

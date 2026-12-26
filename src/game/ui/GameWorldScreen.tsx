@@ -1815,7 +1815,9 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
     const isNarrow = compact || viewport.isNarrow;
     const baseBtn = compact
       ? 'shrink-0 min-h-[30px] px-2 py-1 rounded-xl text-[10px] font-extrabold border active:translate-y-[1px] flex items-center justify-center gap-1 whitespace-nowrap shadow-[var(--shadow-hud)] backdrop-blur-md'
-      : 'shrink-0 min-h-[38px] tg-touch-target px-2.5 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] font-extrabold border-2 active:translate-y-[1px] whitespace-nowrap shadow-[var(--shadow-hud)] backdrop-blur-md tabular-nums';
+      : isNarrow
+        ? 'shrink-0 min-h-[38px] px-2 py-1.5 rounded-xl text-[10px] font-extrabold border-2 active:translate-y-[1px] whitespace-nowrap shadow-[var(--shadow-hud)] backdrop-blur-md tabular-nums'
+        : 'shrink-0 min-h-[38px] tg-touch-target px-2.5 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] font-extrabold border-2 active:translate-y-[1px] whitespace-nowrap shadow-[var(--shadow-hud)] backdrop-blur-md tabular-nums';
     return (
       <>
         <button
@@ -1832,7 +1834,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
               : 'bg-[#fff1f2]/95 border-rose-300 text-rose-600'
           }`}
         >
-          🫧 {`Tắm (${activeBathUses})`}
+          {isNarrow ? `🫧 ${activeBathUses}` : `🫧 Tắm (${activeBathUses})`}
         </button>
         <button
           onClick={() => uiEvents.emit('pet:command', { petId: activePet.id, command: 'play' })}
@@ -1849,7 +1851,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                 : 'bg-[#fff1f2]/95 border-rose-300 text-rose-600'
             }`}
           >
-            {isNarrow ? `🎣 Câu (${activeRodUses})` : `🎣 Câu cá (${activeRodUses})`}
+            {isNarrow ? `🎣 ${activeRodUses}` : `🎣 Câu cá (${activeRodUses})`}
           </button>
         )}
         <button
@@ -2014,7 +2016,12 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                           : 'Đợi người yêu'}
                     </span>
                     {missions.some((m) => !m.claimed && m.progress >= m.target) && (
-                      <span className="ml-0.5 w-2 h-2 rounded-full bg-[var(--accent-pink)] shrink-0" />
+                      <span
+                        className="ml-0.5 px-1.5 py-0.5 rounded-full bg-[var(--accent-pink)] text-white text-[9px] font-black leading-none shrink-0 tabular-nums"
+                        title="Có thưởng nhiệm vụ chờ nhận"
+                      >
+                        🎁 {missions.filter((m) => !m.claimed && m.progress >= m.target).length}
+                      </span>
                     )}
                   </button>
                 )}
@@ -2808,7 +2815,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                     <button
                       disabled={!canFulfill || (!demoOnly && Boolean(pendingKeys[`order:${order.id}`]))}
                       onClick={() => void handleFulfillOrder(order)}
-                      className="w-full btn-primary py-2 text-xs disabled:opacity-50"
+                      className={`w-full py-2 text-xs ${canFulfill ? 'btn-mint' : 'btn-soft'}`}
                     >
                       {canFulfill ? '🚚 Giao hàng bằng xe tải ngay!' : 'Chưa đủ nguyên liệu'}
                     </button>

@@ -512,14 +512,14 @@
 }
 
 .tg-toast-world-offset {
-  bottom: calc(var(--tg-nav-h) + var(--safe-bottom) + 7.25rem);
+  top: calc(var(--tg-header-h) + var(--safe-top) + 3.4rem);
   left: max(0.75rem, env(safe-area-inset-left, 0px));
   right: max(0.75rem, env(safe-area-inset-right, 0px));
 }
 
 @media (orientation: landscape) and (max-height: 520px) {
   .tg-toast-world-offset {
-    bottom: calc(var(--tg-nav-h) + var(--safe-bottom) + 0.75rem);
+    top: calc(var(--tg-header-h) + var(--safe-top) + 2.85rem);
   }
 }
 
