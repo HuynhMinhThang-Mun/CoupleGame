@@ -18,8 +18,8 @@
 ## 3. Các Scene Chính
 1. `BootScene`: Tắt context menu chuột phải, chuyển sang Preload.
 2. `PreloadScene`: Tải 41 sprite PNG + 2 sprite sheet thú cưng (`cat_sheet`, `dog_sheet`, 160×160 bottom-aligned), phát tiến trình về React overlay, đăng ký animations.
-3. `YardScene` (`1600×1120`): Sân vườn chính gồm ngôi nhà nhỏ, hộp thư, giếng nước, chuồng động vật + rào gỗ, 16 ô đất nông trại, rổ kho đồ, bàn trà ngoài trời, ao nước có gợn sóng & hoa sen, cây sồi, cây anh đào (rơi cánh hoa), bụi hoa, đá rêu, bát thức ăn, bát nước, nệm ngủ thú cưng, bóng đồ chơi, trụ cào móng, bồn tắm bong bóng.
-4. `HouseScene` (`1040×760`): Nội thất gỗ ấm áp gồm phòng khách, phòng ngủ, bếp gạch caro pastel, đèn mặt trăng bật/tắt ánh sáng ấm, sofa, bàn trà, tủ quần áo, giường đôi, nệm thú cưng, bát ăn trong nhà, bóng đồ chơi, thảm cửa ra sân vườn. Hỗ trợ **Chế độ Bài trí** kéo thả tự do đồ nội thất & tự cập nhật lưới va chạm A*.
+3. `YardScene` (`2560×1760`): Sân vườn thuần 2D rộng rãi gồm ngôi nhà nhỏ (có khói ống khói), hộp thư, giếng nước, 4 chuồng động vật riêng biệt + bãi cỏ đi dạo trước chuồng, 4 nhà máy sản xuất trên sân đá cát hữu cơ, 16 ô đất nông trại 4×4 (có trạm dụng cụ & Silo), Kho Barn, bảng đơn hàng & xe tải giao hàng trên bãi đỗ sỏi riêng, bàn trà ngoài trời, ao nước có gợn sóng, ánh nắng lấp lánh & hoa sen, cây sồi, cây anh đào (rơi cánh hoa), cây thông, bụi hoa, đá rêu, bát thức ăn, bát nước, nệm ngủ thú cưng, bóng đồ chơi, trụ cào móng, bồn tắm bong bóng.
+4. `HouseScene` (`1040×760`): Nội thất gỗ sồi ấm áp với tia nắng sớm chiếu qua 2 cửa sổ, phòng khách có thảm oval viền khâu, phòng ngủ có thảm tua rua, bếp gạch caro pastel, đèn mặt trăng bật/tắt ánh sáng ấm, sofa linen, bàn trà gỗ, tủ quần áo Shaker, giường đôi, nệm thú cưng, bát ăn trong nhà, bóng đồ chơi, thảm cửa ra sân vườn. Hỗ trợ **Chế độ Bài trí** kéo thả tự do đồ nội thất, lật ngang, xoay 90° & tự cập nhật lưới va chạm A*.
 
 ## 4. Điều khiển (Mobile & Desktop)
 | Thao tác | Mobile | Desktop |
@@ -30,9 +30,9 @@
 | Phóng to / Thu nhỏ | Chụm/mở 2 ngón (Pinch) | Cuộn con lăn chuột hoặc nút +/- |
 | Sắp xếp nội thất | Bật **Bài trí** → kéo thả | Bật **Bài trí** → kéo thả |
 
-## 5. Hệ thống Animation Thú Cưng (11 trạng thái)
-Sử dụng sprite sheet 4×2 (8 frame 160×160) kết hợp squash/stretch tween & bóng đổ động:
-`idle`, `walk`, `run`, `sit`, `sleep`, `eat`, `play`, `happy`, `sad`, `petting`, `jump`.
+## 5. Hệ thống Animation Thú Cưng (13 trạng thái)
+Sử dụng 5 sprite sheet 4×2 (8 frame 160×160) kết hợp squash/stretch, nhịp thở liên tục, bóng đổ động co giãn theo bước chân & hover highlight:
+`idle`, `walk`, `run`, `sit`, `sleep`, `eat`, `play`, `happy`, `sad`, `petting`, `jump`, `bathe`, `fish`.
 
 ## 6. Pathfinding & AI (Finite State Machine)
 - `NavigationGrid` (A* 8 hướng, chống cắt góc, padding an toàn, BFS nearest-walkable fallback, line-of-sight smoothing).

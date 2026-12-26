@@ -2,6 +2,26 @@
 
 Mọi thay đổi quan trọng của dự án đều được ghi nhận tại đây.
 
+## [0.7.4] - 2026-12-26 — Pure 2D Complete Polish & Storybook Art Upgrade
+
+### Nâng cấp đồ họa thuần 2D (giữ nguyên Phaser 4.3.0, không 2.5D/3D/Isometric)
+- **Địa hình sân vườn `TerrainGenerator.ts` (`tg_yard_terrain_v10`)**:
+  - Loại bỏ dải bong bóng lặp đều ở viền trái/phải, thay bằng đổ bóng khí quyển và bụi cây thưa tự nhiên.
+  - Đổi bảng màu đường đất sang tông đất vàng nâu ấm (`#ba9666` / `#d3b282` / `#e8d2ac`), uốn lượn mềm khu chuồng trại, bỏ vết loang tròn cứng dưới Bảng Đơn Hàng.
+  - Bổ sung **bãi đỗ sỏi riêng dưới Xe Tải Giao Hàng (`960, 1272`)** nối mượt với vòng xoay cổng chính.
+  - Thiết kế lại **sân nhà máy thủ công** thành nền đá cát/terracotta hữu cơ có rêu và cỏ len viền (bỏ khung bo tròn xám đều).
+  - Nâng cấp bờ hồ sen với cụm cỏ rủ tự nhiên và ánh nắng lấp lánh trên mặt nước; thu gọn khung ruộng `4×4` tách rõ khỏi hàng rào phía nam (`FARM_PLOT_COORDS`: `startY = 1072, gapY = 86`).
+- **Nội thất `HouseScene` (`tg_house_interior_v2`) & nâng cấp 12 sprite 2D (`scripts/upgrade-2d-cozy-sprites.mjs`)**:
+  - Bổ sung vân gỗ sồi, nẹp chân tường, **tia nắng sớm chiếu chéo qua 2 cửa sổ**, thảm oval viền khâu, thảm phòng ngủ tua rua, kệ cây xanh treo tường.
+  - Vẽ lại 12 sprite nội thất & đạo cụ thú cưng (`furn_sofa`, `furn_bed`, `furn_table`, `furn_wardrobe`, `furn_lamp`, `furn_kitchen`, `prop_door_mat`, `prop_food_bowl`, `prop_water_bowl`, `prop_pet_bed`, `prop_ball`, `prop_scratch_post`) với nét nâu sepia mỏng đồng bộ sprite vẽ tay.
+
+### Sửa lỗi gameplay, bố cục & animation
+- **Sửa đè hình vật nuôi trong chuồng**: đẩy nhà trú ẩn về nửa sau chuồng và giới hạn `randomPointInPen()` / `getStableDropPosition()` trong bãi cỏ trước chuồng.
+- **Đồng bộ tọa độ & camera**: cập nhật `ANIMAL_PEN_CATALOG` khớp `createStarterWorldBuildings()`; camera pan động theo tâm ruộng/chuồng khi chọn công cụ; thêm nhãn `🌾 Silo` cho `prop_crate`; bổ sung cây/đá/bó rơm cân bằng bố cục góc NE và bờ hồ.
+- **Sửa UX thanh đặt công trình**: ẩn toast tạm khi đang mở thanh `Xoay / Lật / Cất kho / Hủy / Đặt ngay` và bỏ fade mờ gây khó bấm; chặn cuộn chuột zoom bản đồ khi trỏ trên modal (`POINTER_WHEEL`).
+- **Sống động hóa animation**: `PetEntity.ts` dùng `assetEntry.worldScale` thống nhất, bổ sung nhịp thở cho `sit`/`sad`/`fish`, bóng đổ co giãn theo nhịp bước đi `walk`/`run` và highlight khi hover; thêm khói ống khói nhà chính, gió lay cây chín (`renderPlotState`), ánh nắng gợn nước hồ sen và hover feedback cho công trình/vật nuôi/nội thất.
+- **Bảo trì**: dọn mục `prop_trough` lỗi thời khỏi `asset-stats.json`, cập nhật `scripts/qa-screenshot.mjs` chạy ổn định cho toàn bộ cảnh 2D.
+
 ## [0.6.0] - 2026-12-23 — Hay Day Gameplay Overhaul (P0–P3)
 
 ### P0 — Sửa lỗi lưu vị trí nội thất & thú cưng chuyển scene

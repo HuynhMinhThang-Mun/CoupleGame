@@ -216,6 +216,17 @@ export class HouseScene extends Phaser.Scene {
       rotation: 0,
     };
 
+    sprite.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OVER, () => {
+      if (this.editMode && def.category !== 'door') return;
+      sprite.setTint(0xfff4df);
+    });
+    sprite.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, () => {
+      if (this.editMode) {
+        this.selectFurniture(this.selectedFurnId);
+        return;
+      }
+      sprite.clearTint();
+    });
     sprite.on(
       Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
       (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {

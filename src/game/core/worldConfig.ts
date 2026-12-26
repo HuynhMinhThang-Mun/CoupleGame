@@ -42,9 +42,9 @@ export interface CropPlotCoord {
 export const FARM_PLOT_COORDS: CropPlotCoord[] = [];
 (() => {
   const startX = 1470;
-  const startY = 1100;
+  const startY = 1072;
   const gapX = 122;
-  const gapY = 94;
+  const gapY = 86;
   for (let row = 0; row < 4; row++) {
     for (let col = 0; col < 4; col++) {
       FARM_PLOT_COORDS.push({
@@ -265,8 +265,8 @@ export const YARD_OBJECTS: WorldObjectDef[] = [
     texture: 'prop_crate',
     label: 'Kho Silo (Hạt giống & Nông sản)',
     category: 'farm_object',
-    x: 1320,
-    y: 1355,
+    x: 1322,
+    y: 1328,
     scale: 0.88,
     collider: { ox: -30, oy: -22, w: 60, h: 26 },
     interactOffset: { x: -46, y: 8 },
@@ -710,12 +710,71 @@ export const YARD_OBJECTS: WorldObjectDef[] = [
     texture: 'nature_bush',
     label: 'Bụi hoa cạnh ruộng',
     category: 'farm_object',
-    x: 1995,
-    y: 1415,
+    x: 2012,
+    y: 1396,
     scale: 0.9,
     collider: { ox: -22, oy: -14, w: 44, h: 16, kind: 'ellipse' },
     shadow: { rx: 25, ry: 8, oy: 0, alpha: 0.14 },
     actions: [{ id: 'sniff_flower', label: 'Ngửi hoa thơm', requiresPetMove: true, petAnim: 'happy' }],
+  },
+  {
+    id: 'rock_meadow_ne',
+    texture: 'nature_rock',
+    label: 'Đá rêu đồi cỏ',
+    category: 'farm_object',
+    x: 2268,
+    y: 382,
+    scale: 0.78,
+    collider: { ox: -20, oy: -14, w: 40, h: 18, kind: 'ellipse' },
+    shadow: { rx: 22, ry: 7, oy: 0, alpha: 0.16 },
+    actions: [{ id: 'sniff_rock', label: 'Khám phá tảng đá', requiresPetMove: true, petAnim: 'sit' }],
+  },
+  {
+    id: 'bush_ne_meadow',
+    texture: 'nature_bush',
+    label: 'Bụi hoa đồng cỏ',
+    category: 'farm_object',
+    x: 2292,
+    y: 446,
+    scale: 0.82,
+    collider: { ox: -20, oy: -12, w: 40, h: 15, kind: 'ellipse' },
+    shadow: { rx: 22, ry: 7, oy: 0, alpha: 0.14 },
+    actions: [{ id: 'sniff_flower', label: 'Ngửi hoa thơm', requiresPetMove: true, petAnim: 'happy' }],
+  },
+  {
+    id: 'hay_bale_pasture_east',
+    texture: 'prop_hay_bale',
+    label: 'Bó rơm cạnh chuồng bò',
+    category: 'farm_object',
+    x: 2158,
+    y: 326,
+    scale: 0.56,
+    shadow: { rx: 32, ry: 10, oy: 0, alpha: 0.16 },
+    actions: [{ id: 'sniff_flower', label: 'Chơi đùa quanh rơm', requiresPetMove: true, petAnim: 'play' }],
+  },
+  {
+    id: 'bush_pond_nw',
+    texture: 'nature_bush',
+    label: 'Bụi hoa bờ Bắc hồ sen',
+    category: 'farm_object',
+    x: 356,
+    y: 786,
+    scale: 0.78,
+    collider: { ox: -20, oy: -12, w: 40, h: 14, kind: 'ellipse' },
+    shadow: { rx: 20, ry: 7, oy: 0, alpha: 0.14 },
+    actions: [{ id: 'sniff_flower', label: 'Ngửi hoa bờ hồ', requiresPetMove: true, petAnim: 'happy' }],
+  },
+  {
+    id: 'rock_pond_ne',
+    texture: 'nature_rock',
+    label: 'Đá rêu ven hồ',
+    category: 'farm_object',
+    x: 505,
+    y: 808,
+    scale: 0.68,
+    collider: { ox: -18, oy: -12, w: 36, h: 16, kind: 'ellipse' },
+    shadow: { rx: 18, ry: 6, oy: 0, alpha: 0.15 },
+    actions: [{ id: 'sniff_rock', label: 'Ngắm đá rêu', requiresPetMove: true, petAnim: 'sit' }],
   },
   {
     id: 'bush_barn_east',

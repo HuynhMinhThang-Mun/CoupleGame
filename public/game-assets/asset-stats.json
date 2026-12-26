@@ -330,12 +330,6 @@
     "out": "game-assets/sprites/prop_hay_bale.png"
   },
   {
-    "name": "prop_trough",
-    "size": "108x60",
-    "kb": "1.2 KB",
-    "out": "game-assets/sprites/prop_trough.png"
-  },
-  {
     "name": "prop_fishing_dock",
     "size": "210x143",
     "kb": "46.5 KB",

@@ -94,7 +94,7 @@ export function getYardStaticExclusions(): Rect[] {
     { id: 'country_road', x: YARD_WIDTH * 0.5, y: 1635, w: YARD_WIDTH, h: 165 },
     { id: 'barn_storage', x: 2070, y: 1185, w: 210, h: 155 },
     { id: 'farm_tool_station', x: 1320, y: 1200, w: 108, h: 92 },
-    { id: 'farm_storage', x: 1320, y: 1350, w: 84, h: 68 },
+    { id: 'farm_storage', x: 1322, y: 1322, w: 84, h: 68 },
     { id: 'pet_bath', x: 245, y: 470, w: 112, h: 86 },
     { id: 'scratch_post', x: 155, y: 602, w: 56, h: 46 },
     { id: 'pet_bed_yard', x: 295, y: 640, w: 84, h: 48 },

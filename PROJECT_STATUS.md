@@ -1,8 +1,15 @@
 # PROJECT STATUS — TOGETHER GARDEN
 
-Cập nhật lần cuối: `2026-12-23` (Sau đợt **Pre-Major Update Full System QA & Stabilization** trên `audit/pre-major-update-stabilization`)
+Cập nhật lần cuối: `2026-12-26` (Hoàn thiện nâng cấp thuần 2D **Together Garden — Pure 2D Polish** trên branch `main`)
 
-> **Trạng thái:** Tạm dừng phát triển (Development Pause) ở trạng thái ổn định để chạy SQL migration, kiểm thử Live trên 2 điện thoại thật và đánh giá gameplay.
+> **Định hướng cố định:** Giữ vững **100% Pure 2D** (Phaser 4.3.0, React 19, TypeScript) — không dùng 2.5D, 3D hay Isometric. Không thay đổi database/Supabase production.
+
+## 0. Đã hoàn thành trong Pure 2D Polish (2026-12-26)
+
+- **Đồ họa môi trường & nội thất thuần 2D**: `TerrainGenerator.ts` (`tg_yard_terrain_v10`, `tg_house_interior_v2`), nâng cấp 12 sprite nội thất/đạo cụ thú cưng (`scripts/upgrade-2d-cozy-sprites.mjs`), sửa dải viền rừng, đường đất ấm, bãi đỗ sỏi dưới xe tải, sân nhà máy hữu cơ, bờ hồ sen và khoảng hở giữa ruộng 4×4 với hàng rào phía nam.
+- **Sửa lỗi bố cục & tương tác**: giới hạn vật nuôi/sản phẩm rơi ở bãi cỏ trước chuồng tránh đè lên cửa chuồng, đồng bộ `ANIMAL_PEN_CATALOG` với `createStarterWorldBuildings()`, pan camera động theo tâm ruộng/chuồng, chặn toast đè thanh đặt công trình, chặn `POINTER_WHEEL` zoom khi trỏ trên modal.
+- **Animation & sự sống thế giới**: nhịp thở thú cưng (`sit`/`sad`/`fish`), bóng đổ co giãn theo bước chân, khói ống khói nhà chính, ánh nắng lấp lánh hồ sen, gió lay cây chín, hover highlight toàn cảnh.
+- **Kiểm thử tự động & trực quan**: `npm run verify` PASS (100/100 unit tests, 38/38 RLS, 0 secret leaks, production build), `npm run test:e2e -- --workers=3` PASS (17 passed, 4 skipped), `scripts/qa-screenshot.mjs` PASS (0 console/asset error).
 
 ## 1. Đã hoàn thành trong v0.7.0 (Branch `feat/v0.6-hayday-overhaul`)
 

@@ -56,7 +56,7 @@ function fbm(x: number, y: number): number {
 }
 
 export function buildYardTerrainTexture(scene: Phaser.Scene): string {
-  const key = 'tg_yard_terrain_v9';
+  const key = 'tg_yard_terrain_v10';
   if (scene.textures.exists(key)) return key;
 
   const tex = scene.textures.createCanvas(key, YARD_WIDTH, YARD_HEIGHT);
@@ -155,49 +155,50 @@ export function buildYardTerrainTexture(scene: Phaser.Scene): string {
   drawDistantBorderFoliage(ctx, rand);
 
   // =========================================================================
-  // 3. ORGANIC FEATHERED DIRT PATHS (variable-width painterly brush!)
+  // 3. ORGANIC FEATHERED DIRT PATHS (curved, warm ochre-sand storybook palette)
   // =========================================================================
   const pathRoutes: ReadonlyArray<[number, number, number, number, number, number, number]> = [
-    // Cottage terrace -> heart curve -> picnic lawn -> central fountain
-    [665, 456, 680, 565, 748, 665, 76],
-    [748, 665, 810, 745, 838, 845, 68],
-    // Cottage door -> mailbox -> wishing well -> chicken coop front gate
-    [690, 492, 835, 498, 922, 468, 56],
-    [922, 468, 1020, 434, 1110, 432, 50],
-    [1110, 432, 1275, 422, 1440, 404, 46],
-    // Gentle organic branch from well south to artisan flagstone plaza (no stiff T-junction!)
-    [1175, 448, 1235, 585, 1245, 710, 48],
-    [1245, 710, 1255, 815, 1345, 850, 56],
+    // Cottage terrace -> gentle heart curve -> picnic lawn -> central fountain
+    [665, 456, 682, 565, 748, 665, 72],
+    [748, 665, 812, 745, 856, 845, 64],
+    // Cottage door -> mailbox -> wishing well -> curving gently to chicken coop gate
+    [690, 492, 825, 496, 922, 468, 52],
+    [922, 468, 1022, 434, 1108, 432, 48],
+    [1108, 432, 1272, 424, 1440, 404, 44],
+    // Winding branch from well down to artisan flagstone plaza (no stiff T-junction!)
+    [1168, 442, 1244, 575, 1252, 706, 46],
+    [1252, 706, 1262, 804, 1345, 848, 52],
     // Courtyard -> west gentle arc toward pet clover lawn & spa deck
-    [680, 565, 565, 588, 455, 608, 54],
+    [680, 565, 565, 588, 455, 608, 52],
     // Central fountain loop -> artisan plaza
-    [838, 845, 965, 875, 1085, 868, 60],
-    [1085, 868, 1210, 862, 1345, 855, 62],
-    // Central spine: fountain crossroads -> market / order courtyard
-    [838, 845, 865, 968, 945, 1115, 68],
+    [856, 845, 975, 872, 1095, 864, 56],
+    [1095, 864, 1218, 858, 1345, 852, 58],
+    // Central spine: fountain crossroads -> curving smoothly into delivery/market yard
+    [856, 845, 898, 978, 960, 1122, 62],
     // Market courtyard -> east path to tool station & 4x4 farm entrance
-    [1025, 1152, 1180, 1198, 1318, 1222, 58],
+    [1045, 1138, 1185, 1186, 1318, 1216, 54],
     // Gentle branch from central spine down to pond fishing dock
-    [800, 865, 700, 932, 606, 966, 52],
+    [806, 868, 704, 932, 606, 966, 50],
     // Artisan plaza -> curving farm road to barn & crop bed
-    [1765, 916, 1898, 1005, 2035, 1138, 54],
-    // Continuous central pasture lane linking artisan plaza cleanly to all 4 paddock gates!
-    [1680, 752, 1680, 540, 1680, 392, 46],
-    [1440, 396, 1560, 412, 1680, 416, 42],
-    [1920, 396, 1800, 412, 1680, 416, 42],
-    [1440, 666, 1560, 678, 1680, 678, 42],
-    [1920, 666, 1800, 678, 1680, 678, 42],
+    [1765, 916, 1906, 998, 2048, 1138, 52],
+    // Soft meandering pasture trail linking artisan plaza to all 4 paddock gates (NO rigid grid!)
+    [1682, 760, 1712, 624, 1684, 502, 42],
+    [1684, 502, 1662, 434, 1684, 398, 38],
+    [1440, 394, 1554, 428, 1684, 412, 36],
+    [1920, 394, 1806, 424, 1684, 412, 36],
+    [1440, 666, 1562, 694, 1692, 678, 36],
+    [1920, 666, 1802, 692, 1692, 678, 36],
   ];
 
   drawPainterlyDirtPaths(ctx, pathRoutes, rand);
 
-  // Soft irregular earthen aprons (NO giant smooth oval blobs!)
-  drawOrganicApron(ctx, 680, 488, 108, 54, rand, 12); // cottage front door
-  drawOrganicApron(ctx, 975, 860, 116, 68, rand, 14); // fountain heart crossroads
-  drawOrganicApron(ctx, 960, 1142, 152, 62, rand, 16); // order board + market stall yard
-  drawOrganicApron(ctx, 1110, 1130, 88, 46, rand, 10); // market stall base
-  drawOrganicApron(ctx, 2070, 1222, 108, 54, rand, 12); // barn front yard
-  drawOrganicApron(ctx, 1320, 1222, 66, 40, rand, 8); // tool station base
+  // Compact grounded earthen aprons under entrances & focal props (NO oversized pale blotches!)
+  drawOrganicApron(ctx, 680, 488, 96, 48, rand, 12); // cottage front door
+  drawOrganicApron(ctx, 1020, 864, 102, 58, rand, 14); // heart fountain crossroads
+  drawOrganicApron(ctx, 960, 1168, 98, 44, rand, 12); // compact bridge connecting order board to truck bay
+  drawOrganicApron(ctx, 1110, 1126, 78, 40, rand, 10); // market stall base
+  drawOrganicApron(ctx, 2070, 1222, 102, 48, rand, 12); // barn front yard
+  drawOrganicApron(ctx, 1322, 1218, 62, 36, rand, 8); // tool station base
 
   // Curved teardrop delivery driveway + seamless South Country Highway
   drawDeliveryDrivewayLoop(ctx, rand);
@@ -310,33 +311,46 @@ function drawPastureMeadowBlend(
 
 function drawDistantBorderFoliage(ctx: CanvasRenderingContext2D, rand: () => number): void {
   ctx.save();
-  // Soft rolling muted hedge ridge behind north fence (lower contrast background depth!)
-  const hillCols = ['#6c9c56', '#78ab5e', '#5d8a48'];
-  for (let x = -40; x <= YARD_WIDTH + 40; x += 68) {
-    const r = 52 + rand() * 28;
-    const y = 66 + (rand() - 0.5) * 28;
+  // Soft distant hill shadows behind north fence (low contrast atmospheric depth)
+  const hillCols = ['#6c9e52', '#78ac5a', '#608e4a'];
+  for (let x = -40; x <= YARD_WIDTH + 40; x += 82) {
+    const r = 46 + rand() * 32;
+    const y = 62 + (rand() - 0.5) * 26;
     ctx.fillStyle = hillCols[Math.floor(rand() * hillCols.length)]!;
-    ctx.globalAlpha = 0.55;
+    ctx.globalAlpha = 0.42;
     ctx.beginPath();
-    ctx.ellipse(x, y, r * 1.15, r * 0.85, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y, r * 1.35, r * 0.78, (rand() - 0.5) * 0.14, 0, Math.PI * 2);
     ctx.fill();
   }
-  // West & East natural woodland edge (irregular layered bushes, NOT uniform ovals!)
-  for (let y = 110; y < YARD_SOUTH_FENCE_Y; y += 38) {
-    const lw = 28 + rand() * 34;
-    ctx.globalAlpha = 0.42 + rand() * 0.25;
-    ctx.fillStyle = rand() > 0.45 ? '#5e8e48' : '#73a655';
-    ctx.beginPath();
-    ctx.ellipse(16 + rand() * 14, y + (rand() - 0.5) * 16, lw, 30 + rand() * 16, rand() * 0.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    const rw = 28 + rand() * 34;
-    ctx.fillStyle = rand() > 0.45 ? '#5a8844' : '#6f9f52';
-    ctx.beginPath();
-    ctx.ellipse(YARD_WIDTH - 16 - rand() * 14, y + (rand() - 0.5) * 16, rw, 30 + rand() * 16, rand() * 0.5, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  // Subtle organic meadow edge shade on West & East (NO scalloped repeating bubble stripes!)
+  const westEdge = ctx.createLinearGradient(0, 0, 74, 0);
+  westEdge.addColorStop(0, 'rgba(58, 92, 42, 0.34)');
+  westEdge.addColorStop(0.55, 'rgba(72, 112, 48, 0.12)');
+  westEdge.addColorStop(1, 'rgba(72, 112, 48, 0)');
   ctx.globalAlpha = 1;
+  ctx.fillStyle = westEdge;
+  ctx.fillRect(0, 0, 74, YARD_SOUTH_FENCE_Y);
+
+  const eastEdge = ctx.createLinearGradient(YARD_WIDTH, 0, YARD_WIDTH - 74, 0);
+  eastEdge.addColorStop(0, 'rgba(58, 92, 42, 0.34)');
+  eastEdge.addColorStop(0.55, 'rgba(72, 112, 48, 0.12)');
+  eastEdge.addColorStop(1, 'rgba(72, 112, 48, 0)');
+  ctx.fillStyle = eastEdge;
+  ctx.fillRect(YARD_WIDTH - 74, 0, 74, YARD_SOUTH_FENCE_Y);
+
+  // Sparse irregular distant shrub clusters tucked near outer borders (natural rhythm)
+  for (let y = 160; y < YARD_SOUTH_FENCE_Y - 60; y += 135 + Math.round(rand() * 70)) {
+    for (const side of ['w', 'e'] as const) {
+      const bx = side === 'w' ? 8 + rand() * 14 : YARD_WIDTH - 8 - rand() * 14;
+      const g = ctx.createRadialGradient(bx, y, 4, bx, y, 36 + rand() * 20);
+      g.addColorStop(0, rand() > 0.4 ? 'rgba(66, 108, 46, 0.38)' : 'rgba(84, 126, 54, 0.34)');
+      g.addColorStop(1, 'rgba(84, 126, 54, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(bx, y, 42, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
   ctx.restore();
 }
 
@@ -385,10 +399,10 @@ function drawPainterlyDirtPaths(
       ctx.fill();
     }
   }
-  // Pass 2: Shaded outer packed-earth rim
+  // Pass 2: Shaded outer packed-earth rim (warm golden-ochre matching cottage & barns!)
   for (const pts of allPts) {
     for (const p of pts) {
-      ctx.fillStyle = '#c9ad82';
+      ctx.fillStyle = '#ba9666';
       ctx.beginPath();
       ctx.ellipse(p.x, p.y, p.w * 0.52, p.w * 0.49, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -397,16 +411,16 @@ function drawPainterlyDirtPaths(
   // Pass 3: Warm mid dirt roadbed
   for (const pts of allPts) {
     for (const p of pts) {
-      ctx.fillStyle = '#dec49c';
+      ctx.fillStyle = '#d3b282';
       ctx.beginPath();
       ctx.ellipse(p.x, p.y, p.w * 0.44, p.w * 0.42, 0, 0, Math.PI * 2);
       ctx.fill();
     }
   }
-  // Pass 4: Sunlit worn cream center track (softly shifted toward top-left sun!)
+  // Pass 4: Sunlit worn sandy-cream center track (soft, never stark white tape!)
   for (const pts of allPts) {
     for (const p of pts) {
-      ctx.fillStyle = 'rgba(244, 229, 198, 0.85)';
+      ctx.fillStyle = 'rgba(232, 210, 172, 0.78)';
       ctx.beginPath();
       ctx.ellipse(p.x - 1.5, p.y - 1.5, p.w * 0.30, p.w * 0.28, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -478,15 +492,15 @@ function drawOrganicApron(
     }
     ctx.closePath();
   };
-  // Soft feathered radial earthen blend (eliminates hard concentric oval rims on path intersections)
+  // Soft feathered radial earthen blend matching warm ochre dirt paths
   const maxR = Math.max(rx, ry);
-  const grad = ctx.createRadialGradient(cx, cy, maxR * 0.12, cx, cy, maxR * 1.08);
-  grad.addColorStop(0, 'rgba(244, 229, 198, 0.86)');
-  grad.addColorStop(0.55, 'rgba(222, 196, 156, 0.68)');
-  grad.addColorStop(0.84, 'rgba(201, 173, 130, 0.34)');
-  grad.addColorStop(1, 'rgba(201, 173, 130, 0)');
+  const grad = ctx.createRadialGradient(cx, cy, maxR * 0.14, cx, cy, maxR * 1.05);
+  grad.addColorStop(0, 'rgba(232, 210, 172, 0.78)');
+  grad.addColorStop(0.55, 'rgba(211, 178, 130, 0.62)');
+  grad.addColorStop(0.84, 'rgba(186, 150, 102, 0.26)');
+  grad.addColorStop(1, 'rgba(186, 150, 102, 0)');
   ctx.fillStyle = grad;
-  trace(1.06);
+  trace(1.04);
   ctx.fill();
 
   // Scattered subtle stones & soil texture
@@ -600,18 +614,37 @@ function drawDeliveryDrivewayLoop(ctx: CanvasRenderingContext2D, rand: () => num
     ctx.beginPath();
     ctx.moveTo(MAIN_GATE.x + 48, 1582);
     ctx.quadraticCurveTo(MAIN_GATE.x + 36, 1538, 988, 1492);
-    ctx.bezierCurveTo(1065, 1430, 1090, 1315, 960, 1272);
-    ctx.bezierCurveTo(830, 1315, 855, 1430, 928, 1492);
+    ctx.bezierCurveTo(1065, 1426, 1096, 1300, 960, 1262);
+    ctx.bezierCurveTo(824, 1300, 855, 1426, 928, 1492);
     ctx.quadraticCurveTo(MAIN_GATE.x - 36, 1538, MAIN_GATE.x - 48, 1582);
     ctx.stroke();
   };
 
-  drawLoop('rgba(96, 106, 56, 0.25)', 86);
-  drawLoop('#c9ad82', 70);
-  drawLoop('#e4cfa9', 50);
+  drawLoop('rgba(96, 106, 56, 0.24)', 94);
+  drawLoop('#ba9666', 78);
+  drawLoop('#d5b586', 58);
 
   // Subtle tire grooves inside loop
-  drawLoop('rgba(168, 138, 98, 0.22)', 22);
+  drawLoop('rgba(148, 118, 82, 0.24)', 24);
+
+  // Dedicated wide gravel parking apron directly beneath the Delivery Truck (y = 1272)!
+  ctx.fillStyle = '#ba9666';
+  ctx.beginPath();
+  ctx.ellipse(960, 1274, 126, 46, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#dbc094';
+  ctx.beginPath();
+  ctx.ellipse(960, 1272, 112, 37, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Soft subtle parking gravel texture flecks
+  for (let i = 0; i < 36; i++) {
+    const gx = 960 + (rand() - 0.5) * 196;
+    const gy = 1272 + (rand() - 0.5) * 56;
+    ctx.fillStyle = rand() > 0.45 ? 'rgba(138, 108, 72, 0.28)' : 'rgba(255, 246, 224, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(gx, gy, 2.5 + rand() * 2.5, 1.5 + rand() * 1.4, rand() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // Cozy lush garden roundabout island with stone curbing
   ctx.fillStyle = 'rgba(72, 92, 42, 0.22)';
@@ -671,72 +704,90 @@ function drawArtisanFlagstonePlaza(
   rand: () => number
 ): void {
   ctx.save();
-  // Soft organic mossy earth base fading gently into surrounding meadow
-  const traceOrg = (pad: number) => {
+  // Soft irregular organic mossy earth wash fading naturally into meadow (NO sterile grey pill box!)
+  const traceWobble = (pad: number) => {
+    const cx = x + w * 0.5;
+    const cy = y + h * 0.5;
+    const rx = w * 0.5 + pad;
+    const ry = h * 0.5 + pad;
     ctx.beginPath();
-    roundRect(ctx, x - pad, y - pad, w + pad * 2, h + pad * 2, 52 + pad);
+    const n = 36;
+    for (let i = 0; i <= n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      // Squircle shape gently modulated by noise so it hugs the 4 workshops organically
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const sx = Math.sign(ca) * Math.pow(Math.abs(ca), 0.62);
+      const sy = Math.sign(sa) * Math.pow(Math.abs(sa), 0.62);
+      const wob = 0.96 + smoothNoise(ca * 2.1 + 3.2, sa * 2.1 + 7.4) * 0.075;
+      const px = cx + sx * rx * wob;
+      const py = cy + sy * ry * wob;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
   };
-  ctx.fillStyle = 'rgba(86, 108, 52, 0.22)';
-  traceOrg(10);
+
+  ctx.fillStyle = 'rgba(84, 114, 50, 0.24)';
+  traceWobble(12);
   ctx.fill();
-  ctx.fillStyle = 'rgba(182, 162, 126, 0.62)';
-  traceOrg(2);
+  ctx.fillStyle = 'rgba(176, 148, 108, 0.48)';
+  traceWobble(2);
   ctx.fill();
-  ctx.fillStyle = 'rgba(218, 200, 168, 0.85)';
-  traceOrg(-4);
+  ctx.fillStyle = 'rgba(206, 182, 142, 0.66)';
+  traceWobble(-6);
   ctx.fill();
 
-  // Clip inside courtyard and paint hand-dressed irregular natural flagstones
+  // Clip inside irregular organic courtyard and paint warm hand-dressed sandstone/terracotta pavers
   ctx.save();
-  roundRect(ctx, x + 6, y + 6, w - 12, h - 12, 42);
+  traceWobble(-8);
   ctx.clip();
-  const stonePalette = ['#efe1c6', '#e3d0b0', '#f3e7d0', '#d8c5a8', '#e8d8bc'];
-  for (let py = y + 8; py < y + h - 4; py += 30) {
-    const rowIdx = Math.floor(py / 30);
-    const rowOff = rowIdx % 2 === 0 ? 0 : 21;
-    for (let px = x + rowOff - 10; px < x + w; px += 44) {
-      // Leave occasional soft mossy/organic variation gaps at edges
-      if (rand() < 0.04) continue;
-      const sw = 32 + rand() * 11;
-      const sh = 20 + rand() * 7;
-      const ox = (rand() - 0.5) * 4;
-      const oy = (rand() - 0.5) * 3;
-      const rot = (rand() - 0.5) * 0.06;
+  const stonePalette = ['#e7d3b2', '#d9bf98', '#ecdcc0', '#d1b58d', '#dfcaa5', '#d9c0a2'];
+  for (let py = y + 6; py < y + h; py += 28) {
+    const rowIdx = Math.floor(py / 28);
+    const rowOff = rowIdx % 2 === 0 ? 0 : 19;
+    for (let px = x + rowOff - 12; px < x + w + 8; px += 42) {
+      // Soft mossy gaps near perimeter edges so plaza dissolves naturally into grass!
+      const edgeDist = Math.min(px - x, x + w - px, py - y, y + h - py);
+      if (edgeDist < 24 && rand() < 0.32) continue;
+      if (rand() < 0.06) continue;
+      const sw = 28 + rand() * 14;
+      const sh = 18 + rand() * 9;
+      const ox = (rand() - 0.5) * 6;
+      const oy = (rand() - 0.5) * 4;
+      const rot = (rand() - 0.5) * 0.1;
       ctx.save();
       ctx.translate(px + sw * 0.5 + ox, py + sh * 0.5 + oy);
       ctx.rotate(rot);
-      // Lower-right mortar shadow bevel
-      ctx.fillStyle = 'rgba(116, 94, 68, 0.28)';
-      roundRect(ctx, -sw * 0.5 + 1.8, -sh * 0.5 + 2.2, sw, sh, 7);
+      ctx.fillStyle = 'rgba(108, 82, 54, 0.24)';
+      roundRect(ctx, -sw * 0.5 + 1.5, -sh * 0.5 + 2, sw, sh, 8);
       ctx.fill();
-      // Main natural limestone paver
       ctx.fillStyle = stonePalette[Math.floor(rand() * stonePalette.length)]!;
-      ctx.strokeStyle = 'rgba(128, 102, 72, 0.30)';
-      ctx.lineWidth = 1.4;
-      roundRect(ctx, -sw * 0.5, -sh * 0.5, sw, sh, 7);
+      ctx.strokeStyle = 'rgba(116, 88, 56, 0.28)';
+      ctx.lineWidth = 1.2;
+      roundRect(ctx, -sw * 0.5, -sh * 0.5, sw, sh, 8);
       ctx.fill();
       ctx.stroke();
-      // Top-left warm sunlit bevel highlight
-      ctx.fillStyle = 'rgba(255, 250, 238, 0.42)';
-      roundRect(ctx, -sw * 0.44, -sh * 0.42, sw * 0.72, sh * 0.32, 4);
+      ctx.fillStyle = 'rgba(255, 248, 232, 0.38)';
+      roundRect(ctx, -sw * 0.44, -sh * 0.4, sw * 0.68, sh * 0.3, 4);
       ctx.fill();
       ctx.restore();
 
-      // Tiny moss cushion in random paver crevices
-      if (rand() > 0.86) {
-        ctx.fillStyle = 'rgba(112, 152, 68, 0.55)';
+      if (rand() > 0.78) {
+        ctx.fillStyle = 'rgba(106, 148, 62, 0.48)';
         ctx.beginPath();
-        ctx.ellipse(px + 2, py + sh + 2, 4 + rand() * 3, 2.5 + rand() * 1.5, 0, 0, Math.PI * 2);
+        ctx.ellipse(px + rand() * 10, py + sh + 1, 4.5 + rand() * 3.5, 2.5 + rand() * 1.8, 0, 0, Math.PI * 2);
         ctx.fill();
       }
     }
   }
   ctx.restore();
 
-  // Natural grass tufts creeping softly over stone courtyard perimeter
-  for (let gx = x + 28; gx < x + w - 28; gx += 46) {
-    if (rand() > 0.35) drawMiniGrassTuft(ctx, gx + (rand() - 0.5) * 14, y - 2, 0.8, rand);
-    if (rand() > 0.35) drawMiniGrassTuft(ctx, gx + (rand() - 0.5) * 14, y + h + 2, 0.82, rand);
+  // Natural creeping grass tufts & tiny daisies hugging courtyard edges
+  for (let gx = x + 36; gx < x + w - 36; gx += 44) {
+    if (rand() > 0.28) drawMiniGrassTuft(ctx, gx + (rand() - 0.5) * 18, y + (rand() - 0.5) * 10, 0.85, rand);
+    if (rand() > 0.28) drawMiniGrassTuft(ctx, gx + (rand() - 0.5) * 18, y + h + (rand() - 0.5) * 10, 0.88, rand);
+    if (rand() > 0.84) drawTinyFlower(ctx, gx, y + h + 8 + rand() * 6, '#fff2b0');
   }
   ctx.restore();
 }
@@ -865,10 +916,12 @@ function drawSteppingStone(
 
 function drawFarmGardenBed(ctx: CanvasRenderingContext2D, rand: () => number): void {
   ctx.save();
-  const minX = FARM_PLOT_COORDS[0]!.x - 74;
-  const minY = FARM_PLOT_COORDS[0]!.y - 62;
-  const fW = 3 * 122 + 148;
-  const fH = 3 * 94 + 124;
+  const firstPlot = FARM_PLOT_COORDS[0]!;
+  const lastPlot = FARM_PLOT_COORDS[FARM_PLOT_COORDS.length - 1]!;
+  const minX = firstPlot.x - 74;
+  const minY = firstPlot.y - 54;
+  const fW = lastPlot.x - firstPlot.x + 148;
+  const fH = lastPlot.y - firstPlot.y + 108;
 
   // Soft grass wear halo around garden bed
   ctx.fillStyle = 'rgba(76, 98, 42, 0.20)';
@@ -1051,10 +1104,10 @@ function drawOrganicLotusPond(ctx: CanvasRenderingContext2D, rand: () => number)
   ctx.stroke();
   ctx.restore();
 
-  // 7. Mossy river pebbles scattered naturally along pond bank
+  // 7. Mossy river pebbles + overhanging shoreline grass tufts for hand-painted bank!
   const stoneCols = ['#b9b09e', '#9f9685', '#c9c1b0', '#8f8b7a'];
-  for (let i = 0; i < 26; i++) {
-    const a = (i / 26) * Math.PI * 2 + rand() * 0.16;
+  for (let i = 0; i < 28; i++) {
+    const a = (i / 28) * Math.PI * 2 + rand() * 0.16;
     if (Math.abs(a) < 0.28 || Math.abs(a - Math.PI * 2) < 0.28) continue; // keep fishing dock bank clean!
     const wob =
       0.96 +
@@ -1071,6 +1124,9 @@ function drawOrganicLotusPond(ctx: CanvasRenderingContext2D, rand: () => number)
     ctx.ellipse(sx, sy, 5 + rand() * 7, 3.2 + rand() * 4, rand() * Math.PI, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    if (rand() > 0.56) {
+      drawMiniGrassTuft(ctx, sx + Math.cos(a) * 14, sy + Math.sin(a) * 10, 0.78, rand);
+    }
   }
 
   // 8. Soft contact shadow in water beneath fishing dock
@@ -1353,14 +1409,25 @@ function drawTinyFlower(ctx: CanvasRenderingContext2D, x: number, y: number, col
  * Generates cozy wooden cottage interior floor & walls texture.
  */
 export function buildHouseInteriorTexture(scene: Phaser.Scene): string {
-  const key = 'tg_house_interior';
+  const key = 'tg_house_interior_v2';
   if (scene.textures.exists(key)) return key;
 
   const tex = scene.textures.createCanvas(key, HOUSE_WIDTH, HOUSE_HEIGHT);
   if (!tex) return key;
   const ctx = tex.context;
 
-  ctx.fillStyle = '#33242b';
+  // Deterministic seed for wood knots & woven rug grain
+  let hSeed = 4073;
+  const rand = () => {
+    hSeed = (hSeed * 16807) % 2147483647;
+    return (hSeed - 1) / 2147483646;
+  };
+
+  // Warm cozy dusk outer frame backdrop
+  const outerBg = ctx.createRadialGradient(HOUSE_WIDTH * 0.5, HOUSE_HEIGHT * 0.48, 220, HOUSE_WIDTH * 0.5, HOUSE_HEIGHT * 0.5, 680);
+  outerBg.addColorStop(0, '#4a3538');
+  outerBg.addColorStop(1, '#2b1e23');
+  ctx.fillStyle = outerBg;
   ctx.fillRect(0, 0, HOUSE_WIDTH, HOUSE_HEIGHT);
 
   const rX = 72;
@@ -1368,94 +1435,198 @@ export function buildHouseInteriorTexture(scene: Phaser.Scene): string {
   const rW = HOUSE_WIDTH - 144;
   const rH = HOUSE_HEIGHT - 120;
 
+  // Soft outer drop shadow framing the cottage room
+  ctx.fillStyle = 'rgba(18, 10, 14, 0.45)';
+  roundRect(ctx, rX - 6, rY + 8, rW + 20, rH + 14, 24);
+  ctx.fill();
+
+  // Warm cream plaster back wall with subtle vertical sunlight gradient
   const wallH = 148;
   const wallGrad = ctx.createLinearGradient(0, rY, 0, rY + wallH);
-  wallGrad.addColorStop(0, '#fff3e2');
-  wallGrad.addColorStop(1, '#f4dec3');
+  wallGrad.addColorStop(0, '#fff2df');
+  wallGrad.addColorStop(0.65, '#f6e1c6');
+  wallGrad.addColorStop(1, '#e8caa8');
   ctx.fillStyle = wallGrad;
   roundRect(ctx, rX, rY, rW, wallH + 20, 18);
   ctx.fill();
 
-  ctx.fillStyle = '#cfa780';
-  ctx.fillRect(rX, rY + wallH - 36, rW, 38);
-  ctx.strokeStyle = '#9c714d';
+  // Delicate cream wallpaper botanical stripe wash
+  ctx.fillStyle = 'rgba(222, 186, 152, 0.14)';
+  for (let wx = rX + 20; wx < rX + rW - 10; wx += 44) {
+    ctx.fillRect(wx, rY + 8, 16, wallH - 44);
+  }
+
+  // Timber wainscoting paneling with subtle plank seams
+  ctx.fillStyle = '#cca278';
+  ctx.fillRect(rX, rY + wallH - 40, rW, 42);
+  ctx.fillStyle = 'rgba(248, 224, 192, 0.32)';
+  ctx.fillRect(rX, rY + wallH - 40, rW, 5);
+  ctx.strokeStyle = 'rgba(128, 86, 52, 0.25)';
+  ctx.lineWidth = 2;
+  for (let px = rX + 28; px < rX + rW; px += 46) {
+    ctx.beginPath();
+    ctx.moveTo(px, rY + wallH - 36);
+    ctx.lineTo(px, rY + wallH);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = '#926744';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(rX, rY + wallH - 36);
-  ctx.lineTo(rX + rW, rY + wallH - 36);
+  ctx.moveTo(rX, rY + wallH - 40);
+  ctx.lineTo(rX + rW, rY + wallH - 40);
   ctx.moveTo(rX, rY + wallH);
   ctx.lineTo(rX + rW, rY + wallH);
   ctx.stroke();
 
   const drawWindow = (wx: number, wy: number) => {
-    ctx.fillStyle = '#a4dcf5';
+    // Window frame outer soft shadow
+    ctx.fillStyle = 'rgba(104, 72, 48, 0.20)';
+    roundRect(ctx, wx + 2, wy + 5, 112, 74, 12);
+    ctx.fill();
+    // Morning sky gradient
+    const sky = ctx.createLinearGradient(wx, wy, wx, wy + 72);
+    sky.addColorStop(0, '#8ad0f0');
+    sky.addColorStop(0.7, '#c7ecfb');
+    sky.addColorStop(1, '#e8f7e4');
+    ctx.fillStyle = sky;
     roundRect(ctx, wx, wy, 108, 72, 12);
     ctx.fill();
-    ctx.fillStyle = 'rgba(255, 250, 224, 0.55)';
+    // Soft puffy cloud peeking outside
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.beginPath();
+    ctx.arc(wx + 32, wy + 24, 11, 0, Math.PI * 2);
+    ctx.arc(wx + 44, wy + 22, 13, 0, Math.PI * 2);
+    ctx.arc(wx + 56, wy + 25, 10, 0, Math.PI * 2);
+    ctx.fill();
+    // Window sill glass sheen
+    ctx.fillStyle = 'rgba(255, 250, 224, 0.45)';
     ctx.beginPath();
     ctx.moveTo(wx + 8, wy + 8);
-    ctx.lineTo(wx + 48, wy + 8);
-    ctx.lineTo(wx + 22, wy + 64);
+    ctx.lineTo(wx + 46, wy + 8);
+    ctx.lineTo(wx + 20, wy + 64);
     ctx.lineTo(wx + 8, wy + 64);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = '#8e6243';
-    ctx.lineWidth = 7;
+    // Timber mullions
+    ctx.strokeStyle = '#85593b';
+    ctx.lineWidth = 6.5;
     roundRect(ctx, wx, wy, 108, 72, 12);
     ctx.stroke();
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 3.5;
     ctx.beginPath();
     ctx.moveTo(wx + 54, wy);
     ctx.lineTo(wx + 54, wy + 72);
     ctx.moveTo(wx, wy + 36);
     ctx.lineTo(wx + 108, wy + 36);
     ctx.stroke();
-    ctx.fillStyle = '#f8c8d4';
+    // Window sill ledge
+    ctx.fillStyle = '#c89668';
+    ctx.strokeStyle = '#7c5234';
+    ctx.lineWidth = 2;
+    roundRect(ctx, wx - 6, wy + 70, 120, 10, 4);
+    ctx.fill();
+    ctx.stroke();
+    // Soft linen pastel curtains with warm fold shadows
+    const cGrad = ctx.createLinearGradient(wx - 10, wy, wx + 22, wy);
+    cGrad.addColorStop(0, '#e8aebf');
+    cGrad.addColorStop(0.55, '#f9cdd9');
+    cGrad.addColorStop(1, '#efb7c8');
+    ctx.fillStyle = cGrad;
     ctx.beginPath();
-    ctx.moveTo(wx - 6, wy - 4);
+    ctx.moveTo(wx - 8, wy - 4);
     ctx.lineTo(wx + 22, wy - 4);
     ctx.quadraticCurveTo(wx + 8, wy + 40, wx + 18, wy + 78);
     ctx.lineTo(wx - 10, wy + 78);
     ctx.closePath();
     ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(wx + 114, wy - 4);
+    ctx.moveTo(wx + 116, wy - 4);
     ctx.lineTo(wx + 86, wy - 4);
     ctx.quadraticCurveTo(wx + 100, wy + 40, wx + 90, wy + 78);
     ctx.lineTo(wx + 118, wy + 78);
     ctx.closePath();
     ctx.fill();
+    // Wooden curtain rod
+    ctx.strokeStyle = '#754b2e';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(wx - 16, wy - 4);
+    ctx.lineTo(wx + 124, wy - 4);
+    ctx.stroke();
   };
   drawWindow(280, rY + 26);
   drawWindow(640, rY + 26);
 
+  // Cute framed love art + flanking tiny botanical shelf frame
+  ctx.fillStyle = 'rgba(104, 72, 48, 0.22)';
+  roundRect(ctx, 488, rY + 38, 68, 56, 8);
+  ctx.fill();
   ctx.fillStyle = '#fff9f2';
   ctx.strokeStyle = '#8e6243';
-  ctx.lineWidth = 5;
+  ctx.lineWidth = 4.5;
   roundRect(ctx, 486, rY + 34, 68, 56, 8);
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = '#f07c9b';
   drawHeart(ctx, 520, rY + 66, 16);
 
+  // Small cozy wooden wall shelf right of wardrobe spot
+  ctx.fillStyle = '#b48052';
+  roundRect(ctx, 818, rY + 64, 78, 8, 3);
+  ctx.fill();
+  // Little trailing pothos pot on wall shelf
+  ctx.fillStyle = '#d98c6c';
+  roundRect(ctx, 834, rY + 48, 18, 16, 3);
+  ctx.fill();
+  ctx.fillStyle = '#6da856';
+  ctx.beginPath();
+  ctx.arc(843, rY + 44, 10, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(834, rY + 52, 5, 0, Math.PI * 2);
+  ctx.fill();
+  // Little framed leaf photo
+  ctx.fillStyle = '#fff8ee';
+  ctx.strokeStyle = '#8c6244';
+  ctx.lineWidth = 2.5;
+  roundRect(ctx, 862, rY + 38, 22, 26, 3);
+  ctx.fill();
+  ctx.stroke();
+
+  // Warm honey-oak wooden floor with plank grain, knots & beveled joints
   const floorY = rY + wallH;
   const floorH = rH - wallH;
-  ctx.fillStyle = '#d9b186';
+  ctx.fillStyle = '#d8ae82';
   ctx.fillRect(rX, floorY, rW, floorH);
 
   const plankH = 38;
+  const plankShades = ['#ddb589', '#d2a679', '#e2bc91', '#cfa173'];
   for (let row = 0; row * plankH < floorH; row++) {
     const py = floorY + row * plankH;
-    ctx.fillStyle = row % 2 === 0 ? '#dfb88d' : '#d5aa7e';
-    ctx.fillRect(rX, py, rW, plankH);
-    ctx.strokeStyle = 'rgba(130, 88, 54, 0.28)';
-    ctx.lineWidth = 2;
+    const hClip = Math.min(plankH, floorY + floorH - py);
+    ctx.fillStyle = plankShades[row % plankShades.length]!;
+    ctx.fillRect(rX, py, rW, hClip);
+    // Subtle wood grain waves per plank
+    ctx.strokeStyle = 'rgba(138, 92, 52, 0.14)';
+    ctx.lineWidth = 1.2;
+    for (let g = 0; g < 2; g++) {
+      const gy = py + 11 + g * 14;
+      if (gy >= floorY + floorH - 2) continue;
+      ctx.beginPath();
+      ctx.moveTo(rX, gy);
+      ctx.quadraticCurveTo(rX + rW * 0.35, gy + (rand() - 0.5) * 6, rX + rW, gy + (rand() - 0.5) * 3);
+      ctx.stroke();
+    }
+    // Horizontal plank bevel seam
+    ctx.strokeStyle = 'rgba(116, 76, 44, 0.28)';
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.moveTo(rX, py);
     ctx.lineTo(rX + rW, py);
     ctx.stroke();
-    const offset = (row % 2) * 80;
-    for (let px = rX + offset; px < rX + rW; px += 160) {
+    // Staggered vertical plank joints
+    const offset = (row % 2) * 84 + ((row % 3) * 28);
+    for (let px = rX + offset; px < rX + rW; px += 176) {
       ctx.beginPath();
       ctx.moveTo(px, py);
       ctx.lineTo(px, Math.min(py + plankH, floorY + floorH));
@@ -1463,49 +1634,132 @@ export function buildHouseInteriorTexture(scene: Phaser.Scene): string {
     }
   }
 
+  // Cozy wall-to-floor ambient occlusion shadow along back wall & corners
+  const floorWallAO = ctx.createLinearGradient(0, floorY, 0, floorY + 34);
+  floorWallAO.addColorStop(0, 'rgba(72, 46, 26, 0.26)');
+  floorWallAO.addColorStop(1, 'rgba(72, 46, 26, 0)');
+  ctx.fillStyle = floorWallAO;
+  ctx.fillRect(rX, floorY, rW, 34);
+
+  // Checkered sage-cream kitchen ceramic tiles with delicate grout lines
   const kW = 285,
     kH = 148,
     tile = 32;
   for (let ty = 0; ty < kH; ty += tile) {
     for (let tx = 0; tx < kW; tx += tile) {
       const even = (tx / tile + ty / tile) % 2 === 0;
-      ctx.fillStyle = even ? '#f8f3eb' : '#d4eadf';
+      ctx.fillStyle = even ? '#f8f2e6' : '#cbe4d8';
       ctx.fillRect(rX + tx, floorY + ty, Math.min(tile, kW - tx), Math.min(tile, kH - ty));
     }
   }
-  ctx.strokeStyle = '#a38162';
+  ctx.strokeStyle = 'rgba(130, 108, 86, 0.22)';
+  ctx.lineWidth = 1;
+  for (let tx = 0; tx <= kW; tx += tile) {
+    ctx.beginPath();
+    ctx.moveTo(rX + tx, floorY);
+    ctx.lineTo(rX + tx, floorY + kH);
+    ctx.stroke();
+  }
+  for (let ty = 0; ty <= kH; ty += tile) {
+    ctx.beginPath();
+    ctx.moveTo(rX, floorY + ty);
+    ctx.lineTo(rX + kW, floorY + ty);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = '#9c7858';
   ctx.lineWidth = 3;
   ctx.strokeRect(rX, floorY, kW, kH);
 
+  // Soft woven living-room oval rug (rich textured threads, stitched border, NO flat blob!)
   ctx.save();
-  ctx.fillStyle = '#fae1e8';
-  ctx.strokeStyle = '#ee9eb5';
-  ctx.lineWidth = 6;
+  ctx.fillStyle = 'rgba(78, 52, 34, 0.14)';
+  ctx.beginPath();
+  ctx.ellipse(328, 485, 152, 96, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const lRug = ctx.createRadialGradient(318, 466, 18, 325, 480, 154);
+  lRug.addColorStop(0, '#fdf0f3');
+  lRug.addColorStop(0.75, '#f6dce4');
+  lRug.addColorStop(1, '#ecc6d2');
+  ctx.fillStyle = lRug;
+  ctx.strokeStyle = '#dca2b5';
+  ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.ellipse(325, 480, 150, 95, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = '#f5bccd';
-  drawHeart(ctx, 325, 488, 28);
+  // Stitched inner braided ring
+  ctx.strokeStyle = 'rgba(222, 134, 160, 0.55)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([7, 5]);
+  ctx.beginPath();
+  ctx.ellipse(325, 480, 134, 82, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(236, 168, 188, 0.55)';
+  drawHeart(ctx, 325, 488, 24);
   ctx.restore();
 
+  // Warm woven bedroom area rug with cute cream fringe tassels!
   ctx.save();
-  ctx.fillStyle = '#f1ebf7';
-  ctx.strokeStyle = '#cbbbe0';
-  ctx.lineWidth = 5;
-  roundRect(ctx, 645, 290, 270, 180, 26);
+  ctx.fillStyle = 'rgba(78, 52, 34, 0.14)';
+  roundRect(ctx, 648, 294, 270, 182, 24);
+  ctx.fill();
+  const bRug = ctx.createLinearGradient(645, 290, 915, 470);
+  bRug.addColorStop(0, '#f4eff9');
+  bRug.addColorStop(1, '#e6dbf2');
+  ctx.fillStyle = bRug;
+  ctx.strokeStyle = '#c5b1dc';
+  ctx.lineWidth = 3.5;
+  roundRect(ctx, 645, 290, 270, 180, 24);
   ctx.fill();
   ctx.stroke();
+  ctx.strokeStyle = 'rgba(176, 152, 204, 0.52)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 5]);
+  roundRect(ctx, 661, 304, 238, 152, 16);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // Subtle cream fringe tassels on left & right edges
+  ctx.strokeStyle = '#f5eadc';
+  ctx.lineWidth = 3;
+  for (let ty = 314; ty <= 448; ty += 12) {
+    ctx.beginPath();
+    ctx.moveTo(645, ty);
+    ctx.lineTo(634, ty);
+    ctx.moveTo(915, ty);
+    ctx.lineTo(926, ty);
+    ctx.stroke();
+  }
   ctx.restore();
 
-  ctx.strokeStyle = '#6f4b37';
+  // Warm diagonal morning sunbeams streaming through BOTH windows onto the oak floor!
+  ctx.save();
+  for (const wx of [280, 640]) {
+    const beam = ctx.createLinearGradient(wx + 20, rY + 95, wx + 185, floorY + 260);
+    beam.addColorStop(0, 'rgba(255, 248, 204, 0.24)');
+    beam.addColorStop(0.55, 'rgba(255, 248, 204, 0.11)');
+    beam.addColorStop(1, 'rgba(255, 248, 204, 0)');
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(wx + 4, floorY);
+    ctx.lineTo(wx + 108, floorY);
+    ctx.lineTo(wx + 218, floorY + 275);
+    ctx.lineTo(wx + 92, floorY + 275);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Outer carved timber wall frame
+  ctx.strokeStyle = '#684430';
   ctx.lineWidth = 14;
   roundRect(ctx, rX, rY, rW, rH, 20);
   ctx.stroke();
 
-  ctx.fillStyle = '#f2caa2';
+  // Door threshold step at bottom center
+  ctx.fillStyle = '#e8be92';
   ctx.fillRect(468, rY + rH - 12, 104, 24);
-  ctx.strokeStyle = '#6f4b37';
+  ctx.strokeStyle = '#684430';
   ctx.lineWidth = 4;
   ctx.strokeRect(468, rY + rH - 12, 104, 24);
 

@@ -210,6 +210,7 @@ export class YardScene extends Phaser.Scene {
   private ambientBird: Phaser.GameObjects.Image | null = null;
   private birdCooldownMs = 4500;
   private oakLeafTimer = 0;
+  private cottageSmokeTimer = 0;
   private foregroundBoughs: Phaser.GameObjects.Image[] = [];
   private orderBoardBadge: Phaser.GameObjects.Text | null = null;
   private wasdKeys: {
@@ -314,14 +315,14 @@ export class YardScene extends Phaser.Scene {
     // 7. Build initial navigation colliders (updated dynamically when worldBuildings hydrate/move!)
     this.rebuildFencesAndColliders();
 
-    // 8. Setup camera bounds & cozy initial framing
+    // 8. Setup camera bounds & harmonious cozy initial framing (shows cottage, pets, fountain, pens & pond!)
     const cam = this.cameras.main;
     cam.setBounds(0, 0, YARD_WIDTH, YARD_HEIGHT);
     this.updateResponsiveZoomBounds();
     cam.setZoom(this.getIdealZoom());
     const isPortrait = this.scale.height > this.scale.width;
-    const initMidX = isPortrait ? 860 : 1200;
-    const initMidY = isPortrait ? 780 : 860;
+    const initMidX = isPortrait ? 780 : 1090;
+    const initMidY = isPortrait ? 740 : 760;
     cam.centerOn(initMidX, initMidY);
     this.lastCamMid = { x: initMidX, y: initMidY };
     this.lastViewportSize = { width: this.scale.width, height: this.scale.height };
@@ -564,6 +565,7 @@ export class YardScene extends Phaser.Scene {
       market_stall: { text: '🛒 Cửa hàng', ox: 0, oy: -140 },
       order_board: { text: '📋 Đơn hàng', ox: 0, oy: -148 },
       farm_tool_station: { text: '🧰 Dụng cụ', ox: 0, oy: -134 },
+      farm_storage: { text: '🌾 Silo', ox: 0, oy: -82 },
       barn_storage: { text: '🏚️ Kho Barn', ox: 0, oy: -190 },
     };
     const lbl = labelMap[def.id];
@@ -573,9 +575,9 @@ export class YardScene extends Phaser.Scene {
           fontFamily: 'Nunito, sans-serif',
           fontSize: '11px',
           fontStyle: 'bold',
-          color: '#5a3642',
-          backgroundColor: 'rgba(255, 250, 244, 0.92)',
-          padding: { x: 8, y: 2 },
+          color: '#4e3326',
+          backgroundColor: 'rgba(255, 249, 238, 0.88)',
+          padding: { x: 7, y: 2 },
         })
         .setOrigin(0.5, 0.5)
         .setDepth(def.y + 30);
@@ -597,6 +599,13 @@ export class YardScene extends Phaser.Scene {
     }
 
     img.setInteractive({ useHandCursor: true });
+    img.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OVER, () => {
+      if (this.placement || this.buildEditMode || this.activeTool !== 'select') return;
+      img.setTint(0xfff4df);
+    });
+    img.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, () => {
+      img.clearTint();
+    });
     img.on(
       Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
       (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
@@ -774,6 +783,21 @@ export class YardScene extends Phaser.Scene {
 
     // Hit area on sprite (and full pen bounds in edit mode)
     sprite.setInteractive({ useHandCursor: true });
+    sprite.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OVER, () => {
+      if (this.placement || this.activeTool !== 'select' && !this.buildEditMode) return;
+      if (item.category === 'factory') {
+        const st = this.latestSnapshot?.factories?.find((x) => x.id === item.buildingKey);
+        if (!st?.isBuilt) return;
+      }
+      sprite.setTint(0xfff4df);
+    });
+    sprite.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, () => {
+      if (item.category === 'factory') {
+        const st = this.latestSnapshot?.factories?.find((x) => x.id === item.buildingKey);
+        if (!st?.isBuilt) return;
+      }
+      sprite.clearTint();
+    });
     sprite.on(
       Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
       (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
@@ -936,7 +960,12 @@ export class YardScene extends Phaser.Scene {
 
   private getBuildingSpriteOffsetY(item: WorldBuildingItem, displayHeight: number): number {
     if (item.category === 'pen') {
-      return item.buildingKey === 'sheep_pasture' ? -26 : -18;
+      // Push shelter cleanly toward the rear half of the paddock so animals & drops roam in front unobstructed
+      return item.buildingKey === 'sheep_pasture'
+        ? -40
+        : item.buildingKey === 'chicken_coop'
+          ? -38
+          : -36;
     }
     const rot = normalizeRotation(item.rotation);
     if (rot === 90 || rot === 270) return 0;
@@ -1250,9 +1279,14 @@ export class YardScene extends Phaser.Scene {
 
   private randomPointInPen(penId: PenId): { x: number; y: number } {
     const b = this.getPenBounds(penId);
+    // Strictly keep animals in the open front meadow lane so they NEVER overlap the barn/coop roof or door
+    const leftPad = 68;
+    const rightPad = 42;
+    const frontTop = b.y + Math.round(b.h * 0.62);
+    const frontBot = b.y + b.h - 22;
     return {
-      x: b.x + 42 + Math.random() * Math.max(20, b.w - 84),
-      y: b.y + 62 + Math.random() * Math.max(20, b.h - 88),
+      x: b.x + leftPad + Math.random() * Math.max(24, b.w - leftPad - rightPad),
+      y: frontTop + Math.random() * Math.max(18, frontBot - frontTop),
     };
   }
 
@@ -1276,6 +1310,13 @@ export class YardScene extends Phaser.Scene {
       .setScale(0.68)
       .setDepth(DELIVERY_TRUCK_SPOT.y);
     this.deliveryTruck.setInteractive({ useHandCursor: true });
+    this.deliveryTruck.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OVER, () => {
+      if (this.placement || this.buildEditMode) return;
+      this.deliveryTruck?.setTint(0xfff4df);
+    });
+    this.deliveryTruck.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, () => {
+      this.deliveryTruck?.clearTint();
+    });
     this.deliveryTruck.on(
       Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
       (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
@@ -1511,6 +1552,13 @@ export class YardScene extends Phaser.Scene {
       });
       badge.setOrigin(0.5, 0.5).setDepth(coord.y + 10).setVisible(false);
 
+      soil.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OVER, () => {
+        if (this.placement || this.buildEditMode) return;
+        soil.setTint(0xfff2d8);
+      });
+      soil.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, () => {
+        soil.clearTint();
+      });
       soil.on(
         Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
         (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
@@ -1649,7 +1697,8 @@ export class YardScene extends Phaser.Scene {
           soundEngine.playHarvest();
           const texKey = CROP_TEX_MAP[plot.crop_id] ?? 'crop_strawberry';
           this.spawnSparkleAt(coord.x, coord.y - 18);
-          this.spawnFlyingItemToCrate(coord.x, coord.y, texKey, '+2');
+          const cropDefH = snap.crops.find((c) => c.id === plot.crop_id);
+          this.spawnFlyingItemToCrate(coord.x, coord.y, texKey, `+${cropDefH?.yield_min ?? 2}`);
           engineEvents.emit('plot:interactRequest', {
             plotId: plot.id,
             action: 'harvest',
@@ -1985,7 +2034,8 @@ export class YardScene extends Phaser.Scene {
 
     this.input.on(
       Phaser.Input.Events.POINTER_WHEEL,
-      (_pointer: Phaser.Input.Pointer, _over: Phaser.GameObjects.GameObject[], _dx: number, dy: number) => {
+      (pointer: Phaser.Input.Pointer, _over: Phaser.GameObjects.GameObject[], _dx: number, dy: number) => {
+        if (this.isPointerOverHud(pointer)) return;
         const cam = this.cameras.main;
         cam.setZoom(Phaser.Math.Clamp(cam.zoom - dy * 0.0011, this.minZoom, this.maxZoom));
       }
@@ -2018,18 +2068,31 @@ export class YardScene extends Phaser.Scene {
         this.activeTool = tool;
         if (cropId) this.selectedSeedCropId = cropId;
         this.brushCursor?.setVisible(tool !== 'select' && tool !== 'build_edit');
+        const getCropCenter = () => {
+          const first = FARM_PLOT_COORDS[0]!;
+          const last = FARM_PLOT_COORDS[FARM_PLOT_COORDS.length - 1]!;
+          return { x: (first.x + last.x) * 0.5, y: (first.y + last.y) * 0.5 };
+        };
         if (tool === 'seed') {
+          const c = getCropCenter();
           this.brushCursor?.setFillStyle(0x7ccf6e, 0.22).setStrokeStyle(2.5, 0x3b8c42, 0.9);
-          this.cameras.main.pan(1390, 1080, 320, 'Sine.easeOut', true);
+          this.cameras.main.pan(c.x, c.y, 320, 'Sine.easeOut', true);
         } else if (tool === 'harvest') {
+          const c = getCropCenter();
           this.brushCursor?.setFillStyle(0xf5c542, 0.24).setStrokeStyle(2.5, 0xd48e1a, 0.9);
-          this.cameras.main.pan(1390, 1080, 320, 'Sine.easeOut', true);
+          this.cameras.main.pan(c.x, c.y, 320, 'Sine.easeOut', true);
         } else if (tool === 'water') {
+          const c = getCropCenter();
           this.brushCursor?.setFillStyle(0x63c0e6, 0.24).setStrokeStyle(2.5, 0x2c83ad, 0.9);
-          this.cameras.main.pan(1390, 1080, 320, 'Sine.easeOut', true);
-        } else if (tool === 'feed_poultry' || tool === 'feed_cattle') {
+          this.cameras.main.pan(c.x, c.y, 320, 'Sine.easeOut', true);
+        } else if (tool === 'feed_poultry') {
           this.brushCursor?.setFillStyle(0xf2a65a, 0.24).setStrokeStyle(2.5, 0xc76d1e, 0.9);
-          this.cameras.main.pan(1450, 390, 340, 'Sine.easeOut', true);
+          const b = this.getPenBounds('chicken_coop');
+          this.cameras.main.pan(b.x + b.w * 0.5, b.y + b.h * 0.5, 340, 'Sine.easeOut', true);
+        } else if (tool === 'feed_cattle') {
+          this.brushCursor?.setFillStyle(0xf2a65a, 0.24).setStrokeStyle(2.5, 0xc76d1e, 0.9);
+          const b = this.getPenBounds('cow_pasture');
+          this.cameras.main.pan(b.x + b.w * 0.5, b.y + b.h * 0.5, 340, 'Sine.easeOut', true);
         } else if (tool === 'collect_egg') {
           this.brushCursor?.setFillStyle(0xf7dc6f, 0.24).setStrokeStyle(2.5, 0xb7950b, 0.9);
           const b = this.getPenBounds('chicken_coop');
@@ -2387,6 +2450,8 @@ export class YardScene extends Phaser.Scene {
     vis.plotId = plot.id;
 
     if (!plot.is_unlocked) {
+      this.tweens.killTweensOf(vis.crop);
+      vis.crop.setAngle(0);
       vis.soil.setTexture(this.textures.exists('tg_plot_locked') ? 'tg_plot_locked' : 'plot_locked');
       vis.crop.setVisible(false);
       vis.badge.setText('Mở khóa');
@@ -2406,6 +2471,8 @@ export class YardScene extends Phaser.Scene {
     );
 
     if (!plot.crop_id) {
+      this.tweens.killTweensOf(vis.crop);
+      vis.crop.setAngle(0);
       vis.crop.setVisible(false);
       vis.badge.setVisible(false);
       return;
@@ -2421,16 +2488,28 @@ export class YardScene extends Phaser.Scene {
       const candidate = CROP_TEX_MAP[plot.crop_id] ?? 'crop_strawberry';
       const texKey = this.textures.exists(candidate) ? candidate : 'crop_strawberry';
       vis.crop.setTexture(texKey).setScale(0.95);
+      if (!this.tweens.isTweening(vis.crop)) {
+        this.tweens.add({
+          targets: vis.crop,
+          angle: { from: -2.8, to: 2.8 },
+          duration: 1300 + (plot.plot_index % 4) * 180,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
       vis.badge.setText('Thu hoạch!');
       vis.badge.setStyle({ backgroundColor: 'rgba(229, 94, 130, 0.94)' });
       vis.badge.setVisible(true);
     } else if (progress < 0.42) {
-      vis.crop.setTexture('crop_sprout').setScale(0.88);
+      this.tweens.killTweensOf(vis.crop);
+      vis.crop.setAngle(0).setTexture('crop_sprout').setScale(0.88);
       vis.badge.setText(formatCountdown(rem));
       vis.badge.setStyle({ backgroundColor: 'rgba(92, 166, 116, 0.9)' });
       vis.badge.setVisible(true);
     } else {
-      vis.crop.setTexture('crop_growing').setScale(0.94);
+      this.tweens.killTweensOf(vis.crop);
+      vis.crop.setAngle(0).setTexture('crop_growing').setScale(0.94);
       vis.badge.setText(formatCountdown(rem));
       vis.badge.setStyle({ backgroundColor: 'rgba(78, 156, 100, 0.94)' });
       vis.badge.setVisible(true);
@@ -2494,6 +2573,13 @@ export class YardScene extends Phaser.Scene {
       const sprite = this.add.image(pt.x, pt.y, texKey).setOrigin(0.5, 0.92).setScale(scaleMap[a.species] ?? 0.8);
       sprite.setDepth(pt.y);
       sprite.setInteractive({ useHandCursor: true });
+      sprite.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OVER, () => {
+        if (this.placement || this.buildEditMode || this.activeTool !== 'select') return;
+        sprite.setTint(0xfff4df);
+      });
+      sprite.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, () => {
+        sprite.clearTint();
+      });
 
       const badge = this.add
         .text(pt.x, pt.y - 46, rem === 0 ? 'Thu hoạch!' : 'Đói • Cho ăn', {
@@ -2598,10 +2684,10 @@ export class YardScene extends Phaser.Scene {
       hash ^= seedStr.charCodeAt(i);
       hash = Math.imul(hash, 16777619);
     }
-    const minX = b.x + 56;
-    const maxX = b.x + b.w - 36;
-    const minY = b.y + Math.max(70, b.h * 0.5);
-    const maxY = b.y + b.h - 24;
+    const minX = b.x + 76;
+    const maxX = b.x + b.w - 30;
+    const minY = b.y + Math.round(b.h * 0.68);
+    const maxY = b.y + b.h - 18;
     const spanX = Math.max(30, maxX - minX);
     const spanY = Math.max(24, maxY - minY);
 
@@ -3411,8 +3497,14 @@ export class YardScene extends Phaser.Scene {
       }
       soundEngine.playHarvest();
       const texKey = CROP_TEX_MAP[plot.crop_id] ?? 'crop_strawberry';
+      const cropDefH = this.latestSnapshot?.crops?.find((c) => c.id === plot.crop_id);
       this.spawnSparkleAt(FARM_PLOT_COORDS[plotIndex]!.x, FARM_PLOT_COORDS[plotIndex]!.y - 18);
-      this.spawnFlyingItemToCrate(FARM_PLOT_COORDS[plotIndex]!.x, FARM_PLOT_COORDS[plotIndex]!.y, texKey, '+2');
+      this.spawnFlyingItemToCrate(
+        FARM_PLOT_COORDS[plotIndex]!.x,
+        FARM_PLOT_COORDS[plotIndex]!.y,
+        texKey,
+        `+${cropDefH?.yield_min ?? 2}`
+      );
       engineEvents.emit('plot:interactRequest', { plotId: plot.id, action: 'harvest', plotIndex });
       return;
     }
@@ -3593,7 +3685,7 @@ export class YardScene extends Phaser.Scene {
 
   private getIdealZoom(): number {
     const isPortrait = this.scale.height > this.scale.width;
-    return Phaser.Math.Clamp(isPortrait ? 0.62 : 0.72, this.minZoom, this.maxZoom);
+    return Phaser.Math.Clamp(isPortrait ? 0.58 : 0.65, this.minZoom, this.maxZoom);
   }
 
   private onResize(): void {
@@ -3674,12 +3766,19 @@ export class YardScene extends Phaser.Scene {
     }
     if (this.rippleGraphics) {
       this.rippleGraphics.clear();
-      const phase = (time * 0.0011) % 1;
+      const phase = (time * 0.00105) % 1;
       this.rippleGraphics.lineStyle(2, 0xffffff, (1 - phase) * 0.36);
       this.rippleGraphics.strokeEllipse(pCx - 48, pCy - 18, 36 + phase * 68, 16 + phase * 28);
       const phase2 = (phase + 0.5) % 1;
       this.rippleGraphics.lineStyle(2, 0xffffff, (1 - phase2) * 0.32);
       this.rippleGraphics.strokeEllipse(pCx + 28, pCy + 26, 28 + phase2 * 52, 12 + phase2 * 22);
+      // Soft sparkling morning sunlight glints drifting across water
+      const shimmer = 0.25 + Math.abs(Math.sin(time * 0.0022)) * 0.38;
+      this.rippleGraphics.lineStyle(2.4, 0xfff8dc, shimmer);
+      this.rippleGraphics.lineBetween(pCx - 88, pCy - 52, pCx - 58, pCy - 52);
+      const shimmer2 = 0.2 + Math.abs(Math.cos(time * 0.0019 + 1.1)) * 0.34;
+      this.rippleGraphics.lineStyle(2, 0xfff8dc, shimmer2);
+      this.rippleGraphics.lineBetween(pCx + 4, pCy - 14, pCx + 28, pCy - 14);
     }
 
     // Fishing timers & rod drawing
@@ -3758,8 +3857,14 @@ export class YardScene extends Phaser.Scene {
       }
     }
 
-    // Falling sakura petals, golden oak leaves, butterflies, songbirds & sunlit pollen motes
+    // Falling sakura petals, golden oak leaves, cottage chimney smoke, butterflies & songbirds
     if (!this.lowPerfMode) {
+      this.cottageSmokeTimer += delta;
+      if (this.cottageSmokeTimer > 1250) {
+        this.cottageSmokeTimer = 0;
+        // Cozy gentle smoke curling from main cottage chimney
+        this.spawnChimneySmoke(568, 124);
+      }
       this.petalTimer += delta;
       if (this.petalTimer > 1700) {
         this.petalTimer = 0;

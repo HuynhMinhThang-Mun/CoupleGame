@@ -2020,7 +2020,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                     className={`shrink-0 ${
                       isCompactLandscape ? 'min-h-[34px] px-2' : 'min-h-[36px] px-2 sm:px-2.5'
                     } rounded-full bg-[#fdf1e8]/96 border border-[#e8bfa0] shadow-sm text-xs font-extrabold text-[#824424] flex items-center gap-1 whitespace-nowrap active:scale-95 transition-transform`}
-                    title="Quản lý & nâng cấp Silo / Kho Nông Trại"
+                    title={`Silo: ${storageSummary.siloUsed}/${storageSummary.siloCapacity} • Kho Barn: ${storageSummary.barnUsed}/${storageSummary.barnCapacity}`}
                   >
                     <span>🏚️</span>
                     {showDesktopLabels && <span>Kho</span>}
@@ -2279,7 +2279,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
             <div className="flex justify-center pointer-events-none">
               <div
                 {...stopCanvasEvent}
-                className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 px-3 py-1.5 rounded-2xl bg-[#fffaf5]/96 border-2 border-[#5ca674] shadow-xl anim-pop max-w-full"
+                className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 px-3 py-1.5 rounded-2xl bg-[#fffaf5] border-2 border-[#5ca674] shadow-xl max-w-full"
               >
                 <span className="text-[11px] font-black text-[#2e6e44] pr-1">
                   {selectedYardBuilding?.nameVi ?? 'Đặt công trình'}
@@ -2325,9 +2325,9 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
           )}
 
           {/* Demo Toast rendered in-flow beneath top HUD & contextual toolbars (zero overlap!) */}
-          {demoToast && (
+          {demoToast && !placingBuildingId && !(activeScene === 'house' && editHouse && selectedHouseFurn) && (
             <div className="flex justify-center pointer-events-none">
-              <div className="px-3.5 py-1.5 rounded-2xl bg-[#fffaf5]/95 border border-[#f2dce2] shadow-lg text-[11px] sm:text-xs font-extrabold text-[#442c38] max-w-sm text-center anim-pop">
+              <div className="px-3.5 py-1.5 rounded-2xl bg-[#fffaf5]/96 border border-[#f2dce2] shadow-lg text-[11px] sm:text-xs font-extrabold text-[#442c38] max-w-sm text-center">
                 {demoToast}
               </div>
             </div>

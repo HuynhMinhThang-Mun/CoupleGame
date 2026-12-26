@@ -47,8 +47,10 @@ export class PetEntity extends Phaser.GameObjects.Container {
 
   private sprite: Phaser.GameObjects.Sprite;
   private shadow: Phaser.GameObjects.Image;
+  private readonly baseScale: number;
   private readonly shadowBaseSX = 0.56;
   private readonly shadowBaseSY = 0.42;
+  private isSelected = false;
   private nameTag: Phaser.GameObjects.Text;
   private stateBubble: Phaser.GameObjects.Text;
 
@@ -103,9 +105,10 @@ export class PetEntity extends Phaser.GameObjects.Container {
     this.add(this.shadow);
 
     // Animated sprite (160x160 bottom-aligned frames -> shared registry config)
+    this.baseScale = assetEntry.worldScale;
     this.sprite = scene.add.sprite(0, 0, this.sheetKey, assetEntry.thumbnailFrame);
     this.sprite.setOrigin(assetEntry.worldOrigin.x, assetEntry.worldOrigin.y);
-    this.sprite.setScale(assetEntry.worldScale);
+    this.sprite.setScale(this.baseScale);
     this.applyColorVariantTint();
     this.add(this.sprite);
 
@@ -141,6 +144,20 @@ export class PetEntity extends Phaser.GameObjects.Container {
     if (this.input) {
       this.input.cursor = 'pointer';
     }
+    this.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OVER, () => {
+      if (!this.isSelected) {
+        this.nameTag.setStyle({ backgroundColor: 'rgba(255, 240, 246, 0.96)' });
+      }
+      if (this.animState !== 'sad') {
+        this.sprite.setTint(0xfff6e8);
+      }
+    });
+    this.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, () => {
+      this.setSelectedHighlight(this.isSelected);
+      if (this.animState !== 'sad') {
+        this.applyColorVariantTint();
+      }
+    });
     this.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
       const target = (pointer.event as Event | undefined)?.target as Node | null | undefined;
       const canvas = scene.game?.canvas;
@@ -214,6 +231,7 @@ export class PetEntity extends Phaser.GameObjects.Container {
   }
 
   setSelectedHighlight(selected: boolean): void {
+    this.isSelected = selected;
     this.nameTag.setStyle({
       backgroundColor: selected ? 'rgba(255, 224, 234, 0.96)' : 'rgba(255, 250, 245, 0.85)',
       color: selected ? '#c43e65' : '#4a2e39',
@@ -262,7 +280,8 @@ export class PetEntity extends Phaser.GameObjects.Container {
     this.scene.tweens.killTweensOf(this.sprite);
     this.sprite.setY(0);
     this.sprite.setAngle(0);
-    this.sprite.setScale(0.58);
+    const s = this.baseScale;
+    this.sprite.setScale(s);
     this.shadow.setScale(this.shadowBaseSX, this.shadowBaseSY);
 
     const animKey = `${this.sheetKey}_${state}`;
@@ -277,9 +296,9 @@ export class PetEntity extends Phaser.GameObjects.Container {
         this.stateBubble.setVisible(true);
         this.scene.tweens.add({
           targets: this.sprite,
-          scaleY: 0.54,
-          scaleX: 0.60,
-          duration: 1200,
+          scaleY: s * 0.93,
+          scaleX: s * 1.04,
+          duration: 1250,
           yoyo: true,
           repeat: -1,
           ease: 'Sine.easeInOut',
@@ -293,7 +312,8 @@ export class PetEntity extends Phaser.GameObjects.Container {
         soundEngine.playEat();
         this.scene.tweens.add({
           targets: this.sprite,
-          scaleY: 0.53,
+          scaleY: s * 0.91,
+          scaleX: s * 1.04,
           duration: 240,
           yoyo: true,
           repeat: 5,
@@ -332,12 +352,25 @@ export class PetEntity extends Phaser.GameObjects.Container {
         this.emitBurst('heart', 5);
         this.scene.tweens.add({
           targets: this.sprite,
-          scaleX: 0.62,
-          scaleY: 0.54,
-          duration: 220,
+          scaleX: s * 1.07,
+          scaleY: s * 0.93,
+          angle: { from: -3.5, to: 3.5 },
+          duration: 240,
           yoyo: true,
           repeat: 2,
           ease: 'Sine.easeInOut',
+          onComplete: () => {
+            this.sprite.setAngle(0);
+            this.scene.tweens.add({
+              targets: this.sprite,
+              scaleY: s * 0.96,
+              scaleX: s * 1.02,
+              duration: 1050,
+              yoyo: true,
+              repeat: -1,
+              ease: 'Sine.easeInOut',
+            });
+          },
         });
         break;
 
@@ -346,6 +379,14 @@ export class PetEntity extends Phaser.GameObjects.Container {
         this.stateBubble.setStyle({ color: '#6b7e96' });
         this.stateBubble.setVisible(true);
         this.sprite.setTint(0xcad4e4);
+        this.scene.tweens.add({
+          targets: this.sprite,
+          scaleY: s * 0.94,
+          duration: 1500,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
         break;
 
       case 'bathe':
@@ -355,8 +396,8 @@ export class PetEntity extends Phaser.GameObjects.Container {
         this.scene.tweens.add({
           targets: this.sprite,
           angle: { from: -6, to: 6 },
-          scaleX: 0.62,
-          scaleY: 0.56,
+          scaleX: s * 1.06,
+          scaleY: s * 0.95,
           duration: 210,
           yoyo: true,
           repeat: 8,
@@ -370,8 +411,8 @@ export class PetEntity extends Phaser.GameObjects.Container {
         this.stateBubble.setVisible(true);
         this.scene.tweens.add({
           targets: this.sprite,
-          scaleY: 0.57,
-          duration: 900,
+          scaleY: s * 0.96,
+          duration: 950,
           yoyo: true,
           repeat: -1,
           ease: 'Sine.easeInOut',
@@ -381,6 +422,16 @@ export class PetEntity extends Phaser.GameObjects.Container {
       case 'sit':
         this.stateBubble.setVisible(false);
         this.sprite.clearTint();
+        // Gentle calm breathing while sitting
+        this.scene.tweens.add({
+          targets: this.sprite,
+          scaleY: s * 0.96,
+          scaleX: s * 1.02,
+          duration: 1350,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
         break;
 
       case 'walk':
@@ -394,8 +445,9 @@ export class PetEntity extends Phaser.GameObjects.Container {
         this.sprite.clearTint();
         this.scene.tweens.add({
           targets: this.sprite,
-          scaleY: 0.56,
-          duration: 1100,
+          scaleY: s * 0.955,
+          scaleX: s * 1.025,
+          duration: 1150,
           yoyo: true,
           repeat: -1,
           ease: 'Sine.easeInOut',
@@ -457,7 +509,11 @@ export class PetEntity extends Phaser.GameObjects.Container {
       }
 
       this.bouncePhase += delta * (this.speed > 180 ? 0.022 : 0.014);
-      this.sprite.setY(-Math.abs(Math.sin(this.bouncePhase)) * (this.speed > 180 ? 11 : 6));
+      const lift = Math.abs(Math.sin(this.bouncePhase)) * (this.speed > 180 ? 11 : 6);
+      this.sprite.setY(-lift);
+      // Subtle dynamic contact shadow squash matching stride lift
+      const shRatio = Math.max(0.76, 1 - lift * 0.018);
+      this.shadow.setScale(this.shadowBaseSX * shRatio, this.shadowBaseSY * shRatio);
       this.stepSoundTimer += delta;
       if (this.stepSoundTimer > (this.speed > 180 ? 220 : 320)) {
         this.stepSoundTimer = 0;
@@ -470,6 +526,7 @@ export class PetEntity extends Phaser.GameObjects.Container {
         if (this.path.length === 0) {
           this.isMoving = false;
           this.sprite.setY(0);
+          this.shadow.setScale(this.shadowBaseSX, this.shadowBaseSY);
           const pending = this.pendingAction;
           this.pendingAction = null;
           this.isPlayerControlled = false;
