@@ -15,14 +15,13 @@ export function registerEnvironmentTextures(scene: Phaser.Scene): void {
   registerGateLeafTextures(scene);
   registerAmbientLifeTextures(scene);
   registerForegroundBoughTexture(scene);
-  registerWaterSparkleAndFenceShadow(scene);
 }
 
 function registerSoilPlotTextures(scene: Phaser.Scene): void {
   const drawPlot = (key: string, mode: 'dry' | 'wet' | 'locked') => {
     if (scene.textures.exists(key)) return;
-    const w = 112;
-    const h = 82;
+    const w = 104;
+    const h = 76;
     const tex = scene.textures.createCanvas(key, w, h);
     if (!tex) return;
     const ctx = tex.context;
@@ -34,132 +33,114 @@ function registerSoilPlotTextures(scene: Phaser.Scene): void {
       return (s - 1) / 2147483646;
     };
 
-    // Irregular hand-dug rounded patch silhouette (feels like real garden loam, NOT a UI card!)
-    const traceMound = (pad: number, ox = 0, oy = 0) => {
-      const rx = w * 0.5 - 6 + pad;
-      const ry = h * 0.5 - 7 + pad;
-      const cx = w * 0.5 + ox;
-      const cy = h * 0.5 + oy;
-      ctx.beginPath();
-      const k = 0.72;
-      ctx.moveTo(cx - rx + 10, cy - ry);
-      ctx.quadraticCurveTo(cx, cy - ry - 2.2, cx + rx - 10, cy - ry);
-      ctx.bezierCurveTo(cx + rx - 1, cy - ry, cx + rx, cy - ry * k, cx + rx, cy);
-      ctx.bezierCurveTo(cx + rx, cy + ry * k, cx + rx - 1, cy + ry, cx + rx - 10, cy + ry);
-      ctx.quadraticCurveTo(cx, cy + ry + 2.2, cx - rx + 10, cy + ry);
-      ctx.bezierCurveTo(cx - rx + 1, cy + ry, cx - rx, cy + ry * k, cx - rx, cy);
-      ctx.bezierCurveTo(cx - rx, cy - ry * k, cx - rx + 1, cy - ry, cx - rx + 10, cy - ry);
-      ctx.closePath();
-    };
-
-    // Soft ambient SE shadow onto raised bed earth
-    ctx.fillStyle = mode === 'locked' ? 'rgba(66, 56, 40, 0.12)' : 'rgba(60, 38, 20, 0.28)';
-    traceMound(1, 3, 4);
+    // Soft ambient shadow cast slightly SE onto the raised bed earth
+    ctx.fillStyle = mode === 'locked' ? 'rgba(66, 56, 40, 0.14)' : 'rgba(66, 44, 24, 0.24)';
+    roundRect(ctx, 8, 9, w - 12, h - 10, 14);
     ctx.fill();
 
     if (mode === 'locked') {
-      // Soft overgrown fallow patch waiting to be cleared (warm meadow earth blending seamlessly!)
-      ctx.fillStyle = 'rgba(166, 146, 112, 0.44)';
-      traceMound(-1, 0, 0);
+      // Soft overgrown fallow patch waiting to be cleared (blends naturally into garden bed)
+      ctx.fillStyle = 'rgba(176, 152, 118, 0.56)';
+      roundRect(ctx, 6, 6, w - 12, h - 12, 14);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(116, 94, 66, 0.36)';
-      ctx.lineWidth = 1.6;
-      ctx.setLineDash([5, 6]);
-      traceMound(-5, 0, 0);
+      ctx.strokeStyle = 'rgba(124, 102, 74, 0.42)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      roundRect(ctx, 9, 9, w - 18, h - 18, 12);
       ctx.stroke();
       ctx.setLineDash([]);
-      // Soft tufts of clover, tiny weeds & warm pebbles
-      for (let i = 0; i < 16; i++) {
+      // Subtle small mossy weeds & pebbles showing it's untouched earth
+      for (let i = 0; i < 12; i++) {
         const gx = 16 + rand() * (w - 32);
         const gy = 16 + rand() * (h - 32);
-        ctx.fillStyle = rand() > 0.42 ? 'rgba(114, 152, 74, 0.52)' : 'rgba(142, 122, 96, 0.45)';
+        ctx.fillStyle = rand() > 0.45 ? 'rgba(126, 162, 86, 0.45)' : 'rgba(148, 128, 102, 0.45)';
         ctx.beginPath();
-        ctx.ellipse(gx, gy, 3 + rand() * 4, 2 + rand() * 2.2, rand(), 0, Math.PI * 2);
+        ctx.ellipse(gx, gy, 3 + rand() * 3.5, 2 + rand() * 2, rand(), 0, Math.PI * 2);
         ctx.fill();
       }
       tex.refresh();
       return;
     }
 
-    // Outer irregular mounded soil rim (warmer organic hues matching hand-painted crops!)
-    const baseCol = mode === 'wet' ? '#664026' : '#96683e';
-    const topCol = mode === 'wet' ? '#7c5132' : '#b48252';
-    const highlightCol = mode === 'wet' ? '#956848' : '#cda070';
-    const furrowCol = mode === 'wet' ? '#462a16' : '#6c4424';
+    // Outer irregular mounded soil rim
+    const baseCol = mode === 'wet' ? '#6c4529' : '#9c6e44';
+    const topCol = mode === 'wet' ? '#815536' : '#ba8858';
+    const highlightCol = mode === 'wet' ? '#986c4b' : '#cfa070';
+    const furrowCol = mode === 'wet' ? '#4a2d18' : '#734b29';
 
     ctx.fillStyle = baseCol;
-    traceMound(0, 0, 0);
+    roundRect(ctx, 5, 6, w - 10, h - 10, 14);
     ctx.fill();
 
-    // Softly sunlit mound gradient (NW -> SE)
-    const g = ctx.createLinearGradient(10, 8, w - 10, h - 8);
+    // Inner softly shaded soil mound with top-left sunlight gradient
+    const g = ctx.createLinearGradient(8, 6, w - 8, h - 6);
     g.addColorStop(0, highlightCol);
-    g.addColorStop(0.52, topCol);
+    g.addColorStop(0.5, topCol);
     g.addColorStop(1, baseCol);
     ctx.fillStyle = g;
-    traceMound(-4, 0, -1);
+    roundRect(ctx, 9, 9, w - 18, h - 18, 11);
     ctx.fill();
 
-    // 4 soft hand-hoed curved soil furrows with highlight crest + deep trough shadow
+    // Hand-tilled organic soil furrows (4 ridges with top highlight + lower crease)
     for (let r = 0; r < 4; r++) {
-      const fy = 20 + r * 13;
-      const arch = (rand() - 0.5) * 2.8;
+      const fy = 18 + r * 12;
+      // Dark furrow shadow trough
       ctx.strokeStyle = furrowCol;
-      ctx.lineWidth = 4.6;
+      ctx.lineWidth = 4.5;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(16, fy + 2);
-      ctx.quadraticCurveTo(w * 0.5, fy + 1 + arch, w - 16, fy + 2);
+      ctx.quadraticCurveTo(w * 0.5, fy + 1 + (rand() - 0.5) * 2.5, w - 16, fy + 2);
       ctx.stroke();
 
-      ctx.strokeStyle = mode === 'wet' ? 'rgba(176, 134, 98, 0.34)' : 'rgba(236, 198, 152, 0.56)';
-      ctx.lineWidth = 2.6;
+      // Sunlit ridge crest right above trough
+      ctx.strokeStyle = mode === 'wet' ? 'rgba(176, 134, 98, 0.36)' : 'rgba(232, 194, 148, 0.52)';
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.moveTo(18, fy - 1.6);
-      ctx.quadraticCurveTo(w * 0.5, fy - 2.4 + arch * 0.8, w - 18, fy - 1.6);
+      ctx.moveTo(17, fy - 1.5);
+      ctx.quadraticCurveTo(w * 0.5, fy - 2.2 + (rand() - 0.5) * 2, w - 17, fy - 1.5);
       ctx.stroke();
     }
 
-    // Organic soil clods & warm mineral pebbles
-    for (let i = 0; i < 44; i++) {
-      const cx = 13 + rand() * (w - 26);
-      const cy = 13 + rand() * (h - 26);
-      const rad = 1.2 + rand() * 2.3;
-      if (rand() > 0.38) {
-        ctx.fillStyle = mode === 'wet' ? 'rgba(50, 30, 16, 0.44)' : 'rgba(92, 60, 30, 0.34)';
+    // Organic soil clods & tiny mineral pebbles
+    for (let i = 0; i < 36; i++) {
+      const cx = 12 + rand() * (w - 24);
+      const cy = 12 + rand() * (h - 24);
+      const rad = 1.2 + rand() * 2.2;
+      if (rand() > 0.4) {
+        ctx.fillStyle = mode === 'wet' ? 'rgba(56, 34, 18, 0.45)' : 'rgba(98, 64, 34, 0.34)';
       } else {
-        ctx.fillStyle = mode === 'wet' ? 'rgba(164, 212, 236, 0.28)' : 'rgba(242, 212, 174, 0.42)';
+        ctx.fillStyle = mode === 'wet' ? 'rgba(156, 198, 224, 0.25)' : 'rgba(238, 206, 168, 0.38)';
       }
       ctx.beginPath();
-      ctx.ellipse(cx, cy, rad * 1.28, rad * 0.78, rand() * Math.PI, 0, Math.PI * 2);
+      ctx.ellipse(cx, cy, rad * 1.25, rad * 0.8, rand() * Math.PI, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Soft watery sheen glint on freshly watered plots
+    // Wet water sheen glint for freshly watered plots
     if (mode === 'wet') {
-      ctx.fillStyle = 'rgba(182, 228, 248, 0.28)';
+      ctx.fillStyle = 'rgba(176, 224, 245, 0.24)';
       ctx.beginPath();
-      ctx.ellipse(32, 24, 14, 3.4, -0.14, 0, Math.PI * 2);
+      ctx.ellipse(30, 22, 12, 3.2, -0.15, 0, Math.PI * 2);
       ctx.fill();
       ctx.beginPath();
-      ctx.ellipse(72, 50, 12, 3.0, 0.1, 0, Math.PI * 2);
+      ctx.ellipse(68, 46, 10, 2.8, 0.1, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Delicate sepia rim matching storybook art (subtle, zero thick box border!)
-    ctx.strokeStyle = 'rgba(78, 48, 28, 0.44)';
-    ctx.lineWidth = 1.5;
-    traceMound(0, 0, 0);
+    // Delicate ink rim matching storybook outlines (never thick harsh cartoon border!)
+    ctx.strokeStyle = 'rgba(82, 52, 32, 0.58)';
+    ctx.lineWidth = 1.8;
+    roundRect(ctx, 5.5, 6.5, w - 11, h - 11, 14);
     ctx.stroke();
 
-    // Sprouting grass wisps hugging bottom-left & top-right edge so soil sits in earth
-    ctx.strokeStyle = '#5e9644';
-    ctx.lineWidth = 1.6;
+    // Two tiny sprouting grass blades hugging bottom-left corner
+    ctx.strokeStyle = '#629c46';
+    ctx.lineWidth = 1.8;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(11, h - 10); ctx.quadraticCurveTo(6, h - 16, 4, h - 20);
-    ctx.moveTo(14, h - 9); ctx.quadraticCurveTo(11, h - 14, 9, h - 17);
-    ctx.moveTo(w - 12, 16); ctx.quadraticCurveTo(w - 8, 10, w - 5, 7);
+    ctx.moveTo(10, h - 8); ctx.quadraticCurveTo(6, h - 14, 4, h - 17);
+    ctx.moveTo(12, h - 7); ctx.quadraticCurveTo(10, h - 12, 9, h - 15);
     ctx.stroke();
 
     tex.refresh();
@@ -350,46 +331,6 @@ function registerForegroundBoughTexture(scene: Phaser.Scene): void {
     ctx.fill();
   }
   tex.refresh();
-}
-
-function registerWaterSparkleAndFenceShadow(scene: Phaser.Scene): void {
-  // Subtle diamond sunlit glint for lotus pond shimmering reflections
-  if (!scene.textures.exists('tg_pond_sparkle')) {
-    const tex = scene.textures.createCanvas('tg_pond_sparkle', 24, 24);
-    if (tex) {
-      const ctx = tex.context;
-      const g = ctx.createRadialGradient(12, 12, 0.5, 12, 12, 11);
-      g.addColorStop(0, 'rgba(255, 255, 245, 0.96)');
-      g.addColorStop(0.35, 'rgba(220, 248, 255, 0.45)');
-      g.addColorStop(1, 'rgba(220, 248, 255, 0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(12, 12, 11, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-      ctx.beginPath();
-      ctx.ellipse(12, 12, 9, 1.3, 0, 0, Math.PI * 2);
-      ctx.ellipse(12, 12, 1.3, 9, 0, 0, Math.PI * 2);
-      ctx.fill();
-      tex.refresh();
-    }
-  }
-
-  // Soft directional SE shadow strip grounding perimeter wooden fence segments
-  if (!scene.textures.exists('tg_shadow_fence')) {
-    const tex = scene.textures.createCanvas('tg_shadow_fence', 160, 26);
-    if (tex) {
-      const ctx = tex.context;
-      const g = ctx.createLinearGradient(0, 2, 0, 24);
-      g.addColorStop(0, 'rgba(52, 42, 24, 0.34)');
-      g.addColorStop(0.55, 'rgba(56, 46, 26, 0.16)');
-      g.addColorStop(1, 'rgba(56, 46, 26, 0)');
-      ctx.fillStyle = g;
-      roundRect(ctx, 6, 4, 148, 18, 9);
-      ctx.fill();
-      tex.refresh();
-    }
-  }
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {

@@ -5,7 +5,6 @@ import { decideNextPetBehavior } from './PetStateMachine';
 import { soundEngine } from '../audio/SoundEngine';
 import {
   PET_ANIM_CLIPS,
-  PET_PERSONALITY,
   getPetAssetEntry,
   resolvePetTintHex,
 } from './petAssetRegistry';
@@ -56,8 +55,6 @@ export class PetEntity extends Phaser.GameObjects.Container {
   private navGrid: NavigationGrid;
   private path: GridPoint[] = [];
   private speed = 138;
-  private currentVelocity = 0;
-  private baseScale = 0.6;
   private animState: PetAnimState = 'idle';
   private facing: FacingDir = 'right';
   private timeInStateMs = 0;
@@ -65,12 +62,9 @@ export class PetEntity extends Phaser.GameObjects.Container {
   private isPlayerControlled = false;
   private pendingAction: { objectId: string; actionId: string } | null = null;
   private stepSoundTimer = 0;
-  private dustTimer = 0;
   private broadcastTimer = 0;
   private particleTimer = 0;
   private bouncePhase = 0;
-  private lifePhase = Math.random() * Math.PI * 2;
-  private idleGlanceTimer = 1800 + Math.random() * 2400;
 
   hunger: number;
   happiness: number;
@@ -109,10 +103,9 @@ export class PetEntity extends Phaser.GameObjects.Container {
     this.add(this.shadow);
 
     // Animated sprite (160x160 bottom-aligned frames -> shared registry config)
-    this.baseScale = assetEntry.worldScale;
     this.sprite = scene.add.sprite(0, 0, this.sheetKey, assetEntry.thumbnailFrame);
     this.sprite.setOrigin(assetEntry.worldOrigin.x, assetEntry.worldOrigin.y);
-    this.sprite.setScale(this.baseScale);
+    this.sprite.setScale(assetEntry.worldScale);
     this.applyColorVariantTint();
     this.add(this.sprite);
 
@@ -243,13 +236,11 @@ export class PetEntity extends Phaser.GameObjects.Container {
     const path = this.navGrid.findPath(this.x, this.y, targetX, targetY);
     if (path.length === 0) return false;
 
-    const personality = PET_PERSONALITY[this.species] ?? PET_PERSONALITY.cat;
     this.path = path;
     this.isMoving = true;
     this.isSleeping = false;
     this.isPlayerControlled = Boolean(options?.playerControlled);
-    this.speed = options?.run ? personality.runSpeed : personality.walkSpeed;
-    this.currentVelocity = Math.min(this.currentVelocity, this.speed * 0.35);
+    this.speed = options?.run ? 215 : 142;
     this.pendingAction = options?.onArrive ?? null;
     this.playAnim(options?.run ? 'run' : 'walk', true);
 
@@ -269,10 +260,9 @@ export class PetEntity extends Phaser.GameObjects.Container {
 
     // Stop previous tweens on sprite
     this.scene.tweens.killTweensOf(this.sprite);
-    const s = this.baseScale;
     this.sprite.setY(0);
     this.sprite.setAngle(0);
-    this.sprite.setScale(s);
+    this.sprite.setScale(0.58);
     this.shadow.setScale(this.shadowBaseSX, this.shadowBaseSY);
 
     const animKey = `${this.sheetKey}_${state}`;
@@ -287,9 +277,9 @@ export class PetEntity extends Phaser.GameObjects.Container {
         this.stateBubble.setVisible(true);
         this.scene.tweens.add({
           targets: this.sprite,
-          scaleY: s * 0.93,
-          scaleX: s * 1.04,
-          duration: 1350 + Math.round(Math.random() * 250),
+          scaleY: 0.54,
+          scaleX: 0.60,
+          duration: 1200,
           yoyo: true,
           repeat: -1,
           ease: 'Sine.easeInOut',
@@ -303,12 +293,10 @@ export class PetEntity extends Phaser.GameObjects.Container {
         soundEngine.playEat();
         this.scene.tweens.add({
           targets: this.sprite,
-          scaleY: s * 0.92,
-          scaleX: s * 1.04,
-          y: 2,
-          duration: 210,
+          scaleY: 0.53,
+          duration: 240,
           yoyo: true,
-          repeat: 6,
+          repeat: 5,
           ease: 'Sine.easeInOut',
         });
         break;
@@ -319,40 +307,19 @@ export class PetEntity extends Phaser.GameObjects.Container {
         this.stateBubble.setStyle({ color: '#ee6f91' });
         this.stateBubble.setVisible(true);
         soundEngine.playBounce();
-        // 3-phase weighted jump: anticipation crouch -> joyful arc -> soft landing squash
         this.scene.tweens.add({
           targets: this.sprite,
-          scaleX: s * 1.12,
-          scaleY: s * 0.86,
-          duration: 110,
-          ease: 'Sine.easeOut',
+          y: -26,
+          duration: 280,
+          yoyo: true,
+          repeat: state === 'play' ? 2 : 1,
+          ease: 'Quad.easeOut',
+          onUpdate: () => {
+            const hRatio = Math.max(0.55, 1 + this.sprite.y / 65);
+            this.shadow.setScale(this.shadowBaseSX * hRatio, this.shadowBaseSY * hRatio);
+          },
           onComplete: () => {
-            if (this.animState !== state) return;
-            this.scene.tweens.add({
-              targets: this.sprite,
-              scaleX: s * 0.95,
-              scaleY: s * 1.06,
-              y: state === 'play' ? -22 : -30,
-              duration: 260,
-              yoyo: true,
-              repeat: state === 'play' ? 2 : 0,
-              ease: 'Quad.easeOut',
-              onUpdate: () => {
-                const hRatio = Math.max(0.52, 1 + this.sprite.y / 66);
-                this.shadow.setScale(this.shadowBaseSX * hRatio, this.shadowBaseSY * hRatio);
-              },
-              onComplete: () => {
-                this.shadow.setScale(this.shadowBaseSX, this.shadowBaseSY);
-                this.scene.tweens.add({
-                  targets: this.sprite,
-                  scaleX: s * 1.1,
-                  scaleY: s * 0.9,
-                  duration: 95,
-                  yoyo: true,
-                  ease: 'Sine.easeOut',
-                });
-              },
-            });
+            this.shadow.setScale(this.shadowBaseSX, this.shadowBaseSY);
           },
         });
         break;
@@ -365,14 +332,12 @@ export class PetEntity extends Phaser.GameObjects.Container {
         this.emitBurst('heart', 5);
         this.scene.tweens.add({
           targets: this.sprite,
-          scaleX: s * 1.08,
-          scaleY: s * 0.93,
-          angle: { from: -3.2, to: 3.2 },
-          duration: 260,
+          scaleX: 0.62,
+          scaleY: 0.54,
+          duration: 220,
           yoyo: true,
-          repeat: 3,
+          repeat: 2,
           ease: 'Sine.easeInOut',
-          onComplete: () => this.sprite.setAngle(0),
         });
         break;
 
@@ -381,14 +346,6 @@ export class PetEntity extends Phaser.GameObjects.Container {
         this.stateBubble.setStyle({ color: '#6b7e96' });
         this.stateBubble.setVisible(true);
         this.sprite.setTint(0xcad4e4);
-        this.scene.tweens.add({
-          targets: this.sprite,
-          scaleY: s * 0.95,
-          duration: 1100,
-          yoyo: true,
-          repeat: -1,
-          ease: 'Sine.easeInOut',
-        });
         break;
 
       case 'bathe':
@@ -397,10 +354,10 @@ export class PetEntity extends Phaser.GameObjects.Container {
         this.stateBubble.setVisible(true);
         this.scene.tweens.add({
           targets: this.sprite,
-          angle: { from: -5.2, to: 5.2 },
-          scaleX: s * 1.05,
-          scaleY: s * 0.95,
-          duration: 240,
+          angle: { from: -6, to: 6 },
+          scaleX: 0.62,
+          scaleY: 0.56,
+          duration: 210,
           yoyo: true,
           repeat: 8,
           ease: 'Sine.easeInOut',
@@ -413,8 +370,8 @@ export class PetEntity extends Phaser.GameObjects.Container {
         this.stateBubble.setVisible(true);
         this.scene.tweens.add({
           targets: this.sprite,
-          scaleY: s * 0.97,
-          duration: 950,
+          scaleY: 0.57,
+          duration: 900,
           yoyo: true,
           repeat: -1,
           ease: 'Sine.easeInOut',
@@ -424,15 +381,6 @@ export class PetEntity extends Phaser.GameObjects.Container {
       case 'sit':
         this.stateBubble.setVisible(false);
         this.sprite.clearTint();
-        this.scene.tweens.add({
-          targets: this.sprite,
-          scaleY: s * 0.975,
-          scaleX: s * 1.015,
-          duration: 1200 + Math.round(Math.random() * 400),
-          yoyo: true,
-          repeat: -1,
-          ease: 'Sine.easeInOut',
-        });
         break;
 
       case 'walk':
@@ -442,9 +390,16 @@ export class PetEntity extends Phaser.GameObjects.Container {
         break;
 
       default:
-        // Idle motion is driven continuously in update() using phase-desynchronized breathing & glances!
         this.stateBubble.setVisible(false);
         this.sprite.clearTint();
+        this.scene.tweens.add({
+          targets: this.sprite,
+          scaleY: 0.56,
+          duration: 1100,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
         break;
     }
 
@@ -488,72 +443,25 @@ export class PetEntity extends Phaser.GameObjects.Container {
 
   override update(_time: number, delta: number): void {
     this.timeInStateMs += delta;
-    const personality = PET_PERSONALITY[this.species] ?? PET_PERSONALITY.cat;
 
-    // 1. Follow A* path smoothly with organic acceleration, deceleration & weighted body bounce
+    // 1. Follow A* path smoothly
     if (this.isMoving && this.path.length > 0) {
       const next = this.path[0]!;
-      const finalPt = this.path[this.path.length - 1]!;
       const dx = next.x - this.x;
       const dy = next.y - this.y;
       const dist = Math.hypot(dx, dy);
-      const distToEnd = Math.hypot(finalPt.x - this.x, finalPt.y - this.y);
-      const isRun = this.animState === 'run';
-
-      // Smooth ease-in startup & gentle ease-out braking near destination
-      const targetSpeed = distToEnd < 44 ? Math.max(48, this.speed * (distToEnd / 44)) : this.speed;
-      this.currentVelocity += (targetSpeed - this.currentVelocity) * Math.min(1, delta / 110);
-      const step = (this.currentVelocity * delta) / 1000;
+      const step = (this.speed * delta) / 1000;
 
       if (Math.abs(dx) > 2) {
         this.setFacing(dx < 0 ? 'left' : 'right');
       }
 
-      const speedRatio = Math.min(1.2, this.currentVelocity / Math.max(1, personality.walkSpeed));
-      this.bouncePhase += delta * personality.bounceFreq * (isRun ? 1.38 : Math.max(0.65, speedRatio));
-      const sinAbs = Math.abs(Math.sin(this.bouncePhase));
-      const lift = sinAbs * personality.bounceAmp * (isRun ? 1.48 : 1.0) * Math.min(1, speedRatio);
-      this.sprite.setY(-lift);
-
-      // Subtle waddle sway + forward lean when running (feels alive & grounded!)
-      const leanDir = this.facing === 'left' ? -1 : 1;
-      const sway = Math.sin(this.bouncePhase) * personality.tiltAmp * (isRun ? 1.15 : 0.85);
-      this.sprite.setAngle(sway + (isRun ? leanDir * 4.2 : leanDir * 1.1));
-
-      // Volume-conserving stride squash/stretch synced with hop apex
-      const s = this.baseScale;
-      const stretch = 1 + (sinAbs - 0.35) * (isRun ? 0.08 : 0.04);
-      this.sprite.setScale(s / stretch, s * stretch);
-
-      // Dynamic shadow softens & shrinks gracefully as paws lift off the meadow
-      const shRatio = Math.max(0.62, 1 - lift / 46);
-      this.shadow.setScale(this.shadowBaseSX * shRatio, this.shadowBaseSY * shRatio);
-
+      this.bouncePhase += delta * (this.speed > 180 ? 0.022 : 0.014);
+      this.sprite.setY(-Math.abs(Math.sin(this.bouncePhase)) * (this.speed > 180 ? 11 : 6));
       this.stepSoundTimer += delta;
-      if (this.stepSoundTimer > (isRun ? 210 : 320)) {
+      if (this.stepSoundTimer > (this.speed > 180 ? 220 : 320)) {
         this.stepSoundTimer = 0;
         soundEngine.playStep();
-      }
-
-      // Soft paw dust puff when running briskly
-      if (isRun) {
-        this.dustTimer += delta;
-        if (this.dustTimer > 155) {
-          this.dustTimer = 0;
-          const dust = this.scene.add
-            .circle(this.x - leanDir * 10, this.y - 2, 3.5 + Math.random() * 2.5, 0xf2e8d4, 0.52)
-            .setDepth(this.y - 2);
-          this.scene.tweens.add({
-            targets: dust,
-            y: dust.y - 8,
-            x: dust.x - leanDir * 12,
-            scale: 1.8,
-            alpha: 0,
-            duration: 380,
-            ease: 'Sine.easeOut',
-            onComplete: () => dust.destroy(),
-          });
-        }
       }
 
       if (dist <= step) {
@@ -561,9 +469,7 @@ export class PetEntity extends Phaser.GameObjects.Container {
         this.path.shift();
         if (this.path.length === 0) {
           this.isMoving = false;
-          this.currentVelocity = 0;
-          this.sprite.setY(0).setAngle(0).setScale(this.baseScale);
-          this.shadow.setScale(this.shadowBaseSX, this.shadowBaseSY);
+          this.sprite.setY(0);
           const pending = this.pendingAction;
           this.pendingAction = null;
           this.isPlayerControlled = false;
@@ -596,20 +502,6 @@ export class PetEntity extends Phaser.GameObjects.Container {
 
       this.setDepth(this.y);
       return;
-    }
-
-    // Living phase-desynchronized idle breathing & subtle ambient head tilt (never frozen!)
-    if (this.animState === 'idle') {
-      this.lifePhase += delta * 0.0024;
-      const breath = Math.sin(this.lifePhase) * personality.breathAmp;
-      this.sprite.setScale(this.baseScale * (1 - breath * 0.45), this.baseScale * (1 + breath));
-      this.sprite.setAngle(Math.sin(this.lifePhase * 0.55) * 1.15);
-
-      this.idleGlanceTimer -= delta;
-      if (this.idleGlanceTimer <= 0) {
-        this.idleGlanceTimer = 2600 + Math.random() * 3400;
-        this.setFacing(this.facing === 'left' ? 'right' : 'left');
-      }
     }
 
     // Gentle floating Zzz particles when sleeping
@@ -646,45 +538,6 @@ export class PetEntity extends Phaser.GameObjects.Container {
       } else {
         this.playAnim('sit', true);
       }
-    } else if (decision.type === 'look_around') {
-      this.timeInStateMs = 0;
-      this.setFacing(this.facing === 'left' ? 'right' : 'left');
-      this.scene.tweens.add({
-        targets: this.sprite,
-        angle: this.facing === 'left' ? -4.5 : 4.5,
-        duration: 320,
-        yoyo: true,
-        ease: 'Sine.easeInOut',
-      });
-    } else if (decision.type === 'stretch') {
-      this.timeInStateMs = 0;
-      const s = this.baseScale;
-      this.scene.tweens.add({
-        targets: this.sprite,
-        scaleX: s * 1.12,
-        scaleY: s * 0.87,
-        duration: 420,
-        yoyo: true,
-        ease: 'Sine.easeInOut',
-      });
-    } else if (decision.type === 'sniff_spot') {
-      this.timeInStateMs = 0;
-      this.scene.tweens.killTweensOf(this.sprite);
-      this.stateBubble.setVisible(false);
-      this.animState = 'eat';
-      const animKey = `${this.sheetKey}_eat`;
-      if (this.scene.anims.exists(animKey)) this.sprite.play(animKey, true);
-      const s = this.baseScale;
-      this.scene.tweens.add({
-        targets: this.sprite,
-        scaleY: s * 0.94,
-        scaleX: s * 1.03,
-        y: 2,
-        duration: 280,
-        yoyo: true,
-        repeat: 3,
-        ease: 'Sine.easeInOut',
-      });
     } else if (decision.type === 'sit') {
       this.playAnim('sit', true);
     } else if (decision.type === 'sleep') {

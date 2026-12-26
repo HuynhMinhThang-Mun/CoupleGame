@@ -58,19 +58,6 @@ const SPRITE_ASSETS: ReadonlyArray<[string, string]> = [
   ['deco_tent', './game-assets/sprites/deco_tent.png'],
   ['deco_flower_bed', './game-assets/sprites/deco_flower_bed.png'],
   ['deco_fruit_tree', './game-assets/sprites/deco_fruit_tree.png'],
-  ['deco_barrel_cluster', './game-assets/sprites/deco_barrel_cluster.png'],
-  ['deco_wheelbarrow', './game-assets/sprites/deco_wheelbarrow.png'],
-  ['deco_herb_pots', './game-assets/sprites/deco_herb_pots.png'],
-  ['deco_signpost', './game-assets/sprites/deco_signpost.png'],
-
-  // Hand-painted care station & ground animal product drops
-  ['prop_care_station', './game-assets/sprites/prop_care_station.png'],
-  ['drop_egg', './game-assets/sprites/drop_egg.png'],
-  ['drop_duck_egg', './game-assets/sprites/drop_duck_egg.png'],
-  ['drop_milk', './game-assets/sprites/drop_milk.png'],
-  ['drop_goat_milk', './game-assets/sprites/drop_goat_milk.png'],
-  ['drop_wool', './game-assets/sprites/drop_wool.png'],
-  ['drop_pork', './game-assets/sprites/drop_pork.png'],
 
   // Fish sprites
   ['fish_common', './game-assets/sprites/fish_common.png'],
