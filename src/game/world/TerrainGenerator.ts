@@ -224,8 +224,7 @@ export function buildYardTerrainTexture(scene: Phaser.Scene): string {
 
   // Tighter natural worn earthen aprons (NO giant washed-out ovals!)
   drawOrganicApron(ctx, 680, 488, 92, 42, rand, 14); // cottage front door
-  drawOrganicApron(ctx, 1024, 870, 74, 46, rand, 16); // fountain base dirt blend
-  drawFountainCobbleRing(ctx, 1024, 870, 114, 70, rand); // charming dressed cobblestone circle under Heart Fountain!
+  drawOrganicApron(ctx, 1024, 870, 74, 46, rand, 16); // central garden crossroads
   drawOrganicApron(ctx, 960, 1142, 116, 42, rand, 16); // order board + market yard (tighter!)
   drawOrganicApron(ctx, 1110, 1130, 74, 34, rand, 12); // market stall base
   drawOrganicApron(ctx, 2070, 1222, 92, 42, rand, 12); // barn front yard
@@ -399,53 +398,6 @@ function drawDistantBorderFoliage(ctx: CanvasRenderingContext2D, rand: () => num
     ctx.fill();
   }
   ctx.globalAlpha = 1;
-  ctx.restore();
-}
-
-function drawFountainCobbleRing(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  rx: number,
-  ry: number,
-  rand: () => number
-): void {
-  ctx.save();
-  // Soft warm mortar wash beneath flagstones
-  const g = ctx.createRadialGradient(cx, cy, rx * 0.25, cx, cy, rx * 1.05);
-  g.addColorStop(0, 'rgba(222, 206, 178, 0.78)');
-  g.addColorStop(0.75, 'rgba(196, 178, 146, 0.52)');
-  g.addColorStop(1, 'rgba(176, 160, 128, 0)');
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.ellipse(cx, cy, rx * 1.06, ry * 1.08, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  const stoneCols = ['#efe3cb', '#e2d2b5', '#d5c3a4', '#f4ebd7'];
-  // Concentric curved flagstones radiating gently around the heart fountain
-  for (const ring of [0.58, 0.84]) {
-    const count = ring < 0.7 ? 14 : 20;
-    for (let i = 0; i < count; i++) {
-      const a = (i / count) * Math.PI * 2 + (rand() - 0.5) * 0.08;
-      const sx = cx + Math.cos(a) * rx * ring;
-      const sy = cy + Math.sin(a) * ry * ring;
-      ctx.save();
-      ctx.translate(sx, sy);
-      ctx.rotate(a + Math.PI * 0.5);
-      ctx.fillStyle = 'rgba(104, 84, 60, 0.24)';
-      ctx.beginPath();
-      ctx.ellipse(1.5, 2, 11 + rand() * 3, 6.5 + rand() * 2, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = stoneCols[Math.floor(rand() * stoneCols.length)]!;
-      ctx.strokeStyle = 'rgba(122, 98, 70, 0.34)';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 10.5 + rand() * 3, 6.2 + rand() * 2, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-    }
-  }
   ctx.restore();
 }
 

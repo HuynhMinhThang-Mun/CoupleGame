@@ -69,6 +69,8 @@ interface AnimalVisual {
   sprite: Phaser.GameObjects.Image;
   shadow: Phaser.GameObjects.Image;
   badge: Phaser.GameObjects.Text;
+  baseX: number;
+  baseY: number;
   targetX: number;
   targetY: number;
   waitMs: number;
@@ -701,6 +703,9 @@ export class YardScene extends Phaser.Scene {
       backFenceGfx = this.add.graphics().setDepth(item.worldY - fp.h * 0.5);
       frontFenceGfx = this.add.graphics().setDepth(item.worldY + fp.h * 0.5);
       this.drawPenHabitat(groundGfx, backFenceGfx, frontFenceGfx, item, penDef.groundColor, penDef.borderColor);
+    } else if (item.buildingKey === 'deco_fountain') {
+      groundGfx = this.add.graphics().setDepth(-62);
+      this.drawFountainCobbleBase(groundGfx, item.worldX, item.worldY + 8);
     }
 
     const shadowY = isPen ? -18 : 22;
@@ -957,6 +962,26 @@ export class YardScene extends Phaser.Scene {
     frontFenceGfx.setDepth(bot);
   }
 
+  private drawFountainCobbleBase(g: Phaser.GameObjects.Graphics, cx: number, cy: number): void {
+    g.clear();
+    g.fillStyle(0xd8c8a8, 0.55);
+    g.fillEllipse(cx, cy, 226, 134);
+    const stoneCols = [0xefe3cb, 0xe2d2b5, 0xd5c3a4, 0xf4ebd7];
+    for (const [ring, count] of [[0.62, 14], [0.88, 20]] as const) {
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2;
+        const sx = cx + Math.cos(a) * 108 * ring;
+        const sy = cy + Math.sin(a) * 62 * ring;
+        g.fillStyle(0x68543c, 0.22);
+        g.fillEllipse(sx + 1.5, sy + 2, 22, 13);
+        g.fillStyle(stoneCols[i % stoneCols.length]!, 0.96);
+        g.lineStyle(1.2, 0x7a6246, 0.34);
+        g.fillEllipse(sx, sy, 21, 12.5);
+        g.strokeEllipse(sx, sy, 21, 12.5);
+      }
+    }
+  }
+
   private getBuildingSpriteOffsetY(item: WorldBuildingItem, displayHeight: number): number {
     if (item.category === 'pen') {
       return item.buildingKey === 'sheep_pasture' ? -26 : -18;
@@ -997,17 +1022,22 @@ export class YardScene extends Phaser.Scene {
       vis.label.setPosition(0, -fp.h * 0.5 - 16);
       vis.badge?.setPosition(0, fp.h * 0.5 + 4);
       vis.careStation?.setPosition(-fp.w * 0.5 + 34, fp.h * 0.5 - 16);
+    } else if (vis.groundGfx && item.buildingKey === 'deco_fountain') {
+      this.drawFountainCobbleBase(vis.groundGfx, item.worldX, item.worldY + 8);
     }
     // Keep animals belonging to a moved pen smoothly inside its new position!
     if (item.category === 'pen') {
       for (const av of this.animalVisuals.values()) {
         if (av.penId !== item.buildingKey) continue;
         const clamped = this.randomPointInPen(item.buildingKey as PenId);
+        const badgeLift = av.species === 'cow' || av.species === 'goat' || av.species === 'sheep' ? 68 : 54;
+        av.baseX = clamped.x;
+        av.baseY = clamped.y;
         av.targetX = clamped.x;
         av.targetY = clamped.y;
         av.sprite.setPosition(clamped.x, clamped.y).setDepth(clamped.y);
-        av.shadow.setPosition(clamped.x, clamped.y + 2).setDepth(clamped.y - 2);
-        av.badge.setPosition(clamped.x, clamped.y - 58).setDepth(clamped.y + 20);
+        av.shadow.setPosition(clamped.x + 4, clamped.y + 3).setDepth(clamped.y - 2);
+        av.badge.setPosition(clamped.x, clamped.y - badgeLift).setDepth(clamped.y + 20);
       }
       // Refresh ground drops so they follow the moved pen deterministically
       if (this.latestSnapshot) this.syncGroundDrops(this.latestSnapshot.farmAnimals);
@@ -2609,6 +2639,8 @@ export class YardScene extends Phaser.Scene {
         sprite,
         shadow,
         badge,
+        baseX: pt.x,
+        baseY: pt.y,
         targetX: pt.x,
         targetY: pt.y,
         waitMs: 1500 + Math.random() * 2500,
@@ -3788,24 +3820,42 @@ export class YardScene extends Phaser.Scene {
       }
     }
 
-    // Gentle wandering of farm animals strictly inside their OWN species pen with cute waddle bounce!
+    // Gentle wandering of farm animals strictly inside their OWN species pen with pure visual waddle bounce!
     for (const av of this.animalVisuals.values()) {
-      const dx = av.targetX - av.sprite.x;
-      const dy = av.targetY - av.sprite.y;
+      const b = this.getPenBounds(av.penId);
+      const minX = b.x + 34;
+      const maxX = b.x + b.w - 34;
+      const minY = b.y + 58;
+      const maxY = b.y + b.h - 22;
+      // Keep ground position strictly clamped inside pen (e.g. if player relocated the pen)
+      if (av.baseX < minX || av.baseX > maxX || av.baseY < minY || av.baseY > maxY) {
+        const clamped = this.randomPointInPen(av.penId);
+        av.baseX = clamped.x;
+        av.baseY = clamped.y;
+        av.targetX = clamped.x;
+        av.targetY = clamped.y;
+      }
+
+      const dx = av.targetX - av.baseX;
+      const dy = av.targetY - av.baseY;
       const dist = Math.hypot(dx, dy);
       const badgeLift = av.species === 'cow' || av.species === 'goat' || av.species === 'sheep' ? 68 : 54;
       if (dist > 4) {
-        const step = (24 * delta) / 1000;
-        const nx = av.sprite.x + (dx / dist) * step;
-        const ny = av.sprite.y + (dy / dist) * step;
-        const waddle = Math.abs(Math.sin(time * 0.009 + nx * 0.08)) * 3.5;
-        const tilt = Math.sin(time * 0.009 + nx * 0.08) * 3.2;
-        av.sprite.setPosition(nx, ny - waddle).setDepth(ny).setFlipX(dx < 0).setAngle(tilt);
-        av.shadow.setPosition(nx + 4, ny + 3).setDepth(ny - 2);
-        av.badge.setPosition(nx, ny - badgeLift).setDepth(ny + 20);
+        const step = Math.min(dist, (24 * delta) / 1000);
+        av.baseX = Phaser.Math.Clamp(av.baseX + (dx / dist) * step, minX, maxX);
+        av.baseY = Phaser.Math.Clamp(av.baseY + (dy / dist) * step, minY, maxY);
+        const waddle = Math.abs(Math.sin(time * 0.009 + av.baseX * 0.08)) * 3.5;
+        const tilt = Math.sin(time * 0.009 + av.baseX * 0.08) * 3.2;
+        av.sprite.setPosition(av.baseX, av.baseY - waddle).setDepth(av.baseY).setFlipX(dx < 0).setAngle(tilt);
+        av.shadow.setPosition(av.baseX + 4, av.baseY + 3).setDepth(av.baseY - 2);
+        av.badge.setPosition(av.baseX, av.baseY - badgeLift).setDepth(av.baseY + 20);
       } else {
-        av.sprite.setAngle(Math.sin(time * 0.002 + av.targetX) * 1.4);
-        av.badge.setPosition(av.sprite.x, av.sprite.y - badgeLift).setDepth(av.sprite.y + 20);
+        av.sprite
+          .setPosition(av.baseX, av.baseY)
+          .setDepth(av.baseY)
+          .setAngle(Math.sin(time * 0.002 + av.targetX) * 1.4);
+        av.shadow.setPosition(av.baseX + 4, av.baseY + 3).setDepth(av.baseY - 2);
+        av.badge.setPosition(av.baseX, av.baseY - badgeLift).setDepth(av.baseY + 20);
         av.waitMs -= delta;
         if (av.waitMs <= 0) {
           av.waitMs = 2800 + Math.random() * 3400;
