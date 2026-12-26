@@ -37,6 +37,9 @@ npm-debug.log*
 !.vscode/extensions.json
 .idea/
 
+# Local backups (NEVER commit backups or database dumps!)
+backup/
+
 # Capacitor future builds
 android/
 ios/
