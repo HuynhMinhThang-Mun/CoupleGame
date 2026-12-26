@@ -15,6 +15,8 @@ export function registerEnvironmentTextures(scene: Phaser.Scene): void {
   registerGateLeafTextures(scene);
   registerAmbientLifeTextures(scene);
   registerForegroundBoughTexture(scene);
+  registerScarecrowTexture(scene);
+  registerCloudDappleTexture(scene);
 }
 
 function registerSoilPlotTextures(scene: Phaser.Scene): void {
@@ -39,46 +41,51 @@ function registerSoilPlotTextures(scene: Phaser.Scene): void {
     ctx.fill();
 
     if (mode === 'locked') {
-      // Soft overgrown fallow patch waiting to be cleared (blends naturally into garden bed)
-      ctx.fillStyle = 'rgba(176, 152, 118, 0.56)';
-      roundRect(ctx, 6, 6, w - 12, h - 12, 14);
+      // Soft overgrown clover-fallow meadow waiting to be cleared (zero harsh gray box!)
+      ctx.fillStyle = 'rgba(136, 174, 92, 0.44)';
+      roundRect(ctx, 7, 7, w - 14, h - 14, 16);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(124, 102, 74, 0.42)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([6, 6]);
-      roundRect(ctx, 9, 9, w - 18, h - 18, 12);
+      ctx.strokeStyle = 'rgba(98, 128, 66, 0.42)';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([5, 5]);
+      roundRect(ctx, 10, 10, w - 20, h - 20, 14);
       ctx.stroke();
       ctx.setLineDash([]);
-      // Subtle small mossy weeds & pebbles showing it's untouched earth
+      // Soft tiny wildflower & clover sprigs
       for (let i = 0; i < 12; i++) {
         const gx = 16 + rand() * (w - 32);
         const gy = 16 + rand() * (h - 32);
-        ctx.fillStyle = rand() > 0.45 ? 'rgba(126, 162, 86, 0.45)' : 'rgba(148, 128, 102, 0.45)';
+        ctx.fillStyle = rand() > 0.35 ? 'rgba(98, 152, 66, 0.45)' : 'rgba(255, 242, 186, 0.65)';
         ctx.beginPath();
-        ctx.ellipse(gx, gy, 3 + rand() * 3.5, 2 + rand() * 2, rand(), 0, Math.PI * 2);
+        ctx.ellipse(gx, gy, 3 + rand() * 3, 2 + rand() * 2, rand(), 0, Math.PI * 2);
         ctx.fill();
       }
       tex.refresh();
       return;
     }
 
-    // Outer irregular mounded soil rim
-    const baseCol = mode === 'wet' ? '#6c4529' : '#9c6e44';
-    const topCol = mode === 'wet' ? '#815536' : '#ba8858';
-    const highlightCol = mode === 'wet' ? '#986c4b' : '#cfa070';
-    const furrowCol = mode === 'wet' ? '#4a2d18' : '#734b29';
-
-    ctx.fillStyle = baseCol;
-    roundRect(ctx, 5, 6, w - 10, h - 10, 14);
+    // Soft mossy earth halo hugging mounded plot
+    ctx.fillStyle = mode === 'wet' ? 'rgba(68, 92, 42, 0.30)' : 'rgba(84, 114, 48, 0.24)';
+    roundRect(ctx, 3, 5, w - 6, h - 8, 16);
     ctx.fill();
 
-    // Inner softly shaded soil mound with top-left sunlight gradient
+    // Outer irregular mounded soil rim (rich warm terracotta dry / deep espresso wet!)
+    const baseCol = mode === 'wet' ? '#633c22' : '#9a683c';
+    const topCol = mode === 'wet' ? '#7a4d2f' : '#b88250';
+    const highlightCol = mode === 'wet' ? '#926342' : '#cf9b68';
+    const furrowCol = mode === 'wet' ? '#422512' : '#6e4524';
+
+    ctx.fillStyle = baseCol;
+    roundRect(ctx, 5, 6, w - 10, h - 10, 16);
+    ctx.fill();
+
+    // Inner softly shaded soil mound with top-left morning sunlight gradient
     const g = ctx.createLinearGradient(8, 6, w - 8, h - 6);
     g.addColorStop(0, highlightCol);
     g.addColorStop(0.5, topCol);
     g.addColorStop(1, baseCol);
     ctx.fillStyle = g;
-    roundRect(ctx, 9, 9, w - 18, h - 18, 11);
+    roundRect(ctx, 8, 8, w - 16, h - 16, 13);
     ctx.fill();
 
     // Hand-tilled organic soil furrows (4 ridges with top highlight + lower crease)
@@ -329,6 +336,151 @@ function registerForegroundBoughTexture(scene: Phaser.Scene): void {
     ctx.beginPath();
     ctx.arc(bx!, by!, 2, 0, Math.PI * 2);
     ctx.fill();
+  }
+  tex.refresh();
+}
+
+function registerScarecrowTexture(scene: Phaser.Scene): void {
+  if (scene.textures.exists('tg_scarecrow')) return;
+  const tex = scene.textures.createCanvas('tg_scarecrow', 92, 116);
+  if (!tex) return;
+  const ctx = tex.context;
+  ctx.save();
+  // Cross wooden stand
+  ctx.fillStyle = '#8e6038';
+  ctx.strokeStyle = '#52341e';
+  ctx.lineWidth = 2;
+  roundRect(ctx, 42, 42, 8, 68, 3);
+  ctx.fill();
+  ctx.stroke();
+  roundRect(ctx, 14, 52, 64, 7, 3);
+  ctx.fill();
+  ctx.stroke();
+  // Straw tufts poking from sleeves & hem
+  ctx.strokeStyle = '#e5bd66';
+  ctx.lineWidth = 2.4;
+  ctx.lineCap = 'round';
+  for (const [sx, sy, dx] of [[15, 55, -8], [77, 55, 8], [36, 86, -4], [56, 86, 4]]) {
+    ctx.beginPath();
+    ctx.moveTo(sx!, sy!);
+    ctx.lineTo(sx! + dx!, sy! - 5);
+    ctx.moveTo(sx!, sy!);
+    ctx.lineTo(sx! + dx!, sy! + 3);
+    ctx.stroke();
+  }
+  // Cozy warm plaid shirt torso
+  ctx.fillStyle = '#d96c62';
+  ctx.strokeStyle = '#5a3b2c';
+  ctx.lineWidth = 2;
+  roundRect(ctx, 22, 48, 48, 22, 6);
+  ctx.fill();
+  ctx.stroke();
+  // Subtle cream plaid stripes
+  ctx.strokeStyle = 'rgba(255, 240, 224, 0.5)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(30, 49); ctx.lineTo(30, 69);
+  ctx.moveTo(62, 49); ctx.lineTo(62, 69);
+  ctx.moveTo(23, 59); ctx.lineTo(69, 59);
+  ctx.stroke();
+  // Patched denim overalls
+  ctx.fillStyle = '#6c92b4';
+  ctx.strokeStyle = '#485c70';
+  ctx.lineWidth = 2;
+  roundRect(ctx, 30, 62, 32, 26, 5);
+  ctx.fill();
+  ctx.stroke();
+  // Cute blush patch on overalls
+  ctx.fillStyle = '#f2d0a8';
+  roundRect(ctx, 48, 72, 10, 9, 2);
+  ctx.fill();
+  // Round burlap head
+  ctx.fillStyle = '#ebd0a4';
+  ctx.strokeStyle = '#5a3b2c';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(46, 36, 15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  // Sweet stitched eyes, rosy cheeks & smile
+  ctx.fillStyle = '#4e3326';
+  ctx.beginPath();
+  ctx.arc(41, 35, 1.8, 0, Math.PI * 2);
+  ctx.arc(51, 35, 1.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(240, 144, 156, 0.55)';
+  ctx.beginPath();
+  ctx.arc(37, 39, 2.8, 0, Math.PI * 2);
+  ctx.arc(55, 39, 2.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#5a3b2c';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(46, 37, 4.5, 0.25, Math.PI - 0.25);
+  ctx.stroke();
+  // Floppy warm straw sunhat with pastel ribbon & sunflower
+  ctx.fillStyle = '#e5bc68';
+  ctx.strokeStyle = '#5a3b2c';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(46, 26, 24, 7.5, -0.06, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(46, 19, 13, 10, -0.06, Math.PI, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#d96c62';
+  ctx.fillRect(33, 19, 26, 4);
+  // Tiny sunflower accent on hat brim
+  ctx.fillStyle = '#f5ca48';
+  ctx.beginPath();
+  ctx.arc(34, 21, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#6c482a';
+  ctx.beginPath();
+  ctx.arc(34, 21, 2.4, 0, Math.PI * 2);
+  ctx.fill();
+  // Tiny bluebird perched happily on right arm
+  ctx.fillStyle = '#7ec0e4';
+  ctx.strokeStyle = '#426a82';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.ellipse(72, 47, 6.5, 4.8, -0.15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#f5b85a';
+  ctx.beginPath();
+  ctx.moveTo(78, 46); ctx.lineTo(83, 47.5); ctx.lineTo(78, 49); ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  tex.refresh();
+}
+
+function registerCloudDappleTexture(scene: Phaser.Scene): void {
+  if (scene.textures.exists('tg_cloud_dapple')) return;
+  const tex = scene.textures.createCanvas('tg_cloud_dapple', 420, 260);
+  if (!tex) return;
+  const ctx = tex.context;
+  const puffs: ReadonlyArray<[number, number, number, number]> = [
+    [180, 130, 130, 75],
+    [100, 125, 88, 56],
+    [280, 140, 105, 62],
+    [210, 82, 92, 52],
+  ];
+  for (const [cx, cy, rx, ry] of puffs) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, ry / rx);
+    const g = ctx.createRadialGradient(0, 0, 12, 0, 0, rx);
+    g.addColorStop(0, 'rgba(38, 66, 36, 0.35)');
+    g.addColorStop(0.6, 'rgba(38, 66, 36, 0.14)');
+    g.addColorStop(1, 'rgba(38, 66, 36, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
   tex.refresh();
 }

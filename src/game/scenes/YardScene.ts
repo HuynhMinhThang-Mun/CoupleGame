@@ -212,6 +212,7 @@ export class YardScene extends Phaser.Scene {
   private oakLeafTimer = 0;
   private cottageSmokeTimer = 0;
   private foregroundBoughs: Phaser.GameObjects.Image[] = [];
+  private cloudShadows: Array<{ sprite: Phaser.GameObjects.Image; speed: number }> = [];
   private orderBoardBadge: Phaser.GameObjects.Text | null = null;
   private wasdKeys: {
     W: Phaser.Input.Keyboard.Key;
@@ -321,8 +322,8 @@ export class YardScene extends Phaser.Scene {
     this.updateResponsiveZoomBounds();
     cam.setZoom(this.getIdealZoom());
     const isPortrait = this.scale.height > this.scale.width;
-    const initMidX = isPortrait ? 780 : 1090;
-    const initMidY = isPortrait ? 740 : 760;
+    const initMidX = isPortrait ? 780 : 1120;
+    const initMidY = isPortrait ? 720 : 715;
     cam.centerOn(initMidX, initMidY);
     this.lastCamMid = { x: initMidX, y: initMidY };
     this.lastViewportSize = { width: this.scale.width, height: this.scale.height };
@@ -559,25 +560,25 @@ export class YardScene extends Phaser.Scene {
     }
 
     const labelMap: Record<string, { text: string; ox: number; oy: number }> = {
-      house_main: { text: '🏡 Vào nhà', ox: -54, oy: -12 },
+      house_main: { text: '🏡 Vào nhà', ox: -42, oy: 24 },
       fishing_dock: { text: '🎣 Câu cá', ox: 0, oy: -48 },
       pet_bath: { text: '🫧 Tắm', ox: 0, oy: -98 },
-      market_stall: { text: '🛒 Cửa hàng', ox: 0, oy: -140 },
-      order_board: { text: '📋 Đơn hàng', ox: 0, oy: -148 },
-      farm_tool_station: { text: '🧰 Dụng cụ', ox: 0, oy: -134 },
-      farm_storage: { text: '🌾 Silo', ox: 0, oy: -82 },
-      barn_storage: { text: '🏚️ Kho Barn', ox: 0, oy: -190 },
+      market_stall: { text: '🛒 Cửa hàng', ox: 0, oy: -138 },
+      order_board: { text: '📋 Đơn hàng', ox: 0, oy: -146 },
+      farm_tool_station: { text: '🧰 Dụng cụ', ox: 0, oy: -130 },
+      farm_storage: { text: '🌾 Silo', ox: 0, oy: -78 },
+      barn_storage: { text: '🏚️ Kho Barn', ox: 0, oy: -186 },
     };
     const lbl = labelMap[def.id];
     if (lbl) {
       this.add
         .text(def.x + lbl.ox, def.y + lbl.oy, lbl.text, {
           fontFamily: 'Nunito, sans-serif',
-          fontSize: '11px',
+          fontSize: '10px',
           fontStyle: 'bold',
-          color: '#4e3326',
-          backgroundColor: 'rgba(255, 249, 238, 0.88)',
-          padding: { x: 7, y: 2 },
+          color: '#52362a',
+          backgroundColor: 'rgba(255, 250, 240, 0.80)',
+          padding: { x: 6, y: 2 },
         })
         .setOrigin(0.5, 0.5)
         .setDepth(def.y + 30);
@@ -730,11 +731,11 @@ export class YardScene extends Phaser.Scene {
     const label = this.add
       .text(0, labelOffsetY, `${def?.emoji ?? ''} ${item.nameVi}`.trim(), {
         fontFamily: 'Nunito, sans-serif',
-        fontSize: '11px',
+        fontSize: '10px',
         fontStyle: 'bold',
-        color: '#4e3128',
-        backgroundColor: 'rgba(255, 250, 242, 0.92)',
-        padding: { x: 8, y: 2 },
+        color: '#52362a',
+        backgroundColor: 'rgba(255, 250, 242, 0.82)',
+        padding: { x: 6, y: 2 },
       })
       .setOrigin(0.5, 0.5);
     children.push(label);
@@ -1364,6 +1365,24 @@ export class YardScene extends Phaser.Scene {
       .setAlpha(0.78)
       .setVisible(false);
     this.birdCooldownMs = 3500;
+
+    // Subtle drifting sunlit cloud shadows (gentle Ghibli valley depth!)
+    this.cloudShadows = [];
+    if (this.textures.exists('tg_cloud_dapple')) {
+      const seeds: ReadonlyArray<[number, number, number, number]> = [
+        [420, 460, 2.2, 16],
+        [1480, 680, 2.6, 12],
+        [2040, 1120, 2.1, 18],
+      ];
+      for (const [cx, cy, sc, spd] of seeds) {
+        const cs = this.add
+          .image(cx, cy, 'tg_cloud_dapple')
+          .setScale(sc)
+          .setAlpha(0.14)
+          .setDepth(1740);
+        this.cloudShadows.push({ sprite: cs, speed: spd });
+      }
+    }
 
     // Subtle foreground leafy corner boughs (Layer 5 framing — zero gameplay obstruction!)
     if (this.textures.exists('tg_fg_bough')) {
@@ -2302,6 +2321,9 @@ export class YardScene extends Phaser.Scene {
       }),
       uiEvents.on('settings:perf', ({ lowPerfMode }) => {
         this.lowPerfMode = lowPerfMode;
+        if (lowPerfMode) {
+          for (const cs of this.cloudShadows) cs.sprite.setVisible(false);
+        }
       }),
       uiEvents.on('remote:petEvent', (evt: RemotePetEvent) => {
         if (evt.scene !== 'yard') return;
@@ -2534,17 +2556,15 @@ export class YardScene extends Phaser.Scene {
       const existing = this.animalVisuals.get(a.id);
       if (existing) {
         if (rem === 0) {
-          existing.badge.setText('Có đồ thu hoạch!');
-          existing.badge.setStyle({ backgroundColor: 'rgba(229, 94, 130, 0.95)' });
-          existing.badge.setVisible(true);
+          // Ground drop below already sparkles — hide duplicate wide text pill to avoid covering animal faces!
+          existing.badge.setVisible(false);
         } else if (!a.product_ready_at) {
-          existing.badge.setText('Đói • Cho ăn');
-          existing.badge.setStyle({ backgroundColor: 'rgba(226, 155, 56, 0.92)' });
+          existing.badge.setText('🥣');
+          existing.badge.setStyle({ backgroundColor: 'rgba(232, 162, 58, 0.92)', padding: { x: 4, y: 2 } });
           existing.badge.setVisible(true);
         } else {
-          existing.badge.setText(formatCountdown(rem));
-          existing.badge.setStyle({ backgroundColor: 'rgba(92, 166, 116, 0.85)' });
-          existing.badge.setVisible(true);
+          // Happily producing — keep view clean & cozy (pen summary badge tracks counts!)
+          existing.badge.setVisible(false);
         }
         continue;
       }
@@ -2581,18 +2601,17 @@ export class YardScene extends Phaser.Scene {
         sprite.clearTint();
       });
 
+      const badgeOffset = this.getAnimalBadgeOffset(a.species);
       const badge = this.add
-        .text(pt.x, pt.y - 46, rem === 0 ? 'Thu hoạch!' : 'Đói • Cho ăn', {
+        .text(pt.x, pt.y - badgeOffset, '🥣', {
           fontFamily: 'Nunito, sans-serif',
-          fontSize: '10px',
-          fontStyle: 'bold',
-          color: '#ffffff',
-          backgroundColor: rem === 0 ? 'rgba(229, 94, 130, 0.95)' : 'rgba(226, 155, 56, 0.92)',
-          padding: { x: 6, y: 2 },
+          fontSize: '12px',
+          backgroundColor: 'rgba(232, 162, 58, 0.92)',
+          padding: { x: 4, y: 2 },
         })
         .setOrigin(0.5, 0.5)
         .setDepth(pt.y + 20)
-        .setVisible(rem === 0 || !a.product_ready_at);
+        .setVisible(!a.product_ready_at);
 
       sprite.on(
         Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
@@ -3683,9 +3702,24 @@ export class YardScene extends Phaser.Scene {
     this.maxZoom = 1.9;
   }
 
+  private getAnimalBadgeOffset(species: FarmAnimal['species']): number {
+    switch (species) {
+      case 'cow':
+        return 76;
+      case 'goat':
+        return 68;
+      case 'sheep':
+        return 64;
+      case 'pig':
+        return 62;
+      default:
+        return 56;
+    }
+  }
+
   private getIdealZoom(): number {
     const isPortrait = this.scale.height > this.scale.width;
-    return Phaser.Math.Clamp(isPortrait ? 0.58 : 0.65, this.minZoom, this.maxZoom);
+    return Phaser.Math.Clamp(isPortrait ? 0.54 : 0.58, this.minZoom, this.maxZoom);
   }
 
   private onResize(): void {
@@ -3845,7 +3879,7 @@ export class YardScene extends Phaser.Scene {
         const ny = av.sprite.y + (dy / dist) * step;
         av.sprite.setPosition(nx, ny).setDepth(ny).setFlipX(dx < 0);
         av.shadow.setPosition(nx, ny + 2).setDepth(ny - 2);
-        av.badge.setPosition(nx, ny - 58).setDepth(ny + 20);
+        av.badge.setPosition(nx, ny - this.getAnimalBadgeOffset(av.species)).setDepth(ny + 20);
       } else {
         av.waitMs -= delta;
         if (av.waitMs <= 0) {
@@ -3929,6 +3963,13 @@ export class YardScene extends Phaser.Scene {
         } else {
           this.ambientBird.setScale(0.95, 0.78 + Math.sin(time * 0.012) * 0.24);
         }
+      }
+
+      // Drifting sunlit cloud shadows across meadow
+      for (const cs of this.cloudShadows) {
+        cs.sprite.setVisible(true);
+        cs.sprite.x += (cs.speed * delta) / 1000;
+        if (cs.sprite.x > YARD_WIDTH + 480) cs.sprite.x = -480;
       }
 
       this.ambientMoteTimer += delta;

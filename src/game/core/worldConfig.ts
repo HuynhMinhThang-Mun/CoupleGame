@@ -92,10 +92,10 @@ export const ANIMAL_PEN_RECT = {
  * Artisan Production Plaza backdrop (organic flagstone courtyard behind starter factories).
  */
 export const FACTORY_PLAZA_RECT = {
-  x: 1325,
-  y: 745,
-  w: 1005,
-  h: 196,
+  x: 1300,
+  y: 742,
+  w: 1056,
+  h: 210,
 };
 
 /**
@@ -787,6 +787,18 @@ export const YARD_OBJECTS: WorldObjectDef[] = [
     collider: { ox: -22, oy: -14, w: 44, h: 16, kind: 'ellipse' },
     shadow: { rx: 24, ry: 8, oy: 0, alpha: 0.14 },
     actions: [{ id: 'sniff_flower', label: 'Ngửi hoa thơm', requiresPetMove: true, petAnim: 'happy' }],
+  },
+  {
+    id: 'scarecrow_farm',
+    texture: 'tg_scarecrow',
+    label: 'Bù nhìn giữ vườn',
+    category: 'farm_object',
+    x: 1962,
+    y: 1084,
+    scale: 0.92,
+    collider: { ox: -16, oy: -14, w: 32, h: 18, kind: 'ellipse' },
+    shadow: { rx: 22, ry: 8, oy: 0, alpha: 0.2 },
+    actions: [{ id: 'shake_tree', label: 'Chào bác bù nhìn', requiresPetMove: true, petAnim: 'happy' }],
   },
 ];
 

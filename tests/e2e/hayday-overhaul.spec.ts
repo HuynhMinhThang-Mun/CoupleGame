@@ -71,6 +71,10 @@ test.describe('Together Garden v0.6.0 — Hay Day Overhaul E2E', () => {
         await page.getByRole('button', { name: 'Xong' }).click();
         await page.getByRole('button', { name: 'Đóng trạm' }).click();
       }
+      // If the blind canvas tap hit another interactive prop (e.g. Order Board), close it cleanly
+      if (await page.getByText(/Bảng Đơn Hàng Xe Tải/i).isVisible().catch(() => false)) {
+        await page.getByRole('button', { name: 'Đóng' }).first().click();
+      }
     }
 
     // 2b. Verify v0.7 Kho Nông Trại & Silo modal + Fishing rod counter

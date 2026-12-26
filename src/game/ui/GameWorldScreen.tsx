@@ -241,6 +241,13 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const [farmTool, setFarmTool] = useState<FarmToolMode>('select');
   const [activeSeedCropId, setActiveSeedCropId] = useState<string>('wheat');
   const [fpsInfo, setFpsInfo] = useState<{ fps: number; renderer: string } | null>(null);
+  const showDebugFps = useMemo(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('debug') === '1';
+    } catch {
+      return false;
+    }
+  }, []);
   const [seedModalPlotId, setSeedModalPlotId] = useState<string | null>(null);
   const [foodModalPetId, setFoodModalPetId] = useState<string | null>(null);
   const [demoToast, setDemoToast] = useState<string | null>(null);
@@ -1765,16 +1772,17 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 
   const renderQuickCareButtons = (compact = false) => {
     if (!activePet) return null;
+    const isNarrow = compact || viewport.isNarrow;
     const baseBtn = compact
-      ? 'w-full min-h-[30px] px-2 py-1 rounded-xl text-[10px] font-extrabold border shadow-sm active:scale-95 flex items-center justify-start gap-1 whitespace-nowrap'
-      : 'shrink-0 min-h-[38px] tg-touch-target px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold border shadow-sm active:scale-95 whitespace-nowrap';
+      ? 'shrink-0 min-h-[30px] px-2 py-1 rounded-xl text-[10px] font-extrabold border shadow-sm active:scale-95 flex items-center justify-center gap-1 whitespace-nowrap'
+      : 'shrink-0 min-h-[38px] tg-touch-target px-2 sm:px-2.5 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] font-extrabold border shadow-sm active:scale-95 whitespace-nowrap';
     return (
       <>
         <button
           onClick={() => uiEvents.emit('pet:command', { petId: activePet.id, command: 'feed' })}
           className={`${baseBtn} bg-[#fffaf5]/94 border-[#f2dce2] text-[#442c38]`}
         >
-          {compact ? '🍖 ' : ''}Cho ăn
+          {isNarrow ? '🍖 Ăn' : 'Cho ăn'}
         </button>
         <button
           onClick={() => uiEvents.emit('pet:command', { petId: activePet.id, command: 'bathe' })}
@@ -1784,13 +1792,13 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
               : 'bg-rose-50/95 border-rose-300 text-rose-600'
           }`}
         >
-          🫧 {compact ? `Tắm (${activeBathUses})` : `Tắm (${activeBathUses})`}
+          🫧 {isNarrow ? `Tắm (${activeBathUses})` : `Tắm (${activeBathUses})`}
         </button>
         <button
           onClick={() => uiEvents.emit('pet:command', { petId: activePet.id, command: 'play' })}
           className={`${baseBtn} bg-[#fffaf5]/94 border-[#f2dce2] text-[#442c38]`}
         >
-          {compact ? '⚽ Chơi' : 'Chơi bóng'}
+          {isNarrow ? '⚽ Chơi' : 'Chơi bóng'}
         </button>
         {activeScene === 'yard' && (
           <button
@@ -1801,14 +1809,14 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                 : 'bg-rose-50/95 border-rose-300 text-rose-600'
             }`}
           >
-            {compact ? `🎣 Câu (${activeRodUses})` : `🎣 Câu cá (${activeRodUses})`}
+            {isNarrow ? `🎣 Câu (${activeRodUses})` : `🎣 Câu cá (${activeRodUses})`}
           </button>
         )}
         <button
           onClick={() => uiEvents.emit('pet:command', { petId: activePet.id, command: 'sleep' })}
           className={`${baseBtn} bg-[#fffaf5]/94 border-[#f2dce2] text-[#442c38]`}
         >
-          {compact ? '💤 ' : ''}Ngủ
+          {isNarrow ? '💤 Ngủ' : 'Ngủ'}
         </button>
       </>
     );
@@ -1981,7 +1989,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                     {isCompactLandscape || isTwoRowPortraitTop ? '💞 Đôi' : '💞 Kỷ niệm đôi'}
                   </button>
                 )}
-                {fpsInfo && !isCompactLandscape && (
+                {showDebugFps && fpsInfo && !isCompactLandscape && (
                   <span className="hidden md:inline-flex shrink-0 px-2 py-1 rounded-full bg-[#2a2026]/65 text-white text-[10px] font-bold">
                     {fpsInfo.fps} FPS • {fpsInfo.renderer}
                   </span>
@@ -2334,44 +2342,43 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
           )}
         </div>
 
-        {/* ═══ MIDDLE PLAY AREA: Landscape 3-column rails OR Portrait zoom control ═══ */}
+        {/* ═══ MIDDLE PLAY AREA: Landscape sleek bottom strip OR Portrait zoom control ═══ */}
         {isCompactLandscape ? (
-          <div className="flex-1 min-h-0 flex items-stretch justify-between gap-2 pt-1.5">
-            {/* LEFT RAIL: Pet selector (compact wrap strip) + Quick Care (sleek vertical stack) */}
-            <div
-              {...stopCanvasEvent}
-              className="pointer-events-auto flex flex-col justify-end items-start gap-1.5 max-w-[32vw] max-h-full overflow-y-auto no-scrollbar pr-0.5"
-            >
-              <div className="flex flex-wrap gap-1 max-w-[184px]">{renderPetSelectorButtons(true)}</div>
-              {activePet && (
-                <div className="grid grid-cols-1 gap-1 w-[108px]">{renderQuickCareButtons(true)}</div>
-              )}
-            </div>
-
-            {/* CENTER: Open unobstructed game canvas */}
-            <div className="flex-1 min-w-0 pointer-events-none" />
-
-            {/* RIGHT RAIL: Station side drawer (if open) + Zoom & Station button */}
-            <div className="flex items-end gap-1.5 max-h-full min-w-0">
+          <div className="flex-1 min-h-0 flex flex-col justify-end gap-1.5 pt-1">
+            {/* Open unobstructed upper/middle play area */}
+            <div className="flex-1 min-h-0 flex items-end justify-end">
               {activeScene === 'yard' && !buildEditYard && stationTray && (
-                <div {...stopCanvasEvent} className="pointer-events-auto max-h-full flex items-end">
+                <div {...stopCanvasEvent} className="pointer-events-auto mr-1.5 max-h-full flex items-end">
                   {renderStationTrayPanel(true)}
                 </div>
               )}
-
               <div
                 {...stopCanvasEvent}
-                className="pointer-events-auto flex flex-col justify-end items-end gap-1.5 max-h-full overflow-y-auto no-scrollbar shrink-0"
+                className="pointer-events-auto flex flex-col gap-1 items-end shrink-0"
               >
-                <div className="flex flex-col gap-1.5 items-end">{renderZoomButtons(true)}</div>
+                {renderZoomButtons(true)}
               </div>
+            </div>
+
+            {/* Sleek single horizontal dock at very bottom (NEVER blocks Lotus Pond!) */}
+            <div
+              {...stopCanvasEvent}
+              className="pointer-events-auto flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5 max-w-full"
+            >
+              <div className="flex items-center gap-1 shrink-0">{renderPetSelectorButtons(true)}</div>
+              {activePet && (
+                <>
+                  <span className="w-px h-5 bg-[#d9c0c8] shrink-0 mx-0.5" />
+                  <div className="flex items-center gap-1 shrink-0">{renderQuickCareButtons(true)}</div>
+                </>
+              )}
             </div>
           </div>
         ) : (
-          /* PORTRAIT & DESKTOP: open center with mid-right zoom buttons */
-          <div className="flex-1 min-h-0 flex items-center justify-end pointer-events-none py-2">
-            <div {...stopCanvasEvent} className="pointer-events-auto flex flex-col gap-2">
-              {renderZoomButtons(false)}
+          /* PORTRAIT & DESKTOP: open center with compact bottom-right zoom buttons */
+          <div className="flex-1 min-h-0 flex items-end justify-end pointer-events-none py-2">
+            <div {...stopCanvasEvent} className="pointer-events-auto flex flex-col gap-1.5">
+              {renderZoomButtons(viewport.isNarrow)}
             </div>
           </div>
         )}
@@ -2407,15 +2414,19 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
               <div className="flex items-center justify-center pointer-events-none pt-0.5">
                 <div className="pointer-events-auto px-3 py-1 rounded-2xl bg-[#fffaf5]/90 border border-[#f2dce2] shadow-sm text-[10px] sm:text-[11px] font-bold text-[#5a3b48] flex items-center gap-2 max-w-full">
                   <span className="truncate">
-                    Kéo để tham quan Nhà • Chuồng Bò • Nhà Máy Hay Day • Hồ Câu Cá • Ruộng Hoa
+                    {activeScene === 'house'
+                      ? 'Kéo để dạo quanh nhà • Bật Bài trí để kéo thả & xoay nội thất • Chạm thảm cửa để ra vườn'
+                      : 'Kéo để tham quan Nhà • Chuồng Thú • Xưởng Thủ Công • Hồ Sen • Vườn Hoa'}
                   </span>
-                  <button
-                    onClick={() => notify('info', 'Hãy kết nối Supabase để mở Hộp thư & đồng bộ 2 máy!')}
-                    className="hidden sm:inline-flex items-center gap-1 text-[#e55e82] font-extrabold shrink-0"
-                  >
-                    <Mail className="w-3.5 h-3.5" />
-                    Hộp thư
-                  </button>
+                  {activeScene === 'yard' && (
+                    <button
+                      onClick={() => notify('info', 'Hãy kết nối Supabase để mở Hộp thư & đồng bộ 2 máy!')}
+                      className="hidden sm:inline-flex items-center gap-1 text-[#e55e82] font-extrabold shrink-0"
+                    >
+                      <Mail className="w-3.5 h-3.5" />
+                      Hộp thư
+                    </button>
+                  )}
                 </div>
               </div>
             )}

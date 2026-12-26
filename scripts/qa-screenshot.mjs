@@ -82,14 +82,14 @@ async function run() {
     await page.screenshot({ path: path.join(OUT_DIR, 'qa_yard_overview.png') });
     console.log('✓ Captured qa_yard_overview.png');
 
-    // 3. Test Bath sequence
+    // 3. Test Bath sequence (wait until pet reaches tub and splashes inside)
     await page.locator('button', { hasText: /Tắm/i }).first().click();
-    await page.waitForTimeout(2100);
+    await page.waitForTimeout(3100);
     await page.screenshot({ path: path.join(OUT_DIR, 'qa_bath.png') });
     console.log('✓ Captured qa_bath.png');
 
     // 4. Wait for bath end, switch Yard -> House
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(3200);
     await page.locator('button', { hasText: /Vào nhà/i }).click();
     await page.waitForTimeout(1100);
     await page.screenshot({ path: path.join(OUT_DIR, 'qa_house.png') });
