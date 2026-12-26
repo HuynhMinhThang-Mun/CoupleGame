@@ -379,7 +379,16 @@ export class YardScene extends Phaser.Scene {
   }
 
   private buildStaticFences(): void {
+    const hasFenceShadow = this.textures.exists('tg_shadow_fence');
     const addFence = (x: number, y: number, w = 136) => {
+      if (hasFenceShadow) {
+        this.add
+          .image(x + 5, y + 3, 'tg_shadow_fence')
+          .setOrigin(0.5, 0.5)
+          .setDisplaySize(w * 1.05, 18)
+          .setAlpha(0.58)
+          .setDepth(y - 6);
+      }
       const f = this.add.image(x, y, 'prop_fence').setOrigin(0.5, 0.9);
       f.setScale(w / 145, 0.92);
       f.setDepth(y);
@@ -544,13 +553,27 @@ export class YardScene extends Phaser.Scene {
         repeat: -1,
         ease: 'Sine.easeInOut',
       });
-    } else if (def.texture === 'nature_flower_cluster') {
+    } else if (def.texture === 'nature_flower_cluster' || def.texture === 'deco_herb_pots') {
       // Gentle living breeze sway on wildflower & fern clumps
       this.tweens.add({
         targets: img,
-        angle: { from: -1.4, to: 1.4 },
+        angle: { from: -1.3, to: 1.3 },
         duration: 2800 + Math.random() * 1200,
         delay: Math.random() * 900,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+    } else if (def.texture === 'deco_lantern_garden') {
+      // Warm cozy ambient lantern glow halo pulsing gently at gate
+      const glow = this.add
+        .circle(def.x, def.y - Math.round(img.displayHeight * 0.74), 34, 0xffe49e, 0.24)
+        .setDepth(def.y - 2);
+      this.tweens.add({
+        targets: glow,
+        alpha: { from: 0.16, to: 0.34 },
+        scale: { from: 0.92, to: 1.14 },
+        duration: 2400 + Math.random() * 600,
         yoyo: true,
         repeat: -1,
         ease: 'Sine.easeInOut',
@@ -746,13 +769,13 @@ export class YardScene extends Phaser.Scene {
       children.push(badge);
     }
 
-    // Mini Animal Care Station placed near each pen's front-left gate
+    // Mini Animal Care Station placed near each pen's front-left gate (hand-painted RGBA sprite!)
     let careStation: Phaser.GameObjects.Image | undefined;
     if (isPen && penDef) {
       careStation = this.add
-        .image(-item.footprintW * 0.5 + 34, item.footprintH * 0.5 - 16, 'prop_care_station')
+        .image(-item.footprintW * 0.5 + 36, item.footprintH * 0.5 - 12, 'prop_care_station')
         .setOrigin(0.5, 0.92)
-        .setScale(0.95);
+        .setScale(0.58);
       careStation.setInteractive({ useHandCursor: true });
       careStation.on(
         Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
@@ -1294,12 +1317,14 @@ export class YardScene extends Phaser.Scene {
     this.ambientButterflies = [];
     this.foregroundBoughs = [];
 
-    // 4 gentle pastel butterflies drifting near flower gardens & lotus pond
+    // 6 gentle pastel butterflies drifting near flower gardens, swing & lotus pond
     const zones: ReadonlyArray<[number, number, number, number, number]> = [
       [520, 440, 62, 34, 0xffd2e2], // cottage garden
       [1040, 820, 74, 42, 0xfff0a8], // fountain heart
       [250, 860, 68, 38, 0xc8eeff], // lotus pond bank
       [1310, 1100, 56, 32, 0xe8d4ff], // farm flower border
+      [620, 1295, 58, 30, 0xffd8b4], // garden swing meadow
+      [1140, 585, 62, 34, 0xffe0ec], // wheelbarrow garden
     ];
     for (let i = 0; i < zones.length; i++) {
       const [hx, hy, rx, ry, tint] = zones[i]!;
@@ -1496,10 +1521,21 @@ export class YardScene extends Phaser.Scene {
       soil.setDepth(coord.y - 45);
       soil.setInteractive({ useHandCursor: true });
 
-      const crop = this.add.image(coord.x, coord.y - 10, 'crop_sprout');
-      crop.setOrigin(0.5, 0.85);
+      const crop = this.add.image(coord.x, coord.y + 8, 'crop_sprout');
+      crop.setOrigin(0.5, 0.92);
       crop.setDepth(coord.y - 20);
       crop.setVisible(false);
+
+      // Gentle phase-desynchronized breeze sway on living crop foliage
+      this.tweens.add({
+        targets: crop,
+        angle: { from: -2.0, to: 2.0 },
+        duration: 2400 + Math.random() * 1400,
+        delay: Math.random() * 1200,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
 
       const badge = this.add.text(coord.x, coord.y - 46, '', {
         fontFamily: 'Nunito, sans-serif',
@@ -2420,17 +2456,18 @@ export class YardScene extends Phaser.Scene {
     if (rem === 0) {
       const candidate = CROP_TEX_MAP[plot.crop_id] ?? 'crop_strawberry';
       const texKey = this.textures.exists(candidate) ? candidate : 'crop_strawberry';
-      vis.crop.setTexture(texKey).setScale(0.95);
+      const matureScale = plot.crop_id === 'strawberry' ? 0.94 : 0.82;
+      vis.crop.setTexture(texKey).setScale(matureScale).setY(vis.y + 10);
       vis.badge.setText('Thu hoạch!');
       vis.badge.setStyle({ backgroundColor: 'rgba(229, 94, 130, 0.94)' });
       vis.badge.setVisible(true);
     } else if (progress < 0.42) {
-      vis.crop.setTexture('crop_sprout').setScale(0.88);
+      vis.crop.setTexture('crop_sprout').setScale(0.76).setY(vis.y + 8);
       vis.badge.setText(formatCountdown(rem));
       vis.badge.setStyle({ backgroundColor: 'rgba(92, 166, 116, 0.9)' });
       vis.badge.setVisible(true);
     } else {
-      vis.crop.setTexture('crop_growing').setScale(0.94);
+      vis.crop.setTexture('crop_growing').setScale(0.8).setY(vis.y + 9);
       vis.badge.setText(formatCountdown(rem));
       vis.badge.setStyle({ backgroundColor: 'rgba(78, 156, 100, 0.94)' });
       vis.badge.setVisible(true);
@@ -3659,17 +3696,26 @@ export class YardScene extends Phaser.Scene {
       pet.update(time, delta);
     }
 
-    // Water ripples + swimming fish shadows
+    // Water ripples + swimming koi/fish shadows with gentle tail wag
     const pCx = YARD_POND.x + YARD_POND.w * 0.5;
     const pCy = YARD_POND.y + YARD_POND.h * 0.5;
     if (this.fishShadowGraphics) {
       this.fishShadowGraphics.clear();
-      this.fishShadowGraphics.fillStyle(0x286b88, 0.28);
-      for (let i = 0; i < 3; i++) {
-        const a = time * 0.00045 + i * 2.1;
-        const fx = pCx - 20 + Math.cos(a) * (88 - i * 16);
-        const fy = pCy + Math.sin(a * 1.3) * (54 - i * 8);
+      const koiColors: ReadonlyArray<[number, number]> = [
+        [0x246582, 0.30],
+        [0xc97b5a, 0.24],
+        [0x1e5c78, 0.26],
+        [0xdcb86a, 0.22],
+      ];
+      for (let i = 0; i < 4; i++) {
+        const a = time * (0.00038 + i * 0.00008) + i * 1.65;
+        const fx = pCx - 18 + Math.cos(a) * (102 - i * 18);
+        const fy = pCy + Math.sin(a * 1.3) * (62 - i * 9);
+        const wag = Math.sin(time * 0.009 + i * 2) * 3.5;
+        const [col, alpha] = koiColors[i]!;
+        this.fishShadowGraphics.fillStyle(col, alpha);
         this.fishShadowGraphics.fillEllipse(fx, fy, 20, 8);
+        this.fishShadowGraphics.fillEllipse(fx - Math.cos(a + 1.5) * 11, fy + wag * 0.5, 9, 5);
       }
     }
     if (this.rippleGraphics) {
@@ -3680,6 +3726,13 @@ export class YardScene extends Phaser.Scene {
       const phase2 = (phase + 0.5) % 1;
       this.rippleGraphics.lineStyle(2, 0xffffff, (1 - phase2) * 0.32);
       this.rippleGraphics.strokeEllipse(pCx + 28, pCy + 26, 28 + phase2 * 52, 12 + phase2 * 22);
+      // Soft sunlit water glints dancing across lotus pond
+      const g1 = 0.28 + Math.abs(Math.sin(time * 0.0022)) * 0.52;
+      const g2 = 0.22 + Math.abs(Math.sin(time * 0.0029 + 1.7)) * 0.48;
+      this.rippleGraphics.fillStyle(0xffffff, g1 * 0.65);
+      this.rippleGraphics.fillCircle(pCx - 76 + Math.sin(time * 0.001) * 12, pCy - 46, 3.0);
+      this.rippleGraphics.fillStyle(0xffffff, g2 * 0.6);
+      this.rippleGraphics.fillCircle(pCx + 44 + Math.cos(time * 0.0012) * 14, pCy - 16, 2.4);
     }
 
     // Fishing timers & rod drawing
@@ -3735,19 +3788,24 @@ export class YardScene extends Phaser.Scene {
       }
     }
 
-    // Gentle wandering of farm animals strictly inside their OWN species pen!
+    // Gentle wandering of farm animals strictly inside their OWN species pen with cute waddle bounce!
     for (const av of this.animalVisuals.values()) {
       const dx = av.targetX - av.sprite.x;
       const dy = av.targetY - av.sprite.y;
       const dist = Math.hypot(dx, dy);
+      const badgeLift = av.species === 'cow' || av.species === 'goat' || av.species === 'sheep' ? 68 : 54;
       if (dist > 4) {
         const step = (24 * delta) / 1000;
         const nx = av.sprite.x + (dx / dist) * step;
         const ny = av.sprite.y + (dy / dist) * step;
-        av.sprite.setPosition(nx, ny).setDepth(ny).setFlipX(dx < 0);
-        av.shadow.setPosition(nx, ny + 2).setDepth(ny - 2);
-        av.badge.setPosition(nx, ny - 58).setDepth(ny + 20);
+        const waddle = Math.abs(Math.sin(time * 0.009 + nx * 0.08)) * 3.5;
+        const tilt = Math.sin(time * 0.009 + nx * 0.08) * 3.2;
+        av.sprite.setPosition(nx, ny - waddle).setDepth(ny).setFlipX(dx < 0).setAngle(tilt);
+        av.shadow.setPosition(nx + 4, ny + 3).setDepth(ny - 2);
+        av.badge.setPosition(nx, ny - badgeLift).setDepth(ny + 20);
       } else {
+        av.sprite.setAngle(Math.sin(time * 0.002 + av.targetX) * 1.4);
+        av.badge.setPosition(av.sprite.x, av.sprite.y - badgeLift).setDepth(av.sprite.y + 20);
         av.waitMs -= delta;
         if (av.waitMs <= 0) {
           av.waitMs = 2800 + Math.random() * 3400;
@@ -3829,6 +3887,7 @@ export class YardScene extends Phaser.Scene {
       this.ambientMoteTimer += delta;
       if (this.ambientMoteTimer > 1400) {
         this.ambientMoteTimer = 0;
+        // Soft sunlit pollen mote across the valley
         const mx = 220 + Math.random() * (YARD_WIDTH - 440);
         const my = 200 + Math.random() * (YARD_HEIGHT - 380);
         const mote = this.add.circle(mx, my, 2.8 + Math.random() * 2, 0xfff5b8, 0.0).setDepth(1800);
@@ -3841,6 +3900,10 @@ export class YardScene extends Phaser.Scene {
           ease: 'Sine.easeInOut',
           onComplete: () => mote.destroy(),
         });
+        // Cozy cottage chimney smoke puff rising from Main House
+        if (Math.random() < 0.65) {
+          this.spawnChimneySmoke(604, 148);
+        }
       }
     }
 

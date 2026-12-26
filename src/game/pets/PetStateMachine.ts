@@ -19,7 +19,10 @@ export type PetAIDecision =
   | { type: 'sleep'; durationMs: number }
   | { type: 'seek_object'; objectId: string }
   | { type: 'happy_hop'; durationMs: number }
-  | { type: 'sad'; durationMs: number };
+  | { type: 'sad'; durationMs: number }
+  | { type: 'look_around' }
+  | { type: 'stretch' }
+  | { type: 'sniff_spot' };
 
 /**
  * Pure Finite State Machine for autonomous cozy pet idle behavior.
@@ -37,15 +40,15 @@ export function decideNextPetBehavior(ctx: PetAIContext, rng: () => number = Mat
     return { type: 'none' };
   }
 
-  // Keep pet completely still while actively fishing
+  // Never interrupt active fishing or cozy player-triggered animations
   if (ctx.currentState === 'fish') return { type: 'none' };
-  // Respect minimum rest time in non-idle animations before switching
+  // Respect minimum rest time in non-idle animations before switching (prevents jitter!)
   if (ctx.currentState === 'idle' && ctx.timeInStateMs < 2400) return { type: 'none' };
-  if (ctx.currentState === 'sit' && ctx.timeInStateMs < 4800) return { type: 'none' };
-  if (ctx.currentState === 'happy' && ctx.timeInStateMs < 2200) return { type: 'none' };
-  if (ctx.currentState === 'sad' && ctx.timeInStateMs < 3200) return { type: 'none' };
-  if (ctx.currentState === 'bathe' && ctx.timeInStateMs < 4200) return { type: 'none' };
-  if ((ctx.currentState === 'eat' || ctx.currentState === 'play' || ctx.currentState === 'petting' || ctx.currentState === 'jump') && ctx.timeInStateMs < 2600) {
+  if (ctx.currentState === 'sit' && ctx.timeInStateMs < 5400) return { type: 'none' };
+  if (ctx.currentState === 'happy' && ctx.timeInStateMs < 2600) return { type: 'none' };
+  if (ctx.currentState === 'sad' && ctx.timeInStateMs < 3600) return { type: 'none' };
+  if (ctx.currentState === 'bathe' && ctx.timeInStateMs < 4600) return { type: 'none' };
+  if ((ctx.currentState === 'eat' || ctx.currentState === 'play' || ctx.currentState === 'petting' || ctx.currentState === 'jump') && ctx.timeInStateMs < 2800) {
     return { type: 'none' };
   }
 
@@ -61,17 +64,26 @@ export function decideNextPetBehavior(ctx: PetAIContext, rng: () => number = Mat
   }
 
   const roll = rng();
-  if (roll < 0.42) {
+  if (roll < 0.30) {
     return { type: 'wander' };
   }
-  if (roll < 0.66) {
-    return { type: 'sit', durationMs: 4500 + rng() * 3000 };
+  if (roll < 0.46) {
+    return { type: 'look_around' };
+  }
+  if (roll < 0.60) {
+    return { type: 'sit', durationMs: 5200 + rng() * 3400 };
+  }
+  if (roll < 0.70) {
+    return { type: 'stretch' };
   }
   if (roll < 0.80) {
+    return { type: 'sniff_spot' };
+  }
+  if (roll < 0.89) {
     return { type: 'seek_object', objectId: 'pet_ball' };
   }
-  if (roll < 0.92) {
-    return { type: 'happy_hop', durationMs: 2200 };
+  if (roll < 0.95) {
+    return { type: 'happy_hop', durationMs: 2400 };
   }
   return { type: 'seek_object', objectId: 'water_bowl' };
 }

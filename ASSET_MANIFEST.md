@@ -103,4 +103,21 @@ Tất cả tài nguyên đồ họa 2D đều có nền trong suốt RGBA (`PNG`
 - `src/game/world/ShadowSystem.ts` — 5 texture bóng đổ mềm hướng `NW → SE` (`tg_shadow_oval`, `tg_shadow_canopy`, `tg_shadow_building`, `tg_shadow_contact`, `tg_shadow_drop`).
 - `src/game/world/FarmTextures.ts` — Luống đất cày chi tiết (`tg_plot_dry`, `tg_plot_wet`, `tg_plot_locked`), cánh cổng gỗ bản lề sắt (`tg_gate_leaf_l/r`), bướm/chim/lá sồi (`tg_butterfly`, `tg_songbird`, `tg_leaf_oak`), tán lá tiền cảnh (`tg_fg_bough`).
 - `src/game/core/v07Textures.ts` — Nâng cấp `prop_care_station` tông gỗ/bạt sọc hồng kem viền sepia mảnh.
-- `src/game/world/TerrainGenerator.ts` — Nền cỏ đa tầng FBM, đường đất mềm, sân đá nhà máy, hồ sen hữu cơ & decal kể chuyện môi trường (`tg_yard_terrain_v9`).
+- `src/game/world/TerrainGenerator.ts` — Nền cỏ đa tầng FBM, đường đất mềm, sân đá nhà máy, hồ sen hữu cơ & decal kể chuyện môi trường (`tg_yard_terrain_v10`).
+
+## 10. Tài sản v1.0 — Full World Art Overhaul (39 Hand-Painted Watercolor RGBA Sprites)
+*Xử lý qua `scripts/process-v10-overhaul-assets.mjs` (flood-fill + khử lỗ nền kín nội bộ + anti-halo feathering + progressive downscale), đồng bộ tuyệt đối bảng màu nắng ấm `NW → SE` và nét viền sepia `#5a3b2c` với `house_exterior` & `factory_*`.*
+
+| Nhóm | Tài sản mới / vẽ lại | Ghi chú |
+| :--- | :--- | :--- |
+| Vật nuôi (3/3 còn lại) | `animal_pig`, `animal_duck`, `animal_goat` | Đồng bộ 6/6 vật nuôi sản xuất vẽ tay |
+| Khu thú cưng (6) | `prop_food_bowl`, `prop_water_bowl`, `prop_pet_bed`, `prop_ball`, `prop_scratch_post`, `prop_door_mat` | Thay toàn bộ icon vector viền dày cũ |
+| Đạo cụ & Decor mới (6) | `prop_care_station`, `deco_swing`, `deco_barrel_cluster`, `deco_wheelbarrow`, `deco_herb_pots`, `deco_signpost` | Thay `prop_care_station` procedural & thêm vignette sống động |
+| Cây trồng (12/12 còn lại) | `crop_sprout`, `crop_growing`, `crop_wheat`, `crop_corn`, `crop_carrot`, `crop_soybean`, `crop_sugarcane`, `crop_radish`, `crop_tomato`, `crop_tulip`, `crop_pumpkin`, `crop_sunflower` | Đồng bộ 13/13 cây trồng (kèm `crop_strawberry`) |
+| Sản phẩm rơi (6) | `drop_egg`, `drop_duck_egg`, `drop_milk`, `drop_goat_milk`, `drop_wool`, `drop_pork` | Thay toàn bộ sprite `Graphics` trong `v07Textures.ts` |
+| Nội thất nhà (6) | `furn_sofa`, `furn_bed`, `furn_table`, `furn_wardrobe`, `furn_lamp`, `furn_kitchen` | Đồng bộ hoàn toàn `HouseScene` với `YardScene` |
+
+*Hệ thống môi trường & hoạt ảnh thú cưng nâng cấp:*
+- `src/game/world/TerrainGenerator.ts` (`tg_yard_terrain_v10`): Nền cỏ gouache 1600+ nét cọ, đồi hậu cảnh & viền rừng hữu cơ, vòng đá cuội quanh Đài Phun Nước Tim, đường đồng cỏ uốn nhẹ & bóng nền hàng rào phía Nam.
+- `src/game/world/FarmTextures.ts`: Nâng cấp luống đất cày hữu cơ (`tg_plot_dry/wet/locked`), thêm `tg_pond_sparkle` & `tg_shadow_fence`.
+- `src/game/pets/petAssetRegistry.ts`, `PetStateMachine.ts`, `PetEntity.ts`: Hồ sơ tốc độ/bước nhảy theo từng loài, tăng/giảm tốc mượt, nhảy 3 pha, idle thở + ngó nghiêng lệch pha, chạy tung bụi mờ, bảo vệ hành động đang tương tác.

@@ -56,7 +56,7 @@ function fbm(x: number, y: number): number {
 }
 
 export function buildYardTerrainTexture(scene: Phaser.Scene): string {
-  const key = 'tg_yard_terrain_v9';
+  const key = 'tg_yard_terrain_v10';
   if (scene.textures.exists(key)) return key;
 
   const tex = scene.textures.createCanvas(key, YARD_WIDTH, YARD_HEIGHT);
@@ -82,18 +82,18 @@ export function buildYardTerrainTexture(scene: Phaser.Scene): string {
   ctx.fillRect(0, 0, YARD_WIDTH, YARD_HEIGHT);
 
   // Paint soft organic watercolor meadow patches via low-frequency FBM grid
-  const cell = 64;
+  const cell = 56;
   for (let y = 0; y < YARD_HEIGHT; y += cell) {
     for (let x = 0; x < YARD_WIDTH; x += cell) {
-      const n = fbm(x * 0.0024, y * 0.0024);
-      const n2 = fbm(x * 0.0055 + 21.3, y * 0.0055 + 8.7);
-      const cx = x + (n2 - 0.5) * 42;
-      const cy = y + (n - 0.5) * 42;
-      const r = 74 + n * 58;
+      const n = fbm(x * 0.0022, y * 0.0022);
+      const n2 = fbm(x * 0.0062 + 21.3, y * 0.0058 + 8.7);
+      const cx = x + (n2 - 0.5) * 44;
+      const cy = y + (n - 0.5) * 44;
+      const r = 68 + n * 64;
       let col: string;
-      if (n > 0.62) col = `rgba(208, 232, 138, ${(n - 0.58) * 0.68})`; // sunlit yellow-green meadow
-      else if (n < 0.40) col = `rgba(92, 138, 62, ${(0.44 - n) * 0.72})`; // cool moss shade
-      else col = `rgba(154, 198, 102, 0.14)`; // mid painterly blend
+      if (n > 0.60) col = `rgba(216, 238, 140, ${(n - 0.56) * 0.72})`; // sunlit golden-green meadow
+      else if (n < 0.42) col = `rgba(82, 128, 56, ${(0.45 - n) * 0.76})`; // cool olive moss shade
+      else col = `rgba(150, 196, 98, 0.16)`; // warm mid painterly blend
       const rg = ctx.createRadialGradient(cx, cy, 8, cx, cy, r);
       rg.addColorStop(0, col);
       rg.addColorStop(1, 'rgba(145, 194, 102, 0)');
@@ -103,6 +103,29 @@ export function buildYardTerrainTexture(scene: Phaser.Scene): string {
       ctx.fill();
     }
   }
+
+  // Hand-brushed gouache meadow strokes (eliminates flat zoomed-in green slab!)
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 1600; i++) {
+    const bx = rand() * YARD_WIDTH;
+    const by = rand() * YARD_HEIGHT;
+    const len = 10 + rand() * 18;
+    const ang = -0.35 + (rand() - 0.5) * 0.55;
+    const n = fbm(bx * 0.003, by * 0.003);
+    ctx.strokeStyle =
+      n > 0.56
+        ? 'rgba(218, 238, 144, 0.14)'
+        : n < 0.43
+          ? 'rgba(68, 108, 46, 0.14)'
+          : 'rgba(124, 174, 80, 0.12)';
+    ctx.lineWidth = 2.6 + rand() * 3.8;
+    ctx.beginPath();
+    ctx.moveTo(bx, by);
+    ctx.lineTo(bx + Math.cos(ang) * len, by + Math.sin(ang) * len * 0.55);
+    ctx.stroke();
+  }
+  ctx.restore();
 
   // Sunlit clearing highlights (NW morning sun warming key focal zones)
   const sunlitClearings: ReadonlyArray<[number, number, number, number, number]> = [
@@ -139,14 +162,22 @@ export function buildYardTerrainTexture(scene: Phaser.Scene): string {
   // Soft pastoral dry-grass meadow blend anchoring the 4 animal paddocks (NO harsh dashed rect!)
   drawPastureMeadowBlend(ctx, ANIMAL_PEN_RECT.x, ANIMAL_PEN_RECT.y, ANIMAL_PEN_RECT.w, ANIMAL_PEN_RECT.h, rand);
 
-  // Subtle grassy meadow verge south of perimeter fence
+  // Soft grassy meadow verge south of perimeter fence + warm grounded fence base shadow!
   ctx.save();
   const southVerge = ctx.createLinearGradient(0, YARD_SOUTH_FENCE_Y - 12, 0, YARD_HEIGHT);
-  southVerge.addColorStop(0, '#72a452');
-  southVerge.addColorStop(0.35, '#82b460');
-  southVerge.addColorStop(1, '#689649');
+  southVerge.addColorStop(0, '#689948');
+  southVerge.addColorStop(0.32, '#7db05a');
+  southVerge.addColorStop(1, '#649246');
   ctx.fillStyle = southVerge;
   ctx.fillRect(0, YARD_SOUTH_FENCE_Y + 2, YARD_WIDTH, YARD_HEIGHT - YARD_SOUTH_FENCE_Y - 2);
+  // Directional SE shadow strip grounding the entire south perimeter fence
+  const fenceShadow = ctx.createLinearGradient(0, YARD_SOUTH_FENCE_Y - 4, 0, YARD_SOUTH_FENCE_Y + 18);
+  fenceShadow.addColorStop(0, 'rgba(46, 54, 24, 0.34)');
+  fenceShadow.addColorStop(0.5, 'rgba(54, 62, 28, 0.15)');
+  fenceShadow.addColorStop(1, 'rgba(54, 62, 28, 0)');
+  ctx.fillStyle = fenceShadow;
+  ctx.fillRect(0, YARD_SOUTH_FENCE_Y - 4, MAIN_GATE.x - 102, 22);
+  ctx.fillRect(MAIN_GATE.x + 102, YARD_SOUTH_FENCE_Y - 4, YARD_WIDTH - MAIN_GATE.x - 102, 22);
   ctx.restore();
 
   // =========================================================================
@@ -165,39 +196,42 @@ export function buildYardTerrainTexture(scene: Phaser.Scene): string {
     [690, 492, 835, 498, 922, 468, 56],
     [922, 468, 1020, 434, 1110, 432, 50],
     [1110, 432, 1275, 422, 1440, 404, 46],
-    // Gentle organic branch from well south to artisan flagstone plaza (no stiff T-junction!)
-    [1175, 448, 1235, 585, 1245, 710, 48],
-    [1245, 710, 1255, 815, 1345, 850, 56],
+    // Gentle branch from well south to artisan flagstone plaza (smooth S-sweep, no sharp angle!)
+    [1175, 448, 1228, 592, 1248, 725, 46],
+    [1248, 725, 1265, 815, 1345, 850, 54],
     // Courtyard -> west gentle arc toward pet clover lawn & spa deck
     [680, 565, 565, 588, 455, 608, 54],
     // Central fountain loop -> artisan plaza
-    [838, 845, 965, 875, 1085, 868, 60],
-    [1085, 868, 1210, 862, 1345, 855, 62],
+    [838, 845, 965, 875, 1085, 868, 58],
+    [1085, 868, 1210, 862, 1345, 855, 60],
     // Central spine: fountain crossroads -> market / order courtyard
-    [838, 845, 865, 968, 945, 1115, 68],
+    [838, 845, 865, 968, 945, 1115, 64],
     // Market courtyard -> east path to tool station & 4x4 farm entrance
-    [1025, 1152, 1180, 1198, 1318, 1222, 58],
+    [1025, 1152, 1180, 1198, 1318, 1222, 54],
     // Gentle branch from central spine down to pond fishing dock
-    [800, 865, 700, 932, 606, 966, 52],
+    [800, 865, 700, 932, 606, 966, 50],
     // Artisan plaza -> curving farm road to barn & crop bed
-    [1765, 916, 1898, 1005, 2035, 1138, 54],
-    // Continuous central pasture lane linking artisan plaza cleanly to all 4 paddock gates!
-    [1680, 752, 1680, 540, 1680, 392, 46],
-    [1440, 396, 1560, 412, 1680, 416, 42],
-    [1920, 396, 1800, 412, 1680, 416, 42],
-    [1440, 666, 1560, 678, 1680, 678, 42],
-    [1920, 666, 1800, 678, 1680, 678, 42],
+    [1765, 916, 1898, 1005, 2035, 1138, 52],
+    // Organic gently swaying central pasture lane linking artisan plaza to all 4 paddock gates
+    [1682, 752, 1664, 596, 1680, 412, 42],
+    [1440, 396, 1560, 426, 1680, 416, 38],
+    [1920, 396, 1800, 426, 1680, 416, 38],
+    [1440, 666, 1562, 690, 1676, 678, 38],
+    [1920, 666, 1798, 690, 1676, 678, 38],
   ];
 
   drawPainterlyDirtPaths(ctx, pathRoutes, rand);
 
-  // Soft irregular earthen aprons (NO giant smooth oval blobs!)
-  drawOrganicApron(ctx, 680, 488, 108, 54, rand, 12); // cottage front door
-  drawOrganicApron(ctx, 975, 860, 116, 68, rand, 14); // fountain heart crossroads
-  drawOrganicApron(ctx, 960, 1142, 152, 62, rand, 16); // order board + market stall yard
-  drawOrganicApron(ctx, 1110, 1130, 88, 46, rand, 10); // market stall base
-  drawOrganicApron(ctx, 2070, 1222, 108, 54, rand, 12); // barn front yard
-  drawOrganicApron(ctx, 1320, 1222, 66, 40, rand, 8); // tool station base
+  // Tighter natural worn earthen aprons (NO giant washed-out ovals!)
+  drawOrganicApron(ctx, 680, 488, 92, 42, rand, 14); // cottage front door
+  drawOrganicApron(ctx, 1024, 870, 74, 46, rand, 16); // fountain base dirt blend
+  drawFountainCobbleRing(ctx, 1024, 870, 114, 70, rand); // charming dressed cobblestone circle under Heart Fountain!
+  drawOrganicApron(ctx, 960, 1142, 116, 42, rand, 16); // order board + market yard (tighter!)
+  drawOrganicApron(ctx, 1110, 1130, 74, 34, rand, 12); // market stall base
+  drawOrganicApron(ctx, 2070, 1222, 92, 42, rand, 12); // barn front yard
+  drawOrganicApron(ctx, 1320, 1222, 56, 32, rand, 10); // tool station base
+  drawOrganicApron(ctx, 1680, 416, 56, 36, rand, 12); // soft pastoral paddock junction
+  drawOrganicApron(ctx, 1680, 678, 62, 34, rand, 12); // soft southern paddock junction
 
   // Curved teardrop delivery driveway + seamless South Country Highway
   drawDeliveryDrivewayLoop(ctx, rand);
@@ -310,33 +344,108 @@ function drawPastureMeadowBlend(
 
 function drawDistantBorderFoliage(ctx: CanvasRenderingContext2D, rand: () => number): void {
   ctx.save();
-  // Soft rolling muted hedge ridge behind north fence (lower contrast background depth!)
-  const hillCols = ['#6c9c56', '#78ab5e', '#5d8a48'];
-  for (let x = -40; x <= YARD_WIDTH + 40; x += 68) {
-    const r = 52 + rand() * 28;
-    const y = 66 + (rand() - 0.5) * 28;
-    ctx.fillStyle = hillCols[Math.floor(rand() * hillCols.length)]!;
-    ctx.globalAlpha = 0.55;
+  // Soft rolling muted countryside hills behind north fence (atmospheric depth!)
+  const hillLayers: ReadonlyArray<[number, number, string, number]> = [
+    [48, 34, '#5a8744', 0.48],
+    [68, 28, '#6a9d52', 0.56],
+    [92, 22, '#7cb15f', 0.42],
+  ];
+  for (const [baseY, amp, col, alpha] of hillLayers) {
+    ctx.fillStyle = col;
+    ctx.globalAlpha = alpha;
     ctx.beginPath();
-    ctx.ellipse(x, y, r * 1.15, r * 0.85, 0, 0, Math.PI * 2);
+    ctx.moveTo(-40, 0);
+    for (let x = -40; x <= YARD_WIDTH + 60; x += 48) {
+      const h = baseY + Math.sin(x * 0.004 + baseY) * amp + Math.cos(x * 0.011) * (amp * 0.45);
+      ctx.lineTo(x, h);
+    }
+    ctx.lineTo(YARD_WIDTH + 60, 0);
+    ctx.closePath();
     ctx.fill();
   }
-  // West & East natural woodland edge (irregular layered bushes, NOT uniform ovals!)
-  for (let y = 110; y < YARD_SOUTH_FENCE_Y; y += 38) {
-    const lw = 28 + rand() * 34;
-    ctx.globalAlpha = 0.42 + rand() * 0.25;
-    ctx.fillStyle = rand() > 0.45 ? '#5e8e48' : '#73a655';
-    ctx.beginPath();
-    ctx.ellipse(16 + rand() * 14, y + (rand() - 0.5) * 16, lw, 30 + rand() * 16, rand() * 0.5, 0, Math.PI * 2);
-    ctx.fill();
 
-    const rw = 28 + rand() * 34;
-    ctx.fillStyle = rand() > 0.45 ? '#5a8844' : '#6f9f52';
+  // Soft forest edge shadow vignette framing West & East borders (ZERO repetitive semicircle bumps!)
+  const leftEdge = ctx.createLinearGradient(0, 0, 86, 0);
+  leftEdge.addColorStop(0, 'rgba(48, 78, 36, 0.52)');
+  leftEdge.addColorStop(0.55, 'rgba(66, 102, 46, 0.18)');
+  leftEdge.addColorStop(1, 'rgba(66, 102, 46, 0)');
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = leftEdge;
+  ctx.fillRect(0, 0, 86, YARD_SOUTH_FENCE_Y);
+
+  const rightEdge = ctx.createLinearGradient(YARD_WIDTH, 0, YARD_WIDTH - 86, 0);
+  rightEdge.addColorStop(0, 'rgba(48, 78, 36, 0.52)');
+  rightEdge.addColorStop(0.55, 'rgba(66, 102, 46, 0.18)');
+  rightEdge.addColorStop(1, 'rgba(66, 102, 46, 0)');
+  ctx.fillStyle = rightEdge;
+  ctx.fillRect(YARD_WIDTH - 86, 0, 86, YARD_SOUTH_FENCE_Y);
+
+  // Irregular asymmetric organic woodland canopy silhouettes tucked naturally along margins
+  const leafCols = ['#4f7e3c', '#5e9045', '#6ea24f', '#467035'];
+  for (let i = 0; i < 42; i++) {
+    const isLeft = i % 2 === 0;
+    const baseY = 90 + (i / 42) * (YARD_SOUTH_FENCE_Y - 120) + (rand() - 0.5) * 65;
+    const r = 24 + rand() * 32;
+    const cx = isLeft ? -8 + rand() * 24 : YARD_WIDTH + 8 - rand() * 24;
+    ctx.globalAlpha = 0.52 + rand() * 0.24;
+    ctx.fillStyle = leafCols[Math.floor(rand() * leafCols.length)]!;
     ctx.beginPath();
-    ctx.ellipse(YARD_WIDTH - 16 - rand() * 14, y + (rand() - 0.5) * 16, rw, 30 + rand() * 16, rand() * 0.5, 0, Math.PI * 2);
+    ctx.ellipse(cx, baseY, r * (0.78 + rand() * 0.45), r * (0.9 + rand() * 0.45), rand() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+    // Sunlit inner leaf puff on upper-left edge
+    ctx.fillStyle = 'rgba(154, 198, 98, 0.24)';
+    ctx.beginPath();
+    ctx.arc(cx - r * 0.22, baseY - r * 0.22, r * 0.45, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+function drawFountainCobbleRing(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  rand: () => number
+): void {
+  ctx.save();
+  // Soft warm mortar wash beneath flagstones
+  const g = ctx.createRadialGradient(cx, cy, rx * 0.25, cx, cy, rx * 1.05);
+  g.addColorStop(0, 'rgba(222, 206, 178, 0.78)');
+  g.addColorStop(0.75, 'rgba(196, 178, 146, 0.52)');
+  g.addColorStop(1, 'rgba(176, 160, 128, 0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rx * 1.06, ry * 1.08, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const stoneCols = ['#efe3cb', '#e2d2b5', '#d5c3a4', '#f4ebd7'];
+  // Concentric curved flagstones radiating gently around the heart fountain
+  for (const ring of [0.58, 0.84]) {
+    const count = ring < 0.7 ? 14 : 20;
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + (rand() - 0.5) * 0.08;
+      const sx = cx + Math.cos(a) * rx * ring;
+      const sy = cy + Math.sin(a) * ry * ring;
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(a + Math.PI * 0.5);
+      ctx.fillStyle = 'rgba(104, 84, 60, 0.24)';
+      ctx.beginPath();
+      ctx.ellipse(1.5, 2, 11 + rand() * 3, 6.5 + rand() * 2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = stoneCols[Math.floor(rand() * stoneCols.length)]!;
+      ctx.strokeStyle = 'rgba(122, 98, 70, 0.34)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 10.5 + rand() * 3, 6.2 + rand() * 2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
   ctx.restore();
 }
 
@@ -1254,16 +1363,16 @@ function drawRichMeadowFoliage(ctx: CanvasRenderingContext2D, rand: () => number
   };
 
   // Multi-blade painterly grass tufts across the open meadow
-  for (let i = 0; i < 640; i++) {
+  for (let i = 0; i < 920; i++) {
     const gx = 38 + rand() * (YARD_WIDTH - 76);
     const gy = 86 + rand() * (YARD_HEIGHT - 130);
     if (isBlocked(gx, gy)) continue;
-    drawMiniGrassTuft(ctx, gx, gy, 0.72 + rand() * 0.52, rand);
+    drawMiniGrassTuft(ctx, gx, gy, 0.72 + rand() * 0.56, rand);
   }
 
   // Organic wildflower drifts (clusters of 3-5, NOT isolated polka-dots!)
   const flowerPalettes = ['#ffd4e2', '#fff2a8', '#ffffff', '#e4d0ff', '#ffdab4'];
-  for (let c = 0; c < 44; c++) {
+  for (let c = 0; c < 64; c++) {
     const cx = 72 + rand() * (YARD_WIDTH - 144);
     const cy = 128 + rand() * (YARD_SOUTH_FENCE_Y - 170);
     if (isBlocked(cx, cy)) continue;

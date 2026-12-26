@@ -35,18 +35,36 @@ export interface PetAnimClipDef {
  */
 export const PET_ANIM_CLIPS: Record<PetAnimState, PetAnimClipDef> = {
   idle: { frames: [0], frameRate: 1, repeat: -1 },
-  walk: { frames: [1, 0, 2, 0], frameRate: 7, repeat: -1 },
-  run: { frames: [1, 6, 2, 6], frameRate: 10, repeat: -1 },
+  walk: { frames: [1, 0, 2, 0], frameRate: 6.5, repeat: -1 },
+  run: { frames: [1, 6, 2, 0], frameRate: 10.5, repeat: -1 },
   sit: { frames: [3], frameRate: 1, repeat: -1 },
   sleep: { frames: [4], frameRate: 1, repeat: -1 },
-  eat: { frames: [5, 0], frameRate: 3, repeat: -1 },
-  play: { frames: [6, 1, 6, 2], frameRate: 6, repeat: -1 },
+  eat: { frames: [5], frameRate: 1, repeat: -1 },
+  play: { frames: [6, 1, 2], frameRate: 6.5, repeat: -1 },
   jump: { frames: [6], frameRate: 1, repeat: -1 },
-  happy: { frames: [7, 6], frameRate: 3, repeat: -1 },
+  happy: { frames: [7], frameRate: 1, repeat: -1 },
   petting: { frames: [7], frameRate: 1, repeat: -1 },
   sad: { frames: [3], frameRate: 1, repeat: -1 },
-  bathe: { frames: [7, 3, 6], frameRate: 4, repeat: -1 },
+  bathe: { frames: [7, 3], frameRate: 2.2, repeat: -1 },
   fish: { frames: [3], frameRate: 1, repeat: -1 },
+};
+
+export interface PetPersonalityProfile {
+  walkSpeed: number;
+  runSpeed: number;
+  bounceAmp: number;
+  bounceFreq: number;
+  breathAmp: number;
+  tiltAmp: number;
+}
+
+export const PET_PERSONALITY: Record<PetSpecies, PetPersonalityProfile> = {
+  cat: { walkSpeed: 136, runSpeed: 218, bounceAmp: 5.5, bounceFreq: 0.013, breathAmp: 0.024, tiltAmp: 2.2 },
+  dog: { walkSpeed: 148, runSpeed: 232, bounceAmp: 7.0, bounceFreq: 0.016, breathAmp: 0.028, tiltAmp: 3.0 },
+  shiba: { walkSpeed: 150, runSpeed: 236, bounceAmp: 7.2, bounceFreq: 0.0165, breathAmp: 0.028, tiltAmp: 3.2 },
+  bunny: { walkSpeed: 138, runSpeed: 215, bounceAmp: 11.5, bounceFreq: 0.017, breathAmp: 0.026, tiltAmp: 3.6 },
+  panda: { walkSpeed: 118, runSpeed: 186, bounceAmp: 5.0, bounceFreq: 0.011, breathAmp: 0.032, tiltAmp: 3.8 },
+  fox: { walkSpeed: 162, runSpeed: 248, bounceAmp: 7.5, bounceFreq: 0.0175, breathAmp: 0.024, tiltAmp: 2.6 },
 };
 
 export type PetStageAction = 'idle' | 'pet' | 'feed' | 'bathe' | 'play' | 'sleep';
