@@ -48,9 +48,9 @@ class ErrorBoundary extends React.Component<
     if (this.state.hasError) {
       return (
         <div className="min-h-dvh p-6 flex items-center justify-center bg-[var(--bg-page)]">
-          <div className="max-w-sm card-cozy p-6 text-center space-y-3">
+          <div className="max-w-sm card-parchment p-6 text-center space-y-3">
             <div className="text-4xl">🌧️</div>
-            <h1 className="text-lg font-extrabold">Ôi, khu vườn gặp chút trục trặc</h1>
+            <h1 className="font-display text-xl font-extrabold">Ôi, khu vườn gặp chút trục trặc</h1>
             <p className="text-xs text-[var(--text-secondary)]">
               Dữ liệu của bạn vẫn an toàn trên máy chủ. Hãy tải lại ứng dụng nhé.
             </p>
@@ -220,7 +220,7 @@ export const App: React.FC = () => {
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder="Mật khẩu mới (tối thiểu 6 ký tự)"
                 autoComplete="new-password"
-                className="w-full px-3.5 py-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-sm"
+                className="tg-input w-full px-3.5 py-2.5 text-sm font-semibold"
               />
               <input
                 type="password"
@@ -230,7 +230,7 @@ export const App: React.FC = () => {
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Nhập lại mật khẩu mới"
                 autoComplete="new-password"
-                className="w-full px-3.5 py-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-sm"
+                className="tg-input w-full px-3.5 py-2.5 text-sm font-semibold"
               />
             </div>
             {recoveryError && (

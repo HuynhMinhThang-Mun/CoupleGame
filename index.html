@@ -6,8 +6,8 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#f6b8c4" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#241c24" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#fbf4e9" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1d171c" media="(prefers-color-scheme: dark)" />
     <meta
       name="description"
       content="Together Garden — Không gian tình yêu, thú cưng và nông trại chung riêng tư cho hai người."
@@ -18,11 +18,17 @@
     <meta name="apple-mobile-web-app-title" content="TogetherGarden" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@500;600;700;800;900&display=swap"
+      rel="stylesheet"
+    />
     <title>Together Garden — Khu Vườn Của Hai Đứa</title>
   </head>
   <body>
     <div id="root">
-      <!-- Lightweight inline splash while JS bundle loads -->
+      <!-- Warm storybook watercolor inline splash while JS bundle loads -->
       <div
         style="
           min-height: 100vh;
@@ -33,29 +39,43 @@
           align-items: center;
           justify-content: center;
           gap: 14px;
-          background: linear-gradient(160deg, #fff8f2 0%, #fdeef1 55%, #eef7ee 100%);
-          color: #5b3b49;
-          font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+          background:
+            radial-gradient(circle at 20% 20%, rgba(252, 235, 240, 0.9) 0%, transparent 45%),
+            radial-gradient(circle at 80% 80%, rgba(223, 242, 225, 0.9) 0%, transparent 50%),
+            #fbf4e9;
+          color: #3e2a2c;
+          font-family: 'Nunito', ui-rounded, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
         "
       >
         <div
           style="
-            width: 72px;
-            height: 72px;
-            border-radius: 24px;
-            background: linear-gradient(135deg, #f8b4c4, #f5d6b8);
+            width: 78px;
+            height: 78px;
+            border-radius: 26px;
+            background: linear-gradient(155deg, #fce2ea 0%, #fde9c8 100%);
+            border: 2px solid #e7d5c2;
             display: grid;
             place-items: center;
-            box-shadow: 0 12px 30px rgba(214, 128, 152, 0.28);
-            font-size: 34px;
+            box-shadow: 0 5px 0 #d6b898, 0 14px 28px -10px rgba(108, 70, 47, 0.28);
+            font-size: 38px;
           "
         >
           🌱
         </div>
-        <div style="font-size: 20px; font-weight: 800; letter-spacing: -0.02em">
+        <div
+          style="
+            font-family: 'Baloo 2', 'Nunito', ui-rounded, sans-serif;
+            font-size: 26px;
+            font-weight: 800;
+            letter-spacing: -0.01em;
+            line-height: 1.1;
+          "
+        >
           Together Garden
         </div>
-        <div style="font-size: 13px; opacity: 0.72">Đang mở khu vườn của hai đứa...</div>
+        <div style="font-size: 13px; font-weight: 700; color: #6f5356">
+          Đang mở khu vườn của hai đứa...
+        </div>
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, Lock, Mail, Play, User, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail, Play, ShieldCheck, Sparkles, User } from 'lucide-react';
 import { useGameStore } from '@/stores/useGameStore';
 import { COUPLE_AVATARS } from '@/components/illustrations/GameArt';
+import { SegmentedTabs } from '@/components/common/StorybookUI';
 
 type Mode = 'login' | 'register' | 'forgot';
 
@@ -74,63 +75,58 @@ export const AuthScreen: React.FC<{ onEnterDemo?: () => void }> = ({ onEnterDemo
   };
 
   return (
-    <div className="min-h-dvh px-4 py-8 flex flex-col items-center justify-center bg-gradient-to-b from-[#fff5f7] via-[var(--bg-page)] to-[#eff8f1] dark:from-[#261b28] dark:via-[var(--bg-page)] dark:to-[#1a2420]">
-      <div className="max-w-sm w-full card-cozy p-6 space-y-5 anim-pop">
+    <div className="relative min-h-dvh px-4 py-8 flex flex-col items-center justify-center overflow-hidden bg-[var(--bg-page)]">
+      {/* Subtle watercolor meadow accents */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 overflow-hidden opacity-75 dark:opacity-35"
+      >
+        <div className="absolute -top-24 -left-24 w-80 h-80 rounded-full bg-[#fce0e8] blur-3xl" />
+        <div className="absolute -bottom-24 -right-24 w-96 h-96 rounded-full bg-[#d7f0da] blur-3xl" />
+        <div className="absolute top-1/3 right-10 text-4xl opacity-25 anim-float hidden sm:block">🌸</div>
+        <div className="absolute bottom-1/4 left-12 text-4xl opacity-25 anim-sway hidden sm:block">🌿</div>
+        <div className="absolute top-16 right-1/4 text-2xl opacity-25 anim-twinkle hidden md:block">✨</div>
+      </div>
+
+      <div className="relative max-w-sm w-full card-parchment p-6 sm:p-7 space-y-5 anim-pop">
+        {/* Brand Emblem */}
         <div className="text-center space-y-1.5">
-          <div className="w-16 h-16 mx-auto rounded-3xl bg-gradient-to-br from-[#f9b6c7] to-[#f4dab8] grid place-items-center text-3xl shadow-md">
-            🌱
+          <div className="relative w-18 h-18 mx-auto rounded-[24px] bg-gradient-to-br from-[#fce0e8] via-[#fff4d9] to-[#d9f0dc] border-2 border-[var(--border-soft)] shadow-[0_4px_0_var(--wood-edge),0_12px_24px_-12px_rgba(107,69,46,0.3)] grid place-items-center text-4xl">
+            <span>🌱</span>
+            <span className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-[var(--bg-surface)] border border-[var(--border-soft)] grid place-items-center text-xs shadow-sm">
+              💕
+            </span>
           </div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Together Garden</h1>
-          <p className="text-xs text-[var(--text-secondary)] text-balance">
-            Mỗi người một tài khoản riêng — cùng chung một khu vườn nhỏ 💕
+          <h1 className="font-display text-[28px] font-extrabold tracking-tight leading-tight pt-1">
+            Together Garden
+          </h1>
+          <p className="text-xs font-bold text-[var(--text-secondary)] text-balance">
+            Mỗi người một tài khoản riêng — cùng chung một khu vườn nhỏ
           </p>
         </div>
 
         {/* Mode tabs */}
         {mode !== 'forgot' && (
-          <div
-            role="tablist"
-            aria-label="Chế độ xác thực"
-            className="grid grid-cols-2 p-1 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)]"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'login'}
-              onClick={() => switchMode('login')}
-              className={`py-2 rounded-xl text-xs font-extrabold transition-all ${
-                mode === 'login'
-                  ? 'bg-[var(--bg-surface)] text-[var(--accent-pink)] shadow-sm'
-                  : 'text-[var(--text-secondary)]'
-              }`}
-            >
-              Đăng nhập
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'register'}
-              onClick={() => switchMode('register')}
-              className={`py-2 rounded-xl text-xs font-extrabold transition-all ${
-                mode === 'register'
-                  ? 'bg-[var(--bg-surface)] text-[var(--accent-pink)] shadow-sm'
-                  : 'text-[var(--text-secondary)]'
-              }`}
-            >
-              Tạo tài khoản
-            </button>
-          </div>
+          <SegmentedTabs
+            ariaLabel="Chế độ xác thực"
+            value={mode}
+            onChange={(next) => switchMode(next)}
+            items={[
+              { key: 'login', label: 'Đăng nhập' },
+              { key: 'register', label: 'Tạo tài khoản' },
+            ]}
+          />
         )}
 
         <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
           {mode === 'register' && (
             <>
               <div className="space-y-1.5">
-                <label htmlFor="auth-display-name" className="text-xs font-bold text-[var(--text-secondary)]">
+                <label htmlFor="auth-display-name" className="text-xs font-extrabold text-[var(--text-secondary)]">
                   Tên hiển thị của bạn
                 </label>
                 <div className="relative">
-                  <User className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
+                  <User className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
                   <input
                     id="auth-display-name"
                     type="text"
@@ -139,13 +135,15 @@ export const AuthScreen: React.FC<{ onEnterDemo?: () => void }> = ({ onEnterDemo
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                     placeholder="Ví dụ: Bé Bông / Anh Mây"
-                    className="w-full pl-9 pr-3 py-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-sm focus:outline-none focus:border-[var(--accent-pink)]"
+                    className="tg-input w-full pl-10 pr-3.5 py-2.5 text-sm font-semibold"
                   />
                 </div>
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-[var(--text-secondary)]">Chọn hình đại diện</label>
+                <span className="block text-xs font-extrabold text-[var(--text-secondary)]">
+                  Chọn hình đại diện
+                </span>
                 <div role="group" aria-label="Chọn hình đại diện" className="grid grid-cols-6 gap-1.5">
                   {COUPLE_AVATARS.map((av) => (
                     <button
@@ -154,10 +152,10 @@ export const AuthScreen: React.FC<{ onEnterDemo?: () => void }> = ({ onEnterDemo
                       onClick={() => setAvatarKey(av.key)}
                       aria-label={av.label}
                       aria-pressed={avatarKey === av.key}
-                      className={`aspect-square rounded-xl text-xl grid place-items-center border transition-all ${
+                      className={`aspect-square rounded-2xl text-xl grid place-items-center border-2 transition-all ${
                         avatarKey === av.key
-                          ? 'bg-[var(--accent-pink-soft)] border-[var(--accent-pink)] scale-105'
-                          : 'bg-[var(--bg-surface-soft)] border-transparent'
+                          ? 'bg-[var(--accent-pink-soft)] border-[var(--accent-pink)] shadow-[0_2px_0_rgba(217,79,117,0.3)] scale-105'
+                          : 'bg-[var(--bg-surface-soft)] border-[var(--border-soft)]/70 hover:border-[var(--border-strong)]'
                       }`}
                       title={av.label}
                     >
@@ -170,11 +168,11 @@ export const AuthScreen: React.FC<{ onEnterDemo?: () => void }> = ({ onEnterDemo
           )}
 
           <div className="space-y-1.5">
-            <label htmlFor="auth-email" className="text-xs font-bold text-[var(--text-secondary)]">
+            <label htmlFor="auth-email" className="text-xs font-extrabold text-[var(--text-secondary)]">
               Email
             </label>
             <div className="relative">
-              <Mail className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
+              <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
               <input
                 id="auth-email"
                 type="email"
@@ -183,18 +181,18 @@ export const AuthScreen: React.FC<{ onEnterDemo?: () => void }> = ({ onEnterDemo
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="ban@email.com"
-                className="w-full pl-9 pr-3 py-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-sm focus:outline-none focus:border-[var(--accent-pink)]"
+                className="tg-input w-full pl-10 pr-3.5 py-2.5 text-sm font-semibold"
               />
             </div>
           </div>
 
           {mode !== 'forgot' && (
             <div className="space-y-1.5">
-              <label htmlFor="auth-password" className="text-xs font-bold text-[var(--text-secondary)]">
+              <label htmlFor="auth-password" className="text-xs font-extrabold text-[var(--text-secondary)]">
                 Mật khẩu
               </label>
               <div className="relative">
-                <Lock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
+                <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
                 <input
                   id="auth-password"
                   type={showPass ? 'text' : 'password'}
@@ -204,12 +202,12 @@ export const AuthScreen: React.FC<{ onEnterDemo?: () => void }> = ({ onEnterDemo
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Tối thiểu 6 ký tự"
-                  className="w-full pl-9 pr-10 py-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-sm focus:outline-none focus:border-[var(--accent-pink)]"
+                  className="tg-input w-full pl-10 pr-10 py-2.5 text-sm font-semibold"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPass((v) => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full grid place-items-center text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                   aria-label={showPass ? 'Ẩn ký tự' : 'Hiện ký tự'}
                 >
                   {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -222,10 +220,10 @@ export const AuthScreen: React.FC<{ onEnterDemo?: () => void }> = ({ onEnterDemo
             <div
               role={feedback.kind === 'error' ? 'alert' : 'status'}
               aria-live="polite"
-              className={`p-3 rounded-2xl text-xs font-semibold ${
+              className={`p-3 rounded-2xl text-xs font-bold border ${
                 feedback.kind === 'error'
-                  ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-200 border border-rose-200 dark:border-rose-800'
-                  : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800'
+                  ? 'bg-[#fff1f2] dark:bg-rose-950/60 text-rose-700 dark:text-rose-200 border-rose-200 dark:border-rose-800'
+                  : 'bg-[var(--bg-surface-mint)] text-[var(--accent-mint)] border-[#b7e2c1] dark:border-emerald-800'
               }`}
             >
               {feedback.text}
@@ -245,30 +243,45 @@ export const AuthScreen: React.FC<{ onEnterDemo?: () => void }> = ({ onEnterDemo
 
         <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
           {mode === 'login' ? (
-            <button type="button" onClick={() => switchMode('forgot')} className="hover:text-[var(--accent-pink)] font-semibold">
+            <button
+              type="button"
+              onClick={() => switchMode('forgot')}
+              className="hover:text-[var(--accent-pink)] font-bold"
+            >
               Quên mật khẩu?
             </button>
           ) : (
-            <button type="button" onClick={() => switchMode('login')} className="hover:text-[var(--accent-pink)] font-semibold">
+            <button
+              type="button"
+              onClick={() => switchMode('login')}
+              className="hover:text-[var(--accent-pink)] font-bold"
+            >
               ← Quay lại đăng nhập
             </button>
           )}
-          <span className="flex items-center gap-1 text-[11px] text-[var(--accent-mint)] font-bold">
+          <span className="flex items-center gap-1 text-[11px] text-[var(--accent-mint)] font-extrabold">
             <ShieldCheck className="w-3.5 h-3.5" />
             Lưu phiên bền vững
           </span>
         </div>
 
         {onEnterDemo && (
-          <button
-            type="button"
-            onClick={onEnterDemo}
-            className="w-full btn-soft py-2.5 px-4 text-xs flex items-center justify-center gap-1.5 text-[var(--accent-pink)]"
-          >
-            <Play className="w-3.5 h-3.5 fill-current" />
-            Chơi thử Khu Vườn 2D (Demo cục bộ)
-          </button>
+          <div className="pt-2 border-t border-dashed border-[var(--border-soft)]">
+            <button
+              type="button"
+              onClick={onEnterDemo}
+              className="w-full btn-soft py-2.5 px-4 text-xs flex items-center justify-center gap-1.5 text-[var(--accent-pink)]"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+              Chơi thử Khu Vườn 2D (Demo cục bộ)
+            </button>
+          </div>
         )}
+
+        <p className="text-[10px] text-center text-[var(--text-muted)] font-bold flex items-center justify-center gap-1">
+          <Sparkles className="w-3 h-3 text-[var(--accent-amber)]" />
+          Không gian riêng tư khóa cứng 2 thành viên
+        </p>
       </div>
     </div>
   );

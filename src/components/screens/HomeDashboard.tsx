@@ -1,5 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Award, CalendarHeart, Check, Copy, Flame, Gift, Heart, Mail, PawPrint, Sprout } from 'lucide-react';
+import {
+  Award,
+  CalendarHeart,
+  Check,
+  Copy,
+  Flame,
+  Gift,
+  Heart,
+  Mail,
+  PawPrint,
+  Sprout,
+  Trees,
+} from 'lucide-react';
 import { useGameStore } from '@/stores/useGameStore';
 import {
   computeDisplayPetStats,
@@ -9,6 +21,7 @@ import {
   xpNeededForLevel,
 } from '@/lib/serverTime';
 import { getAvatarEmoji, MOOD_META } from '@/components/illustrations/GameArt';
+import { EmptyState, ProgressMeter } from '@/components/common/StorybookUI';
 
 export const HomeDashboard: React.FC = () => {
   const user = useGameStore((s) => s.user);
@@ -34,7 +47,6 @@ export const HomeDashboard: React.FC = () => {
   const [copied, setCopied] = useState(false);
   const [tick, setTick] = useState(0);
 
-  // Refresh server-UTC day rollover, ready crops/products, and pet decay every 30s
   useEffect(() => {
     const id = window.setInterval(() => setTick((t) => t + 1), 30_000);
     return () => window.clearInterval(id);
@@ -64,7 +76,7 @@ export const HomeDashboard: React.FC = () => {
   void tick;
   const checkedInToday = couple?.last_streak_date === todayUtc;
   const xpNeed = xpNeededForLevel(couple?.level ?? 1);
-  const xpPct = Math.min(100, Math.round(((couple?.xp ?? 0) / xpNeed) * 100));
+  const doneMissionsCount = missions.filter((m) => m.claimed || m.progress >= m.target).length;
 
   const handleGenInvite = async () => {
     if (inviteLoading) return;
@@ -85,23 +97,26 @@ export const HomeDashboard: React.FC = () => {
 
   return (
     <div className="max-w-lg mx-auto px-3.5 safe-px pt-3 tg-page-pb space-y-4">
-      {/* Love Counter Hero */}
-      <section className="card-cozy p-5 bg-gradient-to-br from-[#ffe5ec] via-[#fff5ec] to-[#e7f6ea] dark:from-[#3d2536] dark:via-[#2c212b] dark:to-[#1f3228] relative overflow-hidden">
+      {/* Love Counter Storybook Hero */}
+      <section className="card-parchment p-5 bg-gradient-to-br from-[#fce5ec] via-[#fff6e9] to-[#e6f5e6] dark:from-[#3e2636] dark:via-[#2c2228] dark:to-[#1f3328] relative overflow-hidden">
         <div className="flex items-center justify-between gap-2 mb-3">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent-pink)] flex items-center gap-1">
-              <CalendarHeart className="w-3.5 h-3.5" />
-              {couple?.name ?? 'Together Garden'}
+          <div className="min-w-0">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--accent-pink)] flex items-center gap-1">
+              <CalendarHeart className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{couple?.name ?? 'Together Garden'}</span>
             </p>
-            <h1 className="text-3xl font-black tracking-tight mt-0.5">
-              {loveDays} <span className="text-base font-extrabold text-[var(--text-secondary)]">ngày bên nhau</span>
+            <h1 className="font-display text-4xl font-extrabold tracking-tight mt-0.5 leading-none tabular-nums">
+              {loveDays}{' '}
+              <span className="text-base font-extrabold text-[var(--text-secondary)]">
+                ngày bên nhau
+              </span>
             </h1>
           </div>
-          <div className="flex items-center -space-x-2">
-            <div className="w-11 h-11 rounded-full bg-[var(--bg-surface)] border-2 border-white dark:border-[#3d2536] grid place-items-center text-2xl shadow-sm">
+          <div className="flex items-center -space-x-2.5 shrink-0">
+            <div className="w-12 h-12 rounded-full bg-[var(--bg-surface)] border-2 border-[var(--border-soft)] grid place-items-center text-2xl shadow-[0_3px_0_var(--wood-edge)]">
               {getAvatarEmoji(me?.profile?.avatar_key)}
             </div>
-            <div className="w-11 h-11 rounded-full bg-[var(--bg-surface)] border-2 border-white dark:border-[#3d2536] grid place-items-center text-2xl shadow-sm">
+            <div className="w-12 h-12 rounded-full bg-[var(--bg-surface)] border-2 border-[var(--border-soft)] grid place-items-center text-2xl shadow-[0_3px_0_var(--wood-edge)]">
               {partner ? getAvatarEmoji(partner.profile?.avatar_key) : '➕'}
             </div>
           </div>
@@ -109,32 +124,39 @@ export const HomeDashboard: React.FC = () => {
 
         {/* Partner mood or invite hint */}
         {partner ? (
-          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[var(--bg-surface)]/80 border border-[var(--border-soft)] text-xs">
-            <span className="font-bold truncate">
+          <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-[var(--bg-surface)]/85 border border-[var(--border-soft)] text-xs shadow-sm">
+            <span className="font-extrabold truncate">
               {partner.profile?.display_name ?? 'Người yêu'}:{' '}
               {partnerMood ? (
-                <span className="text-[var(--text-secondary)] font-semibold">
+                <span className="text-[var(--text-secondary)] font-bold">
                   {MOOD_META[partnerMood.mood_key].emoji} {MOOD_META[partnerMood.mood_key].label}
                   {partnerMood.note ? ` — "${partnerMood.note}"` : ''}
                 </span>
               ) : (
-                <span className="text-[var(--text-muted)] font-normal">chưa chia sẻ tâm trạng</span>
+                <span className="text-[var(--text-muted)] font-semibold">chưa chia sẻ tâm trạng</span>
               )}
             </span>
-            <button onClick={() => setActiveTab('couple')} className="text-[var(--accent-pink)] font-extrabold shrink-0">
+            <button
+              type="button"
+              onClick={() => setActiveTab('couple')}
+              className="btn-soft px-2.5 py-1 text-[11px] text-[var(--accent-pink)] shrink-0"
+            >
               Nhắn
             </button>
           </div>
         ) : (
-          <div className="p-3 rounded-2xl bg-[var(--bg-surface)]/90 border border-[var(--border-soft)] space-y-2">
-            <p className="text-xs font-bold text-[var(--text-primary)]">Chưa có người yêu tham gia không gian này</p>
+          <div className="p-3.5 rounded-2xl bg-[var(--bg-surface)]/92 border border-[var(--border-soft)] space-y-2">
+            <p className="text-xs font-extrabold text-[var(--text-primary)]">
+              Chưa có người yêu tham gia không gian này
+            </p>
             {inviteCode ? (
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-lg font-black tracking-[0.25em] text-[var(--accent-pink)]">
+                  <span className="font-mono text-xl font-black tracking-[0.25em] text-[var(--accent-pink)] tabular-nums">
                     {inviteCode}
                   </span>
                   <button
+                    type="button"
                     onClick={async () => {
                       try {
                         await navigator.clipboard?.writeText(inviteCode);
@@ -146,20 +168,21 @@ export const HomeDashboard: React.FC = () => {
                     }}
                     className="btn-soft px-3 py-1.5 text-xs inline-flex items-center gap-1"
                   >
-                    {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copied ? <Check className="w-3.5 h-3.5 text-[var(--accent-mint)]" /> : <Copy className="w-3.5 h-3.5" />}
                     {copied ? 'Đã chép' : 'Sao chép'}
                   </button>
                 </div>
-                <div className="flex items-center justify-between text-[10px] text-[var(--text-muted)]">
+                <div className="flex items-center justify-between text-[10px] font-bold text-[var(--text-muted)]">
                   <span>
                     {inviteExpiresAt
                       ? `Hết hạn lúc ${new Date(inviteExpiresAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`
                       : 'Có hiệu lực trong 15 phút'}
                   </span>
                   <button
+                    type="button"
                     onClick={() => void handleGenInvite()}
                     disabled={inviteLoading}
-                    className="font-bold text-[var(--accent-pink)] disabled:opacity-50"
+                    className="font-extrabold text-[var(--accent-pink)] disabled:opacity-50"
                   >
                     {inviteLoading ? 'Đang tạo...' : 'Đổi mã mới'}
                   </button>
@@ -167,6 +190,7 @@ export const HomeDashboard: React.FC = () => {
               </div>
             ) : (
               <button
+                type="button"
                 onClick={() => void handleGenInvite()}
                 disabled={inviteLoading}
                 className="btn-primary px-3.5 py-2 text-xs disabled:opacity-60"
@@ -175,7 +199,7 @@ export const HomeDashboard: React.FC = () => {
               </button>
             )}
             {inviteError && (
-              <p role="alert" className="text-[11px] font-semibold text-rose-600 dark:text-rose-300 leading-snug">
+              <p role="alert" className="text-[11px] font-bold text-rose-600 dark:text-rose-300 leading-snug">
                 {inviteError}
               </p>
             )}
@@ -183,35 +207,35 @@ export const HomeDashboard: React.FC = () => {
         )}
 
         {/* Couple XP & Daily Check-in */}
-        <div className="mt-3.5 flex items-center gap-3">
-          <div className="flex-1">
-            <div className="flex items-center justify-between text-[11px] font-bold mb-1">
-              <span>Cấp {couple?.level ?? 1}</span>
+        <div className="mt-4 flex items-center gap-3">
+          <div className="flex-1 space-y-1">
+            <div className="flex items-center justify-between text-[11px] font-extrabold tabular-nums">
+              <span className="font-display text-xs">Cấp {couple?.level ?? 1}</span>
               <span className="text-[var(--text-secondary)]">
                 {couple?.xp ?? 0}/{xpNeed} XP
               </span>
             </div>
-            <div className="h-2 rounded-full bg-white/70 dark:bg-black/25 overflow-hidden">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-[#f27c9c] to-[#f6b15c] transition-all duration-300"
-                style={{ width: `${xpPct}%` }}
-              />
-            </div>
+            <ProgressMeter
+              value={couple?.xp ?? 0}
+              max={xpNeed}
+              trackClass="bg-white/75 dark:bg-black/25"
+            />
           </div>
 
           <button
+            type="button"
             onClick={() => void dailyCheckIn()}
             disabled={checkedInToday || Boolean(pendingKeys.checkin)}
-            className={`px-3 py-2 rounded-2xl text-xs font-extrabold inline-flex items-center gap-1 shrink-0 ${
+            className={`px-3.5 py-2 rounded-2xl text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 ${
               checkedInToday
-                ? 'bg-[var(--accent-mint-soft)] text-[var(--accent-mint)]'
+                ? 'bg-[var(--accent-mint-soft)] text-[var(--accent-mint)] border border-[#b7e2c1] dark:border-emerald-800'
                 : 'btn-primary'
             }`}
           >
             {checkedInToday ? (
               <>
                 <Flame className="w-3.5 h-3.5" />
-                {couple?.streak_count ?? 1} ngày
+                <span className="tabular-nums">{couple?.streak_count ?? 1} ngày</span>
               </>
             ) : (
               <>
@@ -221,36 +245,66 @@ export const HomeDashboard: React.FC = () => {
             )}
           </button>
         </div>
+
+        {/* Direct 1-tap enter 2D Garden */}
+        <button
+          type="button"
+          onClick={() => setActiveTab('world')}
+          className="mt-3 w-full btn-mint py-2.5 text-xs inline-flex items-center justify-center gap-1.5"
+        >
+          <Trees className="w-4 h-4" />
+          Ra khu vườn 2D ngay
+        </button>
       </section>
 
       {/* Quick Action Overview */}
       <section className="grid grid-cols-3 gap-2.5">
-        <button onClick={() => setActiveTab('pet')} className="card-cozy p-3 text-left space-y-1.5 active:scale-95 transition-transform">
-          <div className="w-8 h-8 rounded-xl bg-[var(--accent-pink-soft)] text-[var(--accent-pink)] grid place-items-center">
+        <button
+          type="button"
+          onClick={() => setActiveTab('pet')}
+          className="card-cozy p-3 text-left space-y-1.5 active:translate-y-[2px] transition-transform"
+        >
+          <div className="w-9 h-9 rounded-2xl bg-[var(--accent-pink-soft)] border border-[var(--border-soft)] text-[var(--accent-pink)] grid place-items-center">
             <PawPrint className="w-4 h-4" />
           </div>
           <p className="text-[11px] font-bold text-[var(--text-muted)]">Thú cưng</p>
-          <p className="text-[11px] font-extrabold leading-tight">
+          <p className="text-xs font-extrabold leading-tight truncate tabular-nums">
             {mainPet ? `${mainPet.name} (${petStats?.hunger ?? 0}%)` : 'Nhận nuôi'}
           </p>
         </button>
 
-        <button onClick={() => setActiveTab('farm')} className="card-cozy p-3 text-left space-y-1.5 active:scale-95 transition-transform">
-          <div className="w-8 h-8 rounded-xl bg-[var(--accent-mint-soft)] text-[var(--accent-mint)] grid place-items-center">
+        <button
+          type="button"
+          onClick={() => setActiveTab('farm')}
+          className="card-cozy p-3 text-left space-y-1.5 active:translate-y-[2px] transition-transform"
+        >
+          <div className="w-9 h-9 rounded-2xl bg-[var(--accent-mint-soft)] border border-[var(--border-soft)] text-[var(--accent-mint)] grid place-items-center">
             <Sprout className="w-4 h-4" />
           </div>
           <p className="text-[11px] font-bold text-[var(--text-muted)]">Nông trại</p>
-          <p className="text-xs font-extrabold truncate">
-            {readyCrops + readyProducts > 0 ? `${readyCrops + readyProducts} chờ thu hoạch` : 'Đang lớn'}
+          <p
+            className={`text-xs font-extrabold leading-tight truncate tabular-nums ${
+              readyCrops + readyProducts > 0 ? 'text-[var(--accent-mint)]' : ''
+            }`}
+          >
+            {readyCrops + readyProducts > 0 ? `${readyCrops + readyProducts} chờ thu` : 'Đang lớn'}
           </p>
         </button>
 
-        <button onClick={() => setActiveTab('couple')} className="card-cozy p-3 text-left space-y-1.5 active:scale-95 transition-transform">
-          <div className="w-8 h-8 rounded-xl bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] grid place-items-center">
+        <button
+          type="button"
+          onClick={() => setActiveTab('couple')}
+          className="card-cozy p-3 text-left space-y-1.5 active:translate-y-[2px] transition-transform"
+        >
+          <div className="w-9 h-9 rounded-2xl bg-[var(--accent-amber-soft)] border border-[var(--border-soft)] text-[var(--accent-amber)] grid place-items-center">
             <Mail className="w-4 h-4" />
           </div>
           <p className="text-[11px] font-bold text-[var(--text-muted)]">Hộp thư</p>
-          <p className="text-xs font-extrabold truncate">
+          <p
+            className={`text-xs font-extrabold leading-tight truncate tabular-nums ${
+              unreadLetters > 0 ? 'text-[var(--accent-pink)]' : ''
+            }`}
+          >
             {unreadLetters > 0 ? `${unreadLetters} thư mới` : `${messages.length} thư`}
           </p>
         </button>
@@ -258,51 +312,64 @@ export const HomeDashboard: React.FC = () => {
 
       {/* Daily & Shared Missions */}
       <section className="card-cozy p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-extrabold flex items-center gap-1.5">
-            <Heart className="w-4 h-4 text-[var(--accent-pink)]" />
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-display text-base font-extrabold flex items-center gap-1.5">
+            <Heart className="w-4 h-4 text-[var(--accent-pink)] fill-current" />
             Nhiệm vụ chung
           </h2>
-          <span className="text-[11px] font-bold text-[var(--text-muted)]">Chuỗi {couple?.streak_count ?? 0} ngày</span>
+          <span className="px-2.5 py-0.5 rounded-full bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-[10.5px] font-extrabold text-[var(--text-secondary)] tabular-nums">
+            {doneMissionsCount}/{missions.length} • Chuỗi {couple?.streak_count ?? 0}d
+          </span>
         </div>
 
         <div className="space-y-2.5">
           {missions.map((m) => {
             const done = m.progress >= m.target;
-            const pct = Math.min(100, Math.round((m.progress / m.target) * 100));
             return (
               <div
                 key={m.id}
                 className="p-3 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] flex items-center gap-3"
               >
-                <div className="flex-1 min-w-0 space-y-1">
+                <div className="flex-1 min-w-0 space-y-1.5">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded-md bg-[var(--bg-surface)] text-[var(--accent-pink)]">
+                    <span
+                      className={`text-[9.5px] font-black uppercase px-1.5 py-0.5 rounded-md border ${
+                        m.scope === 'shared'
+                          ? 'bg-[var(--bg-surface-blush)] text-[var(--accent-pink)] border-[var(--border-soft)]'
+                          : m.scope === 'weekly'
+                            ? 'bg-[var(--bg-surface-butter)] text-[var(--accent-amber)] border-[var(--border-soft)]'
+                            : 'bg-[var(--bg-surface-mint)] text-[var(--accent-mint)] border-[var(--border-soft)]'
+                      }`}
+                    >
                       {m.scope === 'weekly' ? 'Tuần' : m.scope === 'shared' ? 'Đôi' : 'Ngày'}
                     </span>
                     <p className="text-xs font-extrabold truncate">{m.title_vi}</p>
                   </div>
-                  <div className="h-1.5 rounded-full bg-[var(--bg-surface)] overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-[var(--accent-mint)] transition-all"
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                  <p className="text-[10px] font-semibold text-[var(--text-muted)]">
+                  <ProgressMeter
+                    value={m.progress}
+                    max={m.target}
+                    heightClass="h-2"
+                    colorClass="bg-[var(--accent-mint)]"
+                    trackClass="bg-[var(--bg-surface)]"
+                  />
+                  <p className="text-[10px] font-bold text-[var(--text-muted)] tabular-nums">
                     {m.progress}/{m.target} • Thưởng {m.reward_coins} xu, {m.reward_hearts} tim
                   </p>
                 </div>
 
                 {m.claimed ? (
-                  <span className="text-[11px] font-extrabold text-[var(--accent-mint)] px-2.5 py-1 rounded-xl bg-[var(--accent-mint-soft)]">
+                  <span className="text-[11px] font-extrabold text-[var(--accent-mint)] px-2.5 py-1.5 rounded-xl bg-[var(--accent-mint-soft)] border border-[#b7e2c1] dark:border-emerald-800 shrink-0">
                     Đã nhận
                   </span>
                 ) : (
                   <button
+                    type="button"
                     disabled={!done || Boolean(pendingKeys[`mission:${m.id}`])}
                     onClick={() => void claimMission(m.id)}
                     className={`px-3 py-1.5 rounded-xl text-xs font-extrabold shrink-0 ${
-                      done ? 'btn-primary' : 'bg-[var(--bg-surface)] text-[var(--text-muted)]'
+                      done
+                        ? 'btn-primary'
+                        : 'bg-[var(--bg-surface)] border border-[var(--border-soft)] text-[var(--text-muted)]'
                     }`}
                   >
                     Nhận
@@ -312,9 +379,11 @@ export const HomeDashboard: React.FC = () => {
             );
           })}
           {missions.length === 0 && (
-            <p className="text-xs text-center text-[var(--text-muted)] py-3">
-              Chưa có nhiệm vụ hôm nay. Hãy đồng bộ lại nhé!
-            </p>
+            <EmptyState
+              emoji="📜"
+              title="Chưa có nhiệm vụ hôm nay"
+              description="Hãy đồng bộ lại để nhận nhiệm vụ mới cho cả hai nhé!"
+            />
           )}
         </div>
       </section>
@@ -322,7 +391,7 @@ export const HomeDashboard: React.FC = () => {
       {/* Achievements */}
       {achievements.length > 0 && (
         <section className="card-cozy p-4 space-y-2.5">
-          <h2 className="text-sm font-extrabold flex items-center gap-1.5">
+          <h2 className="font-display text-base font-extrabold flex items-center gap-1.5">
             <Award className="w-4 h-4 text-[var(--accent-amber)]" />
             Thành tích đã mở khóa ({achievements.length})
           </h2>
@@ -330,10 +399,12 @@ export const HomeDashboard: React.FC = () => {
             {achievements.map((a) => (
               <div
                 key={a.id}
-                className="p-3 rounded-2xl bg-[var(--bg-surface-butter)] border border-[var(--border-soft)]"
+                className="p-3 rounded-2xl bg-[var(--bg-surface-butter)] border border-[#ebd09c] dark:border-[#6e552c]"
               >
                 <p className="text-xs font-extrabold truncate">🏆 {a.title_vi}</p>
-                <p className="text-[10px] text-[var(--text-secondary)] mt-0.5 line-clamp-2">{a.description_vi}</p>
+                <p className="text-[10px] text-[var(--text-secondary)] mt-0.5 line-clamp-2 leading-snug">
+                  {a.description_vi}
+                </p>
               </div>
             ))}
           </div>

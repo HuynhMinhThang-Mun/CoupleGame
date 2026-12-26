@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { BookHeart, Gamepad2, HelpCircle, Mail, Send, Trash2 } from 'lucide-react';
+import { BookHeart, Gamepad2, HelpCircle, Lock, Mail, Send, Trash2 } from 'lucide-react';
 import { useGameStore } from '@/stores/useGameStore';
 import { getAvatarEmoji, MOOD_META } from '@/components/illustrations/GameArt';
+import { EmptyState } from '@/components/common/StorybookUI';
 import { getLocalDateString } from '@/lib/serverTime';
 import type { MoodKey } from '@/types/game';
 
@@ -36,17 +37,14 @@ export const CoupleScreen: React.FC = () => {
   const [stamp, setStamp] = useState(STAMPS[0]!);
   const [sendingMsg, setSendingMsg] = useState(false);
 
-  // Diary form
   const [dTitle, setDTitle] = useState('');
   const [dContent, setDContent] = useState('');
   const [dDate, setDDate] = useState(() => getLocalDateString());
   const [savingDiary, setSavingDiary] = useState(false);
 
-  // Question draft map
   const [draftAnswers, setDraftAnswers] = useState<Record<string, string>>({});
   const [answeringId, setAnsweringId] = useState<string | null>(null);
 
-  // Memory Match mini-game state (server-authoritative session)
   const [cards, setCards] = useState<{ id: number; icon: string | null; flipped: boolean; matched: boolean }[]>([]);
   const [flippedIds, setFlippedIds] = useState<number[]>([]);
   const [moves, setMoves] = useState(0);
@@ -220,7 +218,7 @@ export const CoupleScreen: React.FC = () => {
 
   return (
     <div className="max-w-xl mx-auto px-3.5 safe-px pt-3 tg-page-pb space-y-4">
-      {/* Sub-tabs */}
+      {/* Sub-tabs — stays single-row on desktop */}
       <div className="flex flex-wrap sm:flex-nowrap gap-1.5 sm:justify-center pb-0.5">
         {(
           [
@@ -231,16 +229,17 @@ export const CoupleScreen: React.FC = () => {
           ] as const
         ).map(({ key, label, icon: Icon }) => (
           <button
+            type="button"
             key={key}
             onClick={() => setSubTab(key)}
-            className={`shrink-0 px-3.5 py-2 rounded-2xl text-xs font-extrabold border inline-flex items-center gap-1.5 ${
+            className={`shrink-0 px-3.5 py-2 rounded-2xl text-xs font-extrabold border-2 inline-flex items-center gap-1.5 transition-all ${
               subTab === key
-                ? 'bg-[var(--accent-pink-soft)] border-[var(--accent-pink)] text-[var(--accent-pink)]'
-                : 'bg-[var(--bg-surface)] border-[var(--border-soft)] text-[var(--text-secondary)]'
+                ? 'bg-[var(--accent-pink-soft)] border-[var(--accent-pink)] text-[var(--accent-pink)] shadow-[0_2px_0_rgba(217,79,117,0.28)]'
+                : 'bg-[var(--bg-surface)] border-[var(--border-soft)] text-[var(--text-secondary)] shadow-[0_2px_0_var(--wood-edge)]'
             }`}
           >
-            <Icon className="w-3.5 h-3.5" />
-            {label}
+            <Icon className="w-3.5 h-3.5 shrink-0" />
+            <span>{label}</span>
           </button>
         ))}
       </div>
@@ -249,16 +248,18 @@ export const CoupleScreen: React.FC = () => {
       {subTab === 'mailbox' && (
         <div className="space-y-4">
           <section className="card-cozy p-4 space-y-3">
-            <h2 className="text-sm font-extrabold">Tâm trạng hôm nay</h2>
+            <h2 className="font-display text-base font-extrabold">Tâm trạng hôm nay</h2>
             <div className="grid grid-cols-2 gap-2.5 text-xs">
-              <div className="p-2.5 rounded-2xl bg-[var(--bg-surface-soft)]">
+              <div className="p-3 rounded-2xl bg-[var(--bg-surface-blush)] border border-[var(--border-soft)]">
                 <p className="font-bold text-[var(--text-muted)]">Bạn</p>
                 <p className="font-extrabold mt-0.5">
                   {myMood ? `${MOOD_META[myMood.mood_key].emoji} ${MOOD_META[myMood.mood_key].label}` : 'Chưa chọn'}
                 </p>
-                {myMood?.note && <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">"{myMood.note}"</p>}
+                {myMood?.note && (
+                  <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 italic">"{myMood.note}"</p>
+                )}
               </div>
-              <div className="p-2.5 rounded-2xl bg-[var(--bg-surface-mint)]">
+              <div className="p-3 rounded-2xl bg-[var(--bg-surface-mint)] border border-[#b7e2c1] dark:border-emerald-800">
                 <p className="font-bold text-[var(--text-muted)]">{partner?.profile?.display_name ?? 'Người yêu'}</p>
                 <p className="font-extrabold mt-0.5">
                   {partnerMood
@@ -266,7 +267,7 @@ export const CoupleScreen: React.FC = () => {
                     : 'Đang chờ'}
                 </p>
                 {partnerMood?.note && (
-                  <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">"{partnerMood.note}"</p>
+                  <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 italic">"{partnerMood.note}"</p>
                 )}
               </div>
             </div>
@@ -276,17 +277,18 @@ export const CoupleScreen: React.FC = () => {
               value={moodNote}
               onChange={(e) => setMoodNote(e.target.value)}
               placeholder="Ghi chú ngắn (tùy chọn)..."
-              className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-xs"
+              className="tg-input w-full px-3.5 py-2 text-xs font-semibold"
             />
             <div className="grid grid-cols-4 gap-1.5">
               {(Object.keys(MOOD_META) as MoodKey[]).map((mk) => (
                 <button
+                  type="button"
                   key={mk}
                   onClick={() => void setMood(mk, moodNote)}
-                  className={`p-2 rounded-xl border text-[11px] font-bold flex flex-col items-center gap-0.5 ${
+                  className={`p-2 rounded-2xl border-2 text-[11px] font-extrabold flex flex-col items-center gap-0.5 transition-all active:scale-95 ${
                     myMood?.mood_key === mk
-                      ? 'bg-[var(--accent-pink-soft)] border-[var(--accent-pink)]'
-                      : 'bg-[var(--bg-surface-soft)] border-transparent'
+                      ? 'bg-[var(--accent-pink-soft)] border-[var(--accent-pink)] shadow-[0_2px_0_rgba(217,79,117,0.28)]'
+                      : 'bg-[var(--bg-surface-soft)] border-[var(--border-soft)]/70'
                   }`}
                 >
                   <span className="text-lg">{MOOD_META[mk].emoji}</span>
@@ -296,8 +298,8 @@ export const CoupleScreen: React.FC = () => {
             </div>
           </section>
 
-          <section className="card-cozy p-4 space-y-3">
-            <h2 className="text-sm font-extrabold">Hộp thư yêu thương 💌</h2>
+          <section className="card-parchment p-4 space-y-3">
+            <h2 className="font-display text-base font-extrabold">Hộp thư yêu thương 💌</h2>
             <form onSubmit={handleSendMessage} className="space-y-2.5">
               <div className="flex gap-1.5">
                 {STAMPS.map((st) => (
@@ -305,8 +307,12 @@ export const CoupleScreen: React.FC = () => {
                     type="button"
                     key={st}
                     onClick={() => setStamp(st)}
-                    className={`w-8 h-8 rounded-xl text-base grid place-items-center ${
-                      stamp === st ? 'bg-[var(--accent-pink-soft)] border border-[var(--accent-pink)]' : 'bg-[var(--bg-surface-soft)]'
+                    aria-label={`Con dấu ${st}`}
+                    aria-pressed={stamp === st}
+                    className={`w-9 h-9 rounded-2xl text-base grid place-items-center border-2 transition-all ${
+                      stamp === st
+                        ? 'bg-[var(--accent-pink-soft)] border-[var(--accent-pink)] scale-105'
+                        : 'bg-[var(--bg-surface-soft)] border-[var(--border-soft)]/70'
                     }`}
                   >
                     {st}
@@ -320,9 +326,14 @@ export const CoupleScreen: React.FC = () => {
                   value={msgBody}
                   onChange={(e) => setMsgBody(e.target.value)}
                   placeholder="Viết vài lời ngọt ngào..."
-                  className="flex-1 px-3.5 py-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-xs focus:outline-none focus:border-[var(--accent-pink)]"
+                  className="tg-input flex-1 px-3.5 py-2.5 text-xs font-semibold"
                 />
-                <button type="submit" disabled={sendingMsg} className="btn-primary px-3.5 py-2.5 grid place-items-center disabled:opacity-50" aria-label="Gửi thư">
+                <button
+                  type="submit"
+                  disabled={sendingMsg}
+                  className="btn-primary px-4 py-2.5 grid place-items-center disabled:opacity-50"
+                  aria-label="Gửi thư"
+                >
                   <Send className="w-4 h-4" />
                 </button>
               </div>
@@ -335,18 +346,18 @@ export const CoupleScreen: React.FC = () => {
                 return (
                   <div
                     key={m.id}
-                    className={`p-3 rounded-2xl text-xs space-y-1 border ${
+                    className={`p-3 rounded-2xl text-xs space-y-1 border-2 ${
                       mine
-                        ? 'bg-[var(--bg-surface-soft)] border-[var(--border-soft)] ml-6'
-                        : 'bg-[var(--bg-surface-mint)] border-transparent mr-6'
+                        ? 'bg-[var(--bg-surface-blush)] border-[var(--border-soft)] ml-6 rounded-br-md'
+                        : 'bg-[var(--bg-surface-mint)] border-[#b7e2c1] dark:border-emerald-800 mr-6 rounded-bl-md'
                     }`}
                   >
-                    <div className="flex items-center justify-between text-[10px] text-[var(--text-muted)] font-bold">
+                    <div className="flex items-center justify-between text-[10px] text-[var(--text-muted)] font-extrabold">
                       <span>
                         {m.stamp} {getAvatarEmoji(sender?.profile?.avatar_key)}{' '}
                         {mine ? 'Bạn' : sender?.profile?.display_name ?? 'Người yêu'}
                       </span>
-                      <span>
+                      <span className="tabular-nums">
                         {new Date(m.created_at).toLocaleString('vi-VN', {
                           day: '2-digit',
                           month: '2-digit',
@@ -355,16 +366,18 @@ export const CoupleScreen: React.FC = () => {
                         })}
                       </span>
                     </div>
-                    <p className="text-[var(--text-primary)] font-medium leading-relaxed whitespace-pre-wrap">
+                    <p className="text-[var(--text-primary)] font-semibold leading-relaxed whitespace-pre-wrap">
                       {m.body}
                     </p>
                   </div>
                 );
               })}
               {messages.length === 0 && (
-                <p className="text-xs text-center text-[var(--text-muted)] py-4">
-                  Chưa có lá thư nào. Gửi lời nhắn đầu tiên cho người ấy nhé!
-                </p>
+                <EmptyState
+                  emoji="💌"
+                  title="Chưa có lá thư nào"
+                  description="Gửi lời nhắn đầu tiên cho người ấy nhé!"
+                />
               )}
             </div>
           </section>
@@ -374,8 +387,8 @@ export const CoupleScreen: React.FC = () => {
       {/* DIARY */}
       {subTab === 'diary' && (
         <div className="space-y-4">
-          <form onSubmit={handleAddDiary} className="card-cozy p-4 space-y-2.5">
-            <h2 className="text-sm font-extrabold">Viết nhật ký chung 📔</h2>
+          <form onSubmit={handleAddDiary} className="card-parchment p-4 space-y-2.5">
+            <h2 className="font-display text-base font-extrabold">Viết nhật ký chung 📔</h2>
             <div className="grid grid-cols-3 gap-2">
               <input
                 type="text"
@@ -384,13 +397,13 @@ export const CoupleScreen: React.FC = () => {
                 value={dTitle}
                 onChange={(e) => setDTitle(e.target.value)}
                 placeholder="Tiêu đề kỷ niệm..."
-                className="col-span-2 px-3 py-2 rounded-xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-xs"
+                className="tg-input col-span-2 px-3 py-2 text-xs font-bold"
               />
               <input
                 type="date"
                 value={dDate}
                 onChange={(e) => setDDate(e.target.value)}
-                className="px-2 py-2 rounded-xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-[11px]"
+                className="tg-input px-2 py-2 text-[11px] font-bold"
               />
             </div>
             <textarea
@@ -400,7 +413,7 @@ export const CoupleScreen: React.FC = () => {
               value={dContent}
               onChange={(e) => setDContent(e.target.value)}
               placeholder="Ghi lại khoảnh khắc đáng nhớ của hai đứa..."
-              className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-xs resize-none"
+              className="tg-input w-full px-3 py-2 text-xs font-semibold resize-none"
             />
             <button type="submit" disabled={savingDiary} className="w-full btn-primary py-2.5 text-xs disabled:opacity-50">
               {savingDiary ? 'Đang lưu...' : 'Lưu kỷ niệm'}
@@ -409,29 +422,30 @@ export const CoupleScreen: React.FC = () => {
 
           <div className="space-y-2.5">
             {diaries.map((d) => (
-              <article key={d.id} className="card-cozy p-4 space-y-1.5">
+              <article key={d.id} className="card-parchment p-4 space-y-1.5">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <h3 className="text-sm font-extrabold">{d.title}</h3>
-                    <p className="text-[10px] text-[var(--text-muted)] font-semibold">{d.memory_date}</p>
+                    <h3 className="font-display text-base font-extrabold leading-tight">{d.title}</h3>
+                    <p className="text-[10.5px] text-[var(--text-muted)] font-bold tabular-nums">{d.memory_date}</p>
                   </div>
                   {d.author_id === user?.id && (
                     <button
+                      type="button"
                       onClick={() => void deleteDiary(d.id)}
-                      className="text-[var(--text-muted)] hover:text-rose-500 p-1"
+                      className="w-8 h-8 rounded-full grid place-items-center text-[var(--text-muted)] hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
                       aria-label="Xóa nhật ký"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   )}
                 </div>
-                <p className="text-xs text-[var(--text-secondary)] whitespace-pre-wrap leading-relaxed">
+                <p className="text-xs text-[var(--text-secondary)] whitespace-pre-wrap leading-relaxed font-semibold">
                   {d.content}
                 </p>
               </article>
             ))}
             {diaries.length === 0 && (
-              <p className="text-xs text-center text-[var(--text-muted)] py-6">Chưa có trang nhật ký nào.</p>
+              <EmptyState emoji="📔" title="Chưa có trang nhật ký nào" description="Lưu lại những kỷ niệm nhỏ đáng yêu mỗi ngày!" />
             )}
           </div>
         </div>
@@ -440,26 +454,29 @@ export const CoupleScreen: React.FC = () => {
       {/* QUESTIONS */}
       {subTab === 'questions' && (
         <section className="space-y-3">
-          <p className="text-[11px] text-[var(--text-secondary)] px-1">
-            Câu trả lời của người yêu chỉ mở khóa sau khi bạn trả lời cùng câu hỏi (bảo mật bởi RLS).
-          </p>
+          <div className="px-3.5 py-2.5 rounded-2xl bg-[var(--bg-surface-butter)] border border-[#ebd09c] dark:border-[#6e552c] text-[11px] font-bold text-[var(--text-secondary)] flex items-center gap-2">
+            <Lock className="w-4 h-4 text-[var(--accent-amber)] shrink-0" />
+            <span>Câu trả lời của người yêu chỉ mở khóa sau khi bạn trả lời cùng câu hỏi (bảo mật bởi RLS).</span>
+          </div>
           {questions.map((q) => {
             const myAns = questionAnswers.find((a) => a.question_id === q.id && a.user_id === user?.id);
             const partnerAns = questionAnswers.find((a) => a.question_id === q.id && a.user_id !== user?.id);
             return (
               <div key={q.id} className="card-cozy p-4 space-y-2.5">
-                <p className="text-sm font-extrabold">💬 {q.question_vi}</p>
+                <p className="font-display text-sm font-extrabold leading-snug">💬 {q.question_vi}</p>
                 {myAns ? (
                   <div className="space-y-1.5 text-xs">
-                    <div className="p-2.5 rounded-xl bg-[var(--bg-surface-soft)]">
-                      <span className="font-bold text-[var(--accent-pink)]">Bạn: </span>
-                      {myAns.answer}
+                    <div className="p-2.5 rounded-2xl bg-[var(--bg-surface-blush)] border border-[var(--border-soft)]">
+                      <span className="font-extrabold text-[var(--accent-pink)]">Bạn: </span>
+                      <span className="font-semibold">{myAns.answer}</span>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-[var(--bg-surface-mint)]">
-                      <span className="font-bold text-[var(--accent-mint)]">
+                    <div className="p-2.5 rounded-2xl bg-[var(--bg-surface-mint)] border border-[#b7e2c1] dark:border-emerald-800">
+                      <span className="font-extrabold text-[var(--accent-mint)]">
                         {partner?.profile?.display_name ?? 'Người yêu'}:{' '}
                       </span>
-                      {partnerAns ? partnerAns.answer : 'Đang chờ người ấy trả lời...'}
+                      <span className="font-semibold">
+                        {partnerAns ? partnerAns.answer : 'Đang chờ người ấy trả lời...'}
+                      </span>
                     </div>
                   </div>
                 ) : (
@@ -470,9 +487,10 @@ export const CoupleScreen: React.FC = () => {
                       value={draftAnswers[q.id] ?? ''}
                       onChange={(e) => setDraftAnswers((d) => ({ ...d, [q.id]: e.target.value }))}
                       placeholder="Nhập câu trả lời của bạn..."
-                      className="flex-1 px-3 py-2 rounded-xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-xs"
+                      className="tg-input flex-1 px-3 py-2 text-xs font-semibold"
                     />
                     <button
+                      type="button"
                       disabled={answeringId === q.id}
                       onClick={async () => {
                         const txt = draftAnswers[q.id]?.trim();
@@ -491,7 +509,7 @@ export const CoupleScreen: React.FC = () => {
                           setAnsweringId(null);
                         }
                       }}
-                      className="btn-primary px-3 py-2 text-xs disabled:opacity-50"
+                      className="btn-primary px-3.5 py-2 text-xs shrink-0 disabled:opacity-50"
                     >
                       {answeringId === q.id ? '...' : 'Gửi'}
                     </button>
@@ -505,41 +523,51 @@ export const CoupleScreen: React.FC = () => {
 
       {/* MEMORY MATCH MINI-GAME */}
       {subTab === 'minigame' && (
-        <section className="card-cozy p-4 space-y-3.5">
-          <div className="flex items-center justify-between">
+        <section className="card-parchment p-4 space-y-3.5">
+          <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-extrabold">Lật Thẻ Khu Vườn</h2>
-              <p className="text-[11px] text-[var(--text-muted)]">
+              <h2 className="font-display text-base font-extrabold">Lật Thẻ Khu Vườn</h2>
+              <p className="text-[11px] font-bold text-[var(--text-muted)] tabular-nums">
                 Số lượt: {moves} • Xác minh máy chủ
-                {playsRemaining !== null ? ` • Còn ${playsRemaining}/3 lượt thưởng hôm nay` : ' • Tối đa 3 lượt thưởng/ngày'}
+                {playsRemaining !== null
+                  ? ` • Còn ${playsRemaining}/3 lượt thưởng hôm nay`
+                  : ' • Tối đa 3 lượt thưởng/ngày'}
               </p>
             </div>
-            <button onClick={() => void startMemoryGame()} disabled={gameLoading || !online} className="btn-soft px-3 py-1.5 text-xs disabled:opacity-50">
+            <button
+              type="button"
+              onClick={() => void startMemoryGame()}
+              disabled={gameLoading || !online}
+              className="btn-soft px-3 py-1.5 text-xs shrink-0 disabled:opacity-50"
+            >
               {gameLoading ? '...' : 'Chơi lại'}
             </button>
           </div>
 
           {!online && (
-            <p className="text-xs text-amber-600 font-bold text-center py-4">
+            <p className="text-xs text-[var(--accent-amber)] font-extrabold text-center py-4">
               Cần kết nối mạng để chơi mini-game nhận thưởng (máy chủ xác minh kết quả).
             </p>
           )}
           {gameError && (
-            <p className="text-xs text-rose-600 font-bold text-center py-3">{gameError}</p>
+            <p role="alert" className="text-xs text-rose-600 font-extrabold text-center py-3">
+              {gameError}
+            </p>
           )}
 
           <div className="grid grid-cols-4 gap-2">
             {cards.map((c) => (
               <button
+                type="button"
                 key={c.id}
                 disabled={flipBusy || gameLoading || !online}
                 onClick={() => void handleFlip(c.id)}
-                className={`aspect-square rounded-2xl text-2xl font-bold border transition-all active:scale-95 disabled:opacity-80 ${
+                className={`aspect-square rounded-2xl text-2xl font-bold border-2 transition-all active:scale-95 disabled:opacity-80 ${
                   c.matched
-                    ? 'bg-[var(--accent-mint-soft)] border-[var(--accent-mint)]'
+                    ? 'bg-[var(--accent-mint-soft)] border-[var(--accent-mint)] shadow-[0_2px_0_rgba(58,129,82,0.3)]'
                     : c.flipped
-                      ? 'bg-[var(--bg-surface)] border-[var(--accent-pink)]'
-                      : 'bg-[var(--bg-surface-soft)] border-[var(--border-soft)]'
+                      ? 'bg-[var(--bg-surface)] border-[var(--accent-pink)] shadow-[0_2px_0_rgba(217,79,117,0.3)]'
+                      : 'bg-gradient-to-b from-[#fce6ec] to-[#f4d4be] dark:from-[#3d2934] dark:to-[#352621] border-[var(--border-strong)] shadow-[0_3px_0_var(--wood-edge)]'
                 }`}
               >
                 {c.flipped || c.matched ? (c.icon ?? '✨') : '🌸'}
@@ -548,7 +576,7 @@ export const CoupleScreen: React.FC = () => {
           </div>
 
           {gameDone && (
-            <div className="p-3 rounded-2xl bg-[var(--accent-mint-soft)] text-[var(--accent-mint)] text-xs font-extrabold text-center">
+            <div className="p-3 rounded-2xl bg-[var(--accent-mint-soft)] border border-[#b7e2c1] dark:border-emerald-800 text-[var(--accent-mint)] text-xs font-extrabold text-center tabular-nums">
               {rewardConfirmed === false
                 ? `Hoàn thành sau ${moves} lượt! (Chưa ghi nhận phần thưởng — vui lòng kiểm tra kết nối mạng.)`
                 : rewardConfirmed === true

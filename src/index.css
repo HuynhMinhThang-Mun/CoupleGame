@@ -2,78 +2,127 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* ═══════════════════════════════════════════════════════════════════════════
+ * Together Garden v0.8 — Storybook Watercolor & Tactile Parchment System
+ * Inspired by Hay Day (tactile wood/cream UI), Animal Crossing (soft rounded
+ * paper cards), Stardew Valley (warm parchment & earthy ink), and mobile
+ * thumb-zone PWA ergonomics.
+ * ═══════════════════════════════════════════════════════════════════════════ */
+
 :root {
-  --bg-page: #fff8f2;
-  --bg-surface: #ffffff;
-  --bg-surface-soft: #fdf0f3;
-  --bg-surface-mint: #eef7f0;
-  --bg-surface-butter: #fff6e5;
-  --bg-glass: rgba(255, 252, 248, 0.88);
-  --text-primary: #442c38;
-  --text-secondary: #7c5c6b;
-  --text-muted: #9e828f;
-  --border-soft: #f2dce2;
-  --accent-pink: #ee6f91;
-  --accent-pink-soft: #fbd8e1;
-  --accent-mint: #5ca674;
-  --accent-mint-soft: #dff2e5;
-  --accent-amber: #e29b38;
-  --accent-amber-soft: #fcebd2;
-  --accent-sky: #5c9bd6;
-  --shadow-card: 0 8px 24px -10px rgba(120, 74, 92, 0.14);
-  --shadow-float: 0 14px 32px -12px rgba(214, 108, 138, 0.3);
+  /* Paper & Surface Palette */
+  --bg-page: #fbf4e9;
+  --bg-surface: #fffdf8;
+  --bg-surface-soft: #f6ede0;
+  --bg-surface-blush: #fcebf0;
+  --bg-surface-mint: #eaf5e8;
+  --bg-surface-butter: #fef3d6;
+  --bg-surface-sky: #e6f4fa;
+  --bg-glass: rgba(255, 250, 240, 0.92);
+
+  /* Ink Hierarchy */
+  --text-primary: #3e2a2c;
+  --text-secondary: #6c5053;
+  --text-muted: #8b6f72;
+
+  /* Tactile Borders & Wood Trim */
+  --border-soft: #e6d4bf;
+  --border-strong: #cfae8d;
+  --wood-edge: #d4b594;
+  --wood-dark: #6b452e;
+
+  /* Botanical & Berry Accents (AA contrast tuned) */
+  --accent-pink: #d94f75;
+  --accent-pink-dark: #b23659;
+  --accent-pink-soft: #fbe0e8;
+  --accent-mint: #3a8152;
+  --accent-mint-dark: #28603c;
+  --accent-mint-soft: #d9f0dc;
+  --accent-amber: #b36f12;
+  --accent-amber-dark: #8c540b;
+  --accent-amber-soft: #fdeac4;
+  --accent-sky: #28769f;
+  --accent-sky-soft: #dceff8;
+
+  /* Elevation & Physical Lip Shadows */
+  --shadow-card: 0 3px 0 rgba(196, 165, 134, 0.42), 0 10px 24px -14px rgba(107, 69, 46, 0.24);
+  --shadow-float: 0 4px 0 rgba(178, 146, 114, 0.45), 0 16px 34px -14px rgba(107, 69, 46, 0.34);
+  --shadow-hud: 0 2px 0 rgba(178, 146, 114, 0.42), 0 8px 18px -10px rgba(74, 48, 32, 0.32);
+
+  /* Layout & Safe Areas */
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
-  --tg-header-h: 52px;
-  --tg-nav-h: 64px;
+  --tg-header-h: 54px;
+  --tg-nav-h: 66px;
   --tg-hud-gap: clamp(0.375rem, 1.5vw, 0.75rem);
   --tg-hud-btn-h: 36px;
+
+  /* Font Families */
+  --font-display: 'Baloo 2', 'Nunito', ui-rounded, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-body: 'Nunito', ui-rounded, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
 @media (orientation: landscape) and (max-height: 520px) {
   :root {
     --tg-header-h: 42px;
-    --tg-nav-h: 44px;
+    --tg-nav-h: 46px;
     --tg-hud-gap: 0.375rem;
     --tg-hud-btn-h: 34px;
   }
 }
 
 .dark {
-  --bg-page: #1b151c;
-  --bg-surface: #271f28;
-  --bg-surface-soft: #332634;
-  --bg-surface-mint: #213029;
-  --bg-surface-butter: #332a1e;
-  --bg-glass: rgba(33, 25, 34, 0.9);
-  --text-primary: #f7ecf0;
-  --text-secondary: #ccb4c0;
-  --text-muted: #9d8692;
-  --border-soft: #433446;
-  --accent-pink: #f48ba6;
-  --accent-pink-soft: #4c2a3a;
-  --accent-mint: #77c28d;
-  --accent-mint-soft: #243b2d;
-  --accent-amber: #f0b55b;
-  --accent-amber-soft: #3e311f;
-  --accent-sky: #7cb3e6;
-  --shadow-card: 0 10px 28px -12px rgba(0, 0, 0, 0.45);
-  --shadow-float: 0 14px 32px -12px rgba(0, 0, 0, 0.55);
+  --bg-page: #1d171c;
+  --bg-surface: #2a2127;
+  --bg-surface-soft: #362a31;
+  --bg-surface-blush: #3e2835;
+  --bg-surface-mint: #213328;
+  --bg-surface-butter: #392e1e;
+  --bg-surface-sky: #1e313b;
+  --bg-glass: rgba(38, 29, 35, 0.92);
+
+  --text-primary: #f9f0e6;
+  --text-secondary: #d5bfb5;
+  --text-muted: #ac948c;
+
+  --border-soft: #4e3d42;
+  --border-strong: #6e5552;
+  --wood-edge: #5d4641;
+  --wood-dark: #251a19;
+
+  --accent-pink: #f183a1;
+  --accent-pink-dark: #c45675;
+  --accent-pink-soft: #4d293a;
+  --accent-mint: #71c68b;
+  --accent-mint-dark: #4d9a65;
+  --accent-mint-soft: #223c2c;
+  --accent-amber: #f2b95e;
+  --accent-amber-dark: #bc8632;
+  --accent-amber-soft: #3f311d;
+  --accent-sky: #70bae4;
+  --accent-sky-soft: #1f3948;
+
+  --shadow-card: 0 3px 0 rgba(14, 9, 12, 0.55), 0 12px 26px -14px rgba(0, 0, 0, 0.58);
+  --shadow-float: 0 4px 0 rgba(14, 9, 12, 0.65), 0 16px 34px -14px rgba(0, 0, 0, 0.65);
+  --shadow-hud: 0 2px 0 rgba(14, 9, 12, 0.55), 0 8px 18px -10px rgba(0, 0, 0, 0.6);
 }
 
 @layer base {
   html {
     background-color: var(--bg-page);
     color: var(--text-primary);
-    font-family: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue',
-      Arial, sans-serif;
+    font-family: var(--font-body);
     -webkit-tap-highlight-color: transparent;
   }
 
   body {
     background-color: var(--bg-page);
+    background-image:
+      radial-gradient(circle at 12% 8%, rgba(252, 230, 236, 0.55) 0%, transparent 38%),
+      radial-gradient(circle at 88% 92%, rgba(220, 242, 222, 0.55) 0%, transparent 40%);
+    background-attachment: fixed;
     color: var(--text-primary);
     min-height: 100vh;
     min-height: 100svh;
@@ -82,12 +131,34 @@
     overscroll-behavior-y: contain;
   }
 
+  .dark body {
+    background-image:
+      radial-gradient(circle at 12% 8%, rgba(84, 42, 62, 0.35) 0%, transparent 40%),
+      radial-gradient(circle at 88% 92%, rgba(36, 62, 46, 0.32) 0%, transparent 42%);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+
   button,
   a,
   input,
   textarea,
   select {
     font-family: inherit;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: 2.5px solid var(--accent-pink);
+    outline-offset: 2px;
   }
 
   input:-webkit-autofill,
@@ -103,44 +174,176 @@
   }
 }
 
+.font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Storybook Card Surfaces ────────────────────────────────────────────── */
 .card-cozy {
   background: var(--bg-surface);
-  border: 1px solid var(--border-soft);
-  border-radius: 22px;
+  border: 1.5px solid var(--border-soft);
+  border-radius: 24px;
   box-shadow: var(--shadow-card);
 }
 
-.btn-primary {
-  background: linear-gradient(135deg, #f27c9c 0%, #e55e82 100%);
-  color: #ffffff;
-  font-weight: 700;
+.card-parchment {
+  background-color: var(--bg-surface);
+  background-image:
+    radial-gradient(circle at top right, rgba(254, 243, 214, 0.55) 0%, transparent 55%),
+    repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 23px,
+      rgba(214, 184, 152, 0.14) 24px
+    );
+  border: 1.5px solid var(--border-soft);
+  border-radius: 24px;
+  box-shadow: var(--shadow-card);
+}
+
+.dark .card-parchment {
+  background-image:
+    radial-gradient(circle at top right, rgba(78, 56, 40, 0.28) 0%, transparent 55%),
+    repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 23px,
+      rgba(255, 240, 224, 0.04) 24px
+    );
+}
+
+.tg-inset {
+  background: var(--bg-surface-soft);
+  border: 1.5px solid var(--border-soft);
+  border-radius: 18px;
+}
+
+.tg-input {
+  background: var(--bg-surface-soft);
+  color: var(--text-primary);
+  border: 1.5px solid var(--border-soft);
   border-radius: 16px;
-  box-shadow: 0 8px 18px -6px rgba(229, 94, 130, 0.45);
-  transition: transform 140ms ease, opacity 140ms ease, box-shadow 140ms ease;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.tg-input:focus {
+  outline: none;
+  background: var(--bg-surface);
+  border-color: var(--accent-pink);
+  box-shadow: 0 0 0 3px var(--accent-pink-soft);
+}
+
+/* ── Tactile Pressable Buttons ──────────────────────────────────────────── */
+.btn-primary {
+  background: linear-gradient(180deg, #ee6b8e 0%, #d94f75 100%);
+  color: #ffffff;
+  font-weight: 800;
+  border-radius: 16px;
+  border: 1.5px solid var(--accent-pink-dark);
+  box-shadow: 0 3px 0 var(--accent-pink-dark), 0 8px 16px -8px rgba(178, 54, 89, 0.48);
+  transition: transform 110ms ease, box-shadow 110ms ease, opacity 120ms ease, filter 120ms ease;
+}
+
+.btn-primary:hover:not(:disabled) {
+  filter: brightness(1.04);
 }
 
 .btn-primary:active:not(:disabled) {
-  transform: scale(0.96);
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--accent-pink-dark), 0 3px 8px -4px rgba(178, 54, 89, 0.4);
 }
 
 .btn-primary:disabled {
-  opacity: 0.55;
+  opacity: 0.52;
+  cursor: not-allowed;
+  box-shadow: 0 1px 0 rgba(178, 54, 89, 0.25);
+}
+
+.btn-mint {
+  background: linear-gradient(180deg, #4f9e69 0%, #3a8152 100%);
+  color: #ffffff;
+  font-weight: 800;
+  border-radius: 16px;
+  border: 1.5px solid var(--accent-mint-dark);
+  box-shadow: 0 3px 0 var(--accent-mint-dark), 0 8px 16px -8px rgba(40, 96, 60, 0.42);
+  transition: transform 110ms ease, box-shadow 110ms ease, opacity 120ms ease, filter 120ms ease;
+}
+
+.btn-mint:hover:not(:disabled) {
+  filter: brightness(1.05);
+}
+
+.btn-mint:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--accent-mint-dark);
+}
+
+.btn-mint:disabled {
+  opacity: 0.5;
   cursor: not-allowed;
 }
 
 .btn-soft {
-  background: var(--bg-surface-soft);
+  background: linear-gradient(180deg, var(--bg-surface) 0%, var(--bg-surface-soft) 100%);
   color: var(--text-primary);
-  border: 1px solid var(--border-soft);
-  font-weight: 700;
-  border-radius: 14px;
-  transition: transform 120ms ease, background-color 120ms ease;
+  border: 1.5px solid var(--border-soft);
+  font-weight: 800;
+  border-radius: 15px;
+  box-shadow: 0 2px 0 var(--wood-edge);
+  transition: transform 110ms ease, box-shadow 110ms ease, background-color 120ms ease, opacity 120ms ease;
+}
+
+.btn-soft:hover:not(:disabled) {
+  border-color: var(--border-strong);
 }
 
 .btn-soft:active:not(:disabled) {
-  transform: scale(0.96);
+  transform: translateY(1.5px);
+  box-shadow: 0 0.5px 0 var(--wood-edge);
 }
 
+.btn-soft:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* Tactile floating parchment pill for in-world HUD */
+.hud-pill {
+  background: var(--bg-glass);
+  color: var(--text-primary);
+  border: 1.5px solid var(--border-soft);
+  box-shadow: var(--shadow-hud);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: transform 100ms ease, box-shadow 100ms ease, background-color 120ms ease;
+}
+
+.hud-pill:active:not(:disabled) {
+  transform: translateY(1.5px) scale(0.98);
+  box-shadow: 0 0.5px 0 rgba(178, 146, 114, 0.4);
+}
+
+/* Segmented tab rail */
+.tg-tab-rail {
+  background: var(--bg-surface-soft);
+  border: 1.5px solid var(--border-soft);
+  border-radius: 18px;
+  padding: 4px;
+}
+
+.tg-tab-active {
+  background: var(--bg-surface);
+  color: var(--accent-pink);
+  border: 1px solid var(--border-soft);
+  box-shadow: 0 2px 0 rgba(196, 165, 134, 0.35), 0 4px 10px -6px rgba(107, 69, 46, 0.25);
+}
+
+/* ── Safe Areas & Viewport Shells ───────────────────────────────────────── */
 .safe-pb {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
 }
@@ -162,7 +365,6 @@
   padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
 }
 
-/* Adaptive viewport shells with progressive fallbacks (vh -> svh -> dvh) */
 .tg-app-shell {
   min-height: 100vh;
   min-height: 100svh;
@@ -186,7 +388,6 @@
   height: 100dvh;
 }
 
-/* Safe-area-aware HUD edge offsets (used inside fullscreen demo mode) */
 .tg-hud-safe-inset {
   padding-top: max(0.5rem, env(safe-area-inset-top, 0px));
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
@@ -227,24 +428,27 @@
   }
 }
 
-/* Safe-area-aware modal containers */
+/* ── Storybook Bottom-Sheet / Dialog Modals ───────────────────────────── */
 .tg-modal-backdrop {
   position: fixed;
   inset: 0;
   z-index: 50;
-  background-color: rgba(0, 0, 0, 0.45);
+  background-color: rgba(44, 28, 22, 0.48);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
   display: flex;
   align-items: flex-end;
   justify-content: center;
   padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
-  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
-  padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
-  padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+  padding-left: max(0.625rem, env(safe-area-inset-left, 0px));
+  padding-right: max(0.625rem, env(safe-area-inset-right, 0px));
 }
 
 @media (min-width: 640px), (orientation: landscape) {
   .tg-modal-backdrop {
     align-items: center;
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -255,6 +459,23 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  border-radius: 26px;
+}
+
+.tg-modal-handle {
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  opacity: 0.6;
+  margin: -4px auto 4px;
+  flex-shrink: 0;
+}
+
+@media (min-width: 640px), (orientation: landscape) {
+  .tg-modal-handle {
+    display: none;
+  }
 }
 
 /* Comfortable touch targets on coarse-pointer (Android/iOS) devices */
@@ -274,12 +495,12 @@
 
 /* Bottom padding for scrollable screens so BottomNav + safe-area never overlap content */
 .tg-page-pb {
-  padding-bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
 }
 
 @media (orientation: landscape) and (max-height: 520px) {
   .tg-page-pb {
-    padding-bottom: calc(3.75rem + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(3.85rem + env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -290,7 +511,6 @@
   right: max(0.75rem, env(safe-area-inset-right, 0px));
 }
 
-/* In-world toast: floats cleanly above the bottom dock without covering HUD or build/edit toolbars */
 .tg-toast-world-offset {
   bottom: calc(var(--tg-nav-h) + var(--safe-bottom) + 7.25rem);
   left: max(0.75rem, env(safe-area-inset-left, 0px));
@@ -309,63 +529,37 @@
   right: max(0.75rem, env(safe-area-inset-right, 0px));
 }
 
-/* Lightweight GPU-only cozy animations */
+/* ── Lightweight GPU-only cozy animations ───────────────────────────────── */
 @keyframes tg-breathe {
-  0%,
-  100% {
-    transform: translateY(0) scale(1);
-  }
-  50% {
-    transform: translateY(-4px) scale(1.02);
-  }
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-4px) scale(1.02); }
 }
 
 @keyframes tg-sway {
-  0%,
-  100% {
-    transform: rotate(-2deg);
-  }
-  50% {
-    transform: rotate(2deg);
-  }
+  0%, 100% { transform: rotate(-2.5deg); }
+  50% { transform: rotate(2.5deg); }
+}
+
+@keyframes tg-float-soft {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
 }
 
 @keyframes tg-pop {
-  0% {
-    transform: scale(0.9);
-    opacity: 0;
-  }
-  70% {
-    transform: scale(1.04);
-    opacity: 1;
-  }
-  100% {
-    transform: scale(1);
-    opacity: 1;
-  }
+  0% { transform: translateY(10px) scale(0.95); opacity: 0; }
+  70% { transform: translateY(-1px) scale(1.015); opacity: 1; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
 }
 
 @keyframes tg-shimmer {
-  0% {
-    background-position: -200% 0;
-  }
-  100% {
-    background-position: 200% 0;
-  }
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
 }
 
 @keyframes tg-float-heart {
-  0% {
-    transform: translateY(0) scale(0.8);
-    opacity: 0;
-  }
-  20% {
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(-42px) scale(1.2);
-    opacity: 0;
-  }
+  0% { transform: translateY(0) scale(0.8); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translateY(-42px) scale(1.2); opacity: 0; }
 }
 
 .anim-breathe {
@@ -374,13 +568,18 @@
 }
 
 .anim-sway {
-  animation: tg-sway 3.6s ease-in-out infinite;
+  animation: tg-sway 3.4s ease-in-out infinite;
   transform-origin: bottom center;
   will-change: transform;
 }
 
+.anim-float {
+  animation: tg-float-soft 4.2s ease-in-out infinite;
+  will-change: transform;
+}
+
 .anim-pop {
-  animation: tg-pop 240ms ease-out both;
+  animation: tg-pop 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .anim-heart {
@@ -458,12 +657,13 @@
   );
   background-size: 200% 100%;
   animation: tg-shimmer 1.4s ease infinite;
-  border-radius: 12px;
+  border-radius: 16px;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .anim-breathe,
   .anim-sway,
+  .anim-float,
   .anim-pop,
   .anim-heart,
   .skeleton {

@@ -274,6 +274,36 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
     return () => window.clearInterval(id);
   }, [openFactoryId, showShopModal, showOrdersModal]);
 
+  // Escape key closes whichever in-world modal/sheet or wheel is topmost
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (foodModalPetId) setFoodModalPetId(null);
+      else if (seedModalPlotId) setSeedModalPlotId(null);
+      else if (caughtResult) setCaughtResult(null);
+      else if (showStorageModal) setShowStorageModal(false);
+      else if (showOrdersModal) setShowOrdersModal(false);
+      else if (showCoopModal) setShowCoopModal(false);
+      else if (openFactoryId) setOpenFactoryId(null);
+      else if (showShopModal) setShowShopModal(false);
+      else if (stationTray) setStationTray(null);
+      else if (wheel) setWheel(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    foodModalPetId,
+    seedModalPlotId,
+    caughtResult,
+    showStorageModal,
+    showOrdersModal,
+    showCoopModal,
+    openFactoryId,
+    showShopModal,
+    stationTray,
+    wheel,
+  ]);
+
   // Consume tap-to-focus pet requests from NotificationsModal
   useEffect(() => {
     if (!focusPetRequest) return;
@@ -1572,20 +1602,22 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
     if (stationTray?.kind === 'farm') {
       return (
         <div
-          className={`p-2.5 rounded-2xl bg-[#fffaf5]/96 border border-[#a9d9b7] shadow-xl space-y-2 anim-pop overflow-y-auto ${
+          className={`p-3 rounded-2xl bg-[var(--bg-glass)] border-2 border-[#a4d4ab] shadow-[var(--shadow-float)] backdrop-blur-md space-y-2 anim-pop overflow-y-auto ${
             compact
-              ? 'w-[224px] max-w-[40vw] max-h-full'
-              : 'w-full sm:w-auto sm:max-w-[340px] max-h-[38dvh] ml-auto'
+              ? 'w-[228px] max-w-[40vw] max-h-full'
+              : 'w-full sm:w-auto sm:max-w-[348px] max-h-[38dvh] ml-auto'
           }`}
         >
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[11px] font-black text-[#2e6e44] truncate">🧰 Trạm Dụng Cụ Nông Trại</p>
+            <p className="font-display text-xs font-extrabold text-[var(--accent-mint)] truncate">
+              🧰 Trạm Dụng Cụ Nông Trại
+            </p>
             <button
               onClick={() => setStationTray(null)}
               aria-label="Đóng trạm"
-              className="w-8 h-8 -my-1 -mr-1 rounded-full grid place-items-center hover:bg-[#eef7f0] shrink-0"
+              className="w-8 h-8 -my-1 -mr-1 rounded-full grid place-items-center bg-[var(--bg-surface-mint)] hover:opacity-85 shrink-0"
             >
-              <X className="w-4 h-4 text-[#4e3128]" />
+              <X className="w-4 h-4 text-[var(--text-primary)]" />
             </button>
           </div>
           {/* Seed Shelf */}
@@ -1601,8 +1633,10 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                     setFarmTool('seed');
                     uiEvents.emit('farm:setTool', { tool: 'seed', cropId: crop.id });
                   }}
-                  className={`shrink-0 min-w-[42px] min-h-[42px] px-2 py-1 rounded-xl text-[10px] font-extrabold flex flex-col items-center justify-center border ${
-                    active ? 'bg-[#e55e82] border-[#e55e82] text-white' : 'bg-white border-[#d7e8d2] text-[#4e3128]'
+                  className={`shrink-0 min-w-[44px] min-h-[44px] px-2 py-1 rounded-xl text-[10px] font-black flex flex-col items-center justify-center border-2 transition-all tabular-nums ${
+                    active
+                      ? 'bg-[var(--accent-pink)] border-[var(--accent-pink-dark)] text-white shadow-[0_2px_0_var(--accent-pink-dark)]'
+                      : 'bg-[var(--bg-surface)] border-[var(--border-soft)] text-[var(--text-primary)]'
                   }`}
                 >
                   <span className="text-sm leading-tight">{CROP_EMOJI[crop.id] ?? '🌱'}</span>
@@ -1618,8 +1652,10 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                 setFarmTool('harvest');
                 uiEvents.emit('farm:setTool', { tool: 'harvest' });
               }}
-              className={`flex-1 min-h-[38px] px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 border ${
-                farmTool === 'harvest' ? 'bg-[#e55e82] text-white border-[#e55e82]' : 'bg-[#fef6dc] text-[#7a5210] border-[#ebd08a]'
+              className={`flex-1 min-h-[38px] px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 border-2 transition-all ${
+                farmTool === 'harvest'
+                  ? 'bg-[var(--accent-pink)] text-white border-[var(--accent-pink-dark)] shadow-[0_2px_0_var(--accent-pink-dark)]'
+                  : 'bg-[var(--bg-surface-butter)] text-[var(--accent-amber)] border-[#ebd09c]'
               }`}
             >
               <Scissors className="w-3.5 h-3.5 shrink-0" /> Liềm
@@ -1629,8 +1665,10 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                 setFarmTool('water');
                 uiEvents.emit('farm:setTool', { tool: 'water' });
               }}
-              className={`flex-1 min-h-[38px] px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 border ${
-                farmTool === 'water' ? 'bg-[#e55e82] text-white border-[#e55e82]' : 'bg-[#e6f6ff] text-[#28688c] border-[#aed8f0]'
+              className={`flex-1 min-h-[38px] px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 border-2 transition-all ${
+                farmTool === 'water'
+                  ? 'bg-[var(--accent-pink)] text-white border-[var(--accent-pink-dark)] shadow-[0_2px_0_var(--accent-pink-dark)]'
+                  : 'bg-[var(--bg-surface-sky)] text-[var(--accent-sky)] border-[#aad6ee]'
               }`}
             >
               <Droplets className="w-3.5 h-3.5 shrink-0" /> Tưới
@@ -1641,8 +1679,10 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                 uiEvents.emit('farm:setTool', { tool: 'select' });
               }}
               aria-label="Chế độ di chuyển camera"
-              className={`min-w-[38px] min-h-[38px] px-2.5 py-1.5 rounded-xl text-[10px] font-extrabold border grid place-items-center ${
-                farmTool === 'select' ? 'bg-[#442c38] text-white border-[#442c38]' : 'bg-white text-[#442c38] border-[#e6d5dc]'
+              className={`min-w-[38px] min-h-[38px] px-2.5 py-1.5 rounded-xl text-[10px] font-extrabold border-2 grid place-items-center transition-all ${
+                farmTool === 'select'
+                  ? 'bg-[var(--text-primary)] text-[var(--bg-surface)] border-[var(--text-primary)]'
+                  : 'bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-soft)]'
               }`}
             >
               <MousePointer2 className="w-3.5 h-3.5" />
@@ -1658,22 +1698,22 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       const feedQty = activeInventories[pen.feedItemId] ?? 0;
       return (
         <div
-          className={`p-2.5 rounded-2xl bg-[#fffaf5]/96 border border-[#f2c4d2] shadow-xl space-y-2 anim-pop overflow-y-auto ${
+          className={`p-3 rounded-2xl bg-[var(--bg-glass)] border-2 border-[#e6bcc9] shadow-[var(--shadow-float)] backdrop-blur-md space-y-2 anim-pop overflow-y-auto ${
             compact
-              ? 'w-[224px] max-w-[40vw] max-h-full'
-              : 'w-full sm:w-auto sm:max-w-[320px] max-h-[38dvh] ml-auto'
+              ? 'w-[228px] max-w-[40vw] max-h-full'
+              : 'w-full sm:w-auto sm:max-w-[328px] max-h-[38dvh] ml-auto'
           }`}
         >
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[11px] font-black text-[#4e3128] truncate">
+            <p className="font-display text-xs font-extrabold text-[var(--text-primary)] truncate">
               {pen.emoji} Trạm Chăm Sóc — {pen.nameVi}
             </p>
             <button
               onClick={() => setStationTray(null)}
               aria-label="Đóng trạm chuồng"
-              className="w-8 h-8 -my-1 -mr-1 rounded-full grid place-items-center hover:bg-[#fdf0f3] shrink-0"
+              className="w-8 h-8 -my-1 -mr-1 rounded-full grid place-items-center bg-[var(--bg-surface-blush)] hover:opacity-85 shrink-0"
             >
-              <X className="w-4 h-4 text-[#4e3128]" />
+              <X className="w-4 h-4 text-[var(--text-primary)]" />
             </button>
           </div>
           <div className="grid grid-cols-2 gap-1.5">
@@ -1682,10 +1722,10 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                 setFarmTool(pen.feedItemId);
                 uiEvents.emit('farm:setTool', { tool: pen.feedItemId });
               }}
-              className={`min-h-[44px] px-2 py-1.5 rounded-xl text-[10px] font-extrabold border flex flex-col items-center justify-center gap-0.5 ${
+              className={`min-h-[46px] px-2 py-1.5 rounded-xl text-[10px] font-extrabold border-2 flex flex-col items-center justify-center gap-0.5 tabular-nums transition-all ${
                 farmTool === pen.feedItemId
-                  ? 'bg-[#e55e82] text-white border-[#e55e82]'
-                  : 'bg-[#fff4dc] text-[#7c4d14] border-[#ebd08a]'
+                  ? 'bg-[var(--accent-pink)] text-white border-[var(--accent-pink-dark)] shadow-[0_2px_0_var(--accent-pink-dark)]'
+                  : 'bg-[var(--bg-surface-butter)] text-[var(--accent-amber)] border-[#ebd09c]'
               }`}
             >
               <span className="text-sm">🌾</span>
@@ -1698,10 +1738,10 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                 setFarmTool(pen.collectTool);
                 uiEvents.emit('farm:setTool', { tool: pen.collectTool });
               }}
-              className={`min-h-[44px] px-2 py-1.5 rounded-xl text-[10px] font-extrabold border flex flex-col items-center justify-center gap-0.5 ${
+              className={`min-h-[46px] px-2 py-1.5 rounded-xl text-[10px] font-extrabold border-2 flex flex-col items-center justify-center gap-0.5 transition-all ${
                 farmTool === pen.collectTool
-                  ? 'bg-[#e55e82] text-white border-[#e55e82]'
-                  : 'bg-[#eef8f0] text-[#2c6e40] border-[#a9d9b7]'
+                  ? 'bg-[var(--accent-pink)] text-white border-[var(--accent-pink-dark)] shadow-[0_2px_0_var(--accent-pink-dark)]'
+                  : 'bg-[var(--bg-surface-mint)] text-[var(--accent-mint)] border-[#a4d4ab]'
               }`}
             >
               <span className="text-sm">{pen.collectToolEmoji}</span>
@@ -1714,7 +1754,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                 setShopTab('animals');
                 setShowShopModal(true);
               }}
-              className="text-[10px] font-bold text-[#e55e82] underline py-1"
+              className="text-[10.5px] font-extrabold text-[var(--accent-pink)] underline py-1"
             >
               + Mua thêm vật nuôi
             </button>
@@ -1723,7 +1763,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                 setFarmTool('select');
                 uiEvents.emit('farm:setTool', { tool: 'select' });
               }}
-              className="px-2.5 py-1 rounded-lg bg-[#f3e8ec] text-[10px] font-bold text-[#442c38]"
+              className="btn-soft px-2.5 py-1 text-[10px]"
             >
               Di chuyển camera
             </button>
@@ -1758,10 +1798,10 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
           }}
           className={`shrink-0 ${
             vertical ? 'px-2 py-1 min-h-[30px]' : 'px-3 py-1.5 min-h-[38px] tg-touch-target'
-          } rounded-full text-[11px] sm:text-xs font-extrabold border shadow-sm flex items-center gap-1 whitespace-nowrap transition-all ${
+          } rounded-full text-[11px] sm:text-xs font-extrabold border-2 flex items-center gap-1 whitespace-nowrap transition-all ${
             active
-              ? 'bg-[#e55e82] text-white border-[#e55e82]'
-              : 'bg-[#fffaf5]/92 text-[#442c38] border-[#f2dce2]'
+              ? 'bg-[var(--accent-pink)] text-white border-[var(--accent-pink-dark)] shadow-[0_2px_0_var(--accent-pink-dark)]'
+              : 'hud-pill'
           }`}
         >
           <span className="shrink-0">{icon}</span>
@@ -1774,13 +1814,13 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
     if (!activePet) return null;
     const isNarrow = compact || viewport.isNarrow;
     const baseBtn = compact
-      ? 'shrink-0 min-h-[30px] px-2 py-1 rounded-xl text-[10px] font-extrabold border shadow-sm active:scale-95 flex items-center justify-center gap-1 whitespace-nowrap'
-      : 'shrink-0 min-h-[38px] tg-touch-target px-2 sm:px-2.5 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] font-extrabold border shadow-sm active:scale-95 whitespace-nowrap';
+      ? 'shrink-0 min-h-[30px] px-2 py-1 rounded-xl text-[10px] font-extrabold border active:translate-y-[1px] flex items-center justify-center gap-1 whitespace-nowrap shadow-[var(--shadow-hud)] backdrop-blur-md'
+      : 'shrink-0 min-h-[38px] tg-touch-target px-2.5 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] font-extrabold border-2 active:translate-y-[1px] whitespace-nowrap shadow-[var(--shadow-hud)] backdrop-blur-md tabular-nums';
     return (
       <>
         <button
           onClick={() => uiEvents.emit('pet:command', { petId: activePet.id, command: 'feed' })}
-          className={`${baseBtn} bg-[#fffaf5]/94 border-[#f2dce2] text-[#442c38]`}
+          className={`${baseBtn} bg-[var(--bg-glass)] border-[var(--border-soft)] text-[var(--text-primary)]`}
         >
           {isNarrow ? '🍖 Ăn' : 'Cho ăn'}
         </button>
@@ -1788,15 +1828,15 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
           onClick={() => uiEvents.emit('pet:command', { petId: activePet.id, command: 'bathe' })}
           className={`${baseBtn} ${
             activeBathUses > 0
-              ? 'bg-[#e6f6ff]/95 border-[#b2dcf2] text-[#2a6f94]'
-              : 'bg-rose-50/95 border-rose-300 text-rose-600'
+              ? 'bg-[var(--bg-surface-sky)]/95 border-[#9ed0ea] text-[var(--accent-sky)]'
+              : 'bg-[#fff1f2]/95 border-rose-300 text-rose-600'
           }`}
         >
-          🫧 {isNarrow ? `Tắm (${activeBathUses})` : `Tắm (${activeBathUses})`}
+          🫧 {`Tắm (${activeBathUses})`}
         </button>
         <button
           onClick={() => uiEvents.emit('pet:command', { petId: activePet.id, command: 'play' })}
-          className={`${baseBtn} bg-[#fffaf5]/94 border-[#f2dce2] text-[#442c38]`}
+          className={`${baseBtn} bg-[var(--bg-glass)] border-[var(--border-soft)] text-[var(--text-primary)]`}
         >
           {isNarrow ? '⚽ Chơi' : 'Chơi bóng'}
         </button>
@@ -1805,8 +1845,8 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
             onClick={() => uiEvents.emit('fishing:start', { petId: activePet.id })}
             className={`${baseBtn} ${
               activeRodUses > 0
-                ? 'bg-[#eef8f0]/95 border-[#a9d9b7] text-[#36754b]'
-                : 'bg-rose-50/95 border-rose-300 text-rose-600'
+                ? 'bg-[var(--bg-surface-mint)]/95 border-[#9fd4a8] text-[var(--accent-mint)]'
+                : 'bg-[#fff1f2]/95 border-rose-300 text-rose-600'
             }`}
           >
             {isNarrow ? `🎣 Câu (${activeRodUses})` : `🎣 Câu cá (${activeRodUses})`}
@@ -1814,7 +1854,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
         )}
         <button
           onClick={() => uiEvents.emit('pet:command', { petId: activePet.id, command: 'sleep' })}
-          className={`${baseBtn} bg-[#fffaf5]/94 border-[#f2dce2] text-[#442c38]`}
+          className={`${baseBtn} bg-[var(--bg-glass)] border-[var(--border-soft)] text-[var(--text-primary)]`}
         >
           {isNarrow ? '💤 Ngủ' : 'Ngủ'}
         </button>
@@ -1830,21 +1870,21 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       <>
         <button
           onClick={() => uiEvents.emit('camera:zoom', { delta: 0.22 })}
-          className={`${sizeCls} rounded-full bg-[#fffaf5]/94 border border-[#f2dce2] shadow-sm grid place-items-center text-[#442c38] active:scale-95`}
+          className={`${sizeCls} hud-pill rounded-full grid place-items-center`}
           aria-label="Phóng to"
         >
           <Plus className="w-4 h-4" />
         </button>
         <button
           onClick={() => uiEvents.emit('camera:zoom', { delta: -0.22 })}
-          className={`${sizeCls} rounded-full bg-[#fffaf5]/94 border border-[#f2dce2] shadow-sm grid place-items-center text-[#442c38] active:scale-95`}
+          className={`${sizeCls} hud-pill rounded-full grid place-items-center`}
           aria-label="Thu nhỏ"
         >
           <Minus className="w-4 h-4" />
         </button>
         <button
           onClick={() => uiEvents.emit('camera:reset', undefined)}
-          className={`${sizeCls} rounded-full bg-[#fffaf5]/94 border border-[#f2dce2] shadow-sm grid place-items-center text-[#442c38] active:scale-95`}
+          className={`${sizeCls} hud-pill rounded-full grid place-items-center`}
           aria-label="Căn giữa thú cưng"
         >
           <Compass className="w-4 h-4" />
@@ -1887,18 +1927,20 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 
       {/* Initial Loading Overlay */}
       {(!ready || !worldHydrated) && (
-        <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-[#fff8f2] gap-3">
-          <div className="w-16 h-16 rounded-3xl bg-gradient-to-br from-[#fbd0dc] to-[#dff2e5] grid place-items-center shadow-md">
-            <Sprout className="w-8 h-8 text-[#4b8a5b]" />
+        <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-[var(--bg-page)] gap-3">
+          <div className="w-18 h-18 rounded-[24px] bg-gradient-to-br from-[#fce0e8] via-[#fff4d9] to-[#d9f0dc] border-2 border-[var(--border-soft)] shadow-[0_4px_0_var(--wood-edge)] grid place-items-center anim-float">
+            <Sprout className="w-9 h-9 text-[var(--accent-mint)]" />
           </div>
-          <p className="text-base font-extrabold text-[#442c38]">Đang mở khu vườn 2D...</p>
-          <div className="w-52 h-2.5 rounded-full bg-[#f2dce2] overflow-hidden">
+          <p className="font-display text-lg font-extrabold text-[var(--text-primary)]">
+            Đang mở khu vườn 2D...
+          </p>
+          <div className="w-52 h-3 rounded-full bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] overflow-hidden">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#f27c9c] to-[#5ca674] transition-all"
+              className="h-full rounded-full bg-gradient-to-r from-[#ee6b8e] to-[#4f9e69] transition-all"
               style={{ width: `${Math.max(10, loadPct)}%` }}
             />
           </div>
-          <p className="text-xs font-bold text-[#8a6a78]">{loadPct}%</p>
+          <p className="text-xs font-extrabold text-[var(--text-muted)] tabular-nums">{loadPct}%</p>
         </div>
       )}
 
@@ -1933,7 +1975,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                     <div
                       className={`shrink-0 ${
                         isCompactLandscape ? 'min-h-[32px] px-2' : 'min-h-[34px] px-2.5'
-                      } flex items-center gap-1 rounded-full bg-[#fffaf5]/92 border border-[#f2dce2] text-[11px] font-extrabold text-[#c87d1a] shadow-sm backdrop-blur`}
+                      } flex items-center gap-1 rounded-full bg-[var(--bg-surface-butter)]/95 border-2 border-[#e3c396] text-[11px] font-black text-[var(--accent-amber)] shadow-[var(--shadow-hud)] backdrop-blur-md tabular-nums`}
                     >
                       <Coins className="w-3.5 h-3.5 shrink-0" />
                       <span>{activeWorld.couple?.coins ?? 0}</span>
@@ -1941,7 +1983,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                     <div
                       className={`shrink-0 ${
                         isCompactLandscape ? 'min-h-[32px] px-2' : 'min-h-[34px] px-2.5'
-                      } flex items-center gap-1 rounded-full bg-[#fffaf5]/92 border border-[#f2dce2] text-[11px] font-extrabold text-[#e55e82] shadow-sm backdrop-blur`}
+                      } flex items-center gap-1 rounded-full bg-[var(--bg-surface-blush)]/95 border-2 border-[#e8bcc9] text-[11px] font-black text-[var(--accent-pink)] shadow-[var(--shadow-hud)] backdrop-blur-md tabular-nums`}
                     >
                       <Heart className="w-3.5 h-3.5 fill-current shrink-0" />
                       <span>{activeWorld.couple?.hearts ?? 0}</span>
@@ -1955,15 +1997,15 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                       setShowCoopModal(true);
                     }}
                     className={`shrink-0 ${
-                      isCompactLandscape ? 'min-h-[32px] px-2' : 'min-h-[34px] px-2.5'
-                    } flex items-center gap-1.5 rounded-full border text-[11px] font-extrabold shadow-sm backdrop-blur active:scale-95 transition-transform whitespace-nowrap ${
+                      isCompactLandscape ? 'min-h-[32px] px-2.5' : 'min-h-[34px] px-2.5'
+                    } flex items-center gap-1.5 rounded-full border-2 text-[11px] font-extrabold shadow-[var(--shadow-hud)] backdrop-blur-md active:translate-y-[1px] transition-all whitespace-nowrap ${
                       partnerOnline
-                        ? 'bg-[#e6f8ed]/95 border-[#8fd4a7] text-[#286c40]'
-                        : 'bg-[#fffaf5]/92 border-[#f2dce2] text-[#442c38]'
+                        ? 'bg-[var(--bg-surface-mint)]/95 border-[#8fd4a7] text-[var(--accent-mint)]'
+                        : 'hud-pill'
                     }`}
                     title="Xem hoạt động đôi, nhiệm vụ & kỷ niệm chung"
                   >
-                    <span className={`w-2 h-2 rounded-full shrink-0 ${partnerOnline ? 'bg-[#3db868] animate-pulse' : 'bg-[#c9b4bc]'}`} />
+                    <span className={`w-2 h-2 rounded-full shrink-0 ${partnerOnline ? 'bg-[#3db868] animate-pulse' : 'bg-[var(--border-strong)]'}`} />
                     <span className="truncate max-w-[130px] sm:max-w-none">
                       {partnerOnline
                         ? `${activeWorld.partnerName ? activeWorld.partnerName : 'Online'}`
@@ -1972,7 +2014,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                           : 'Đợi người yêu'}
                     </span>
                     {missions.some((m) => !m.claimed && m.progress >= m.target) && (
-                      <span className="ml-0.5 w-2 h-2 rounded-full bg-[#e55e82] shrink-0" />
+                      <span className="ml-0.5 w-2 h-2 rounded-full bg-[var(--accent-pink)] shrink-0" />
                     )}
                   </button>
                 )}
@@ -2005,7 +2047,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                     soundEngine.setEnabled(next);
                     soundEngine.unlock();
                   }}
-                  className="shrink-0 w-[34px] h-[34px] rounded-full bg-[#fffaf5]/92 border border-[#f2dce2] shadow-sm grid place-items-center text-[#442c38]"
+                  className="hud-pill shrink-0 w-[34px] h-[34px] rounded-full grid place-items-center"
                   aria-label="Bật tắt âm thanh"
                 >
                   {soundOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 opacity-50" />}
@@ -2016,7 +2058,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
             {/* Right action cluster — fits 100% visibly on 2-row narrow portrait OR single scrollable row on landscape/tablet */}
             <div
               {...stopCanvasEvent}
-              className={`flex items-center gap-1 overflow-x-auto no-scrollbar pointer-events-auto shrink-0 ${
+              className={`flex items-center gap-1 overflow-x-auto no-scrollbar pointer-events-auto shrink-0 pr-0.5 pb-0.5 ${
                 isTwoRowPortraitTop ? 'justify-end w-full' : 'py-0.5'
               }`}
             >
@@ -2027,12 +2069,12 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                     aria-label="Kho Nông Trại"
                     className={`shrink-0 ${
                       isCompactLandscape ? 'min-h-[34px] px-2' : 'min-h-[36px] px-2 sm:px-2.5'
-                    } rounded-full bg-[#fdf1e8]/96 border border-[#e8bfa0] shadow-sm text-xs font-extrabold text-[#824424] flex items-center gap-1 whitespace-nowrap active:scale-95 transition-transform`}
+                    } rounded-full bg-[var(--bg-surface-butter)]/96 border-2 border-[#e3c396] shadow-[var(--shadow-hud)] text-xs font-extrabold text-[var(--accent-amber)] flex items-center gap-1 whitespace-nowrap active:translate-y-[1px] transition-all tabular-nums`}
                     title={`Silo: ${storageSummary.siloUsed}/${storageSummary.siloCapacity} • Kho Barn: ${storageSummary.barnUsed}/${storageSummary.barnCapacity}`}
                   >
                     <span>🏚️</span>
                     {showDesktopLabels && <span>Kho</span>}
-                    <span className="text-[10px] opacity-80">
+                    <span className="text-[10px] opacity-85">
                       {storageSummary.barnUsed}/{storageSummary.barnCapacity}
                     </span>
                   </button>
@@ -2041,12 +2083,12 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                     aria-label="Đơn hàng"
                     className={`relative shrink-0 ${
                       isCompactLandscape ? 'min-h-[34px] min-w-[34px] px-2' : 'min-h-[36px] min-w-[36px] px-2 sm:px-2.5'
-                    } rounded-full bg-[#eef8f0]/96 border border-[#a9d9b7] shadow-sm text-xs font-extrabold text-[#2e6e44] flex items-center justify-center gap-1 whitespace-nowrap active:scale-95 transition-transform`}
+                    } rounded-full bg-[var(--bg-surface-mint)]/96 border-2 border-[#9fd4a8] shadow-[var(--shadow-hud)] text-xs font-extrabold text-[var(--accent-mint)] flex items-center justify-center gap-1 whitespace-nowrap active:translate-y-[1px] transition-all`}
                   >
                     <Truck className="w-3.5 h-3.5 shrink-0" />
                     {showDesktopLabels && <span>Đơn hàng</span>}
                     {ordersReadyCount > 0 && (
-                      <span className="ml-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#e55e82] text-white text-[9px] font-black grid place-items-center shadow-sm">
+                      <span className="ml-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[var(--accent-pink)] text-white text-[9px] font-black grid place-items-center shadow-sm tabular-nums">
                         {ordersReadyCount}
                       </span>
                     )}
@@ -2061,10 +2103,10 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                     aria-label={buildEditYard ? 'Xong sắp xếp' : 'Sắp xếp nông trại'}
                     className={`shrink-0 ${
                       isCompactLandscape ? 'min-h-[34px] min-w-[34px] px-2' : 'min-h-[36px] min-w-[36px] px-2 sm:px-2.5'
-                    } rounded-full border shadow-sm text-xs font-extrabold flex items-center justify-center gap-1 whitespace-nowrap active:scale-95 transition-transform ${
+                    } rounded-full border-2 shadow-[var(--shadow-hud)] text-xs font-extrabold flex items-center justify-center gap-1 whitespace-nowrap active:translate-y-[1px] transition-all ${
                       buildEditYard
-                        ? 'bg-[#e55e82] border-[#e55e82] text-white'
-                        : 'bg-[#fffaf5]/94 border-[#f2dce2] text-[#442c38]'
+                        ? 'bg-[var(--accent-pink)] border-[var(--accent-pink-dark)] text-white'
+                        : 'hud-pill'
                     }`}
                     title="Sắp xếp & di chuyển nhà máy, chuồng trại, decor"
                   >
@@ -2079,12 +2121,12 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                     aria-label="Cửa hàng"
                     className={`relative shrink-0 ${
                       isCompactLandscape ? 'min-h-[34px] min-w-[34px] px-2' : 'min-h-[36px] min-w-[36px] px-2 sm:px-3'
-                    } rounded-full bg-[#fff2e6]/96 border border-[#f0c79e] shadow-sm text-xs font-extrabold text-[#9a5318] flex items-center justify-center gap-1 whitespace-nowrap active:scale-95 transition-transform`}
+                    } rounded-full bg-[var(--bg-surface-blush)]/96 border-2 border-[#e8bcc9] shadow-[var(--shadow-hud)] text-xs font-extrabold text-[var(--accent-pink)] flex items-center justify-center gap-1 whitespace-nowrap active:translate-y-[1px] transition-all`}
                   >
                     <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
                     {showDesktopLabels && <span>Cửa hàng</span>}
                     {inventoryBuildings.length > 0 && (
-                      <span className="ml-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#5ca674] text-white text-[9px] font-black grid place-items-center shadow-sm">
+                      <span className="ml-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[var(--accent-mint)] text-white text-[9px] font-black grid place-items-center shadow-sm tabular-nums">
                         {inventoryBuildings.length}
                       </span>
                     )}
@@ -2096,7 +2138,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                 onClick={() => uiEvents.emit('world:switchScene', { scene: activeScene === 'yard' ? 'house' : 'yard' })}
                 className={`shrink-0 ${
                   isCompactLandscape ? 'min-h-[34px] px-2.5' : 'min-h-[36px] px-2.5 sm:px-3'
-                } rounded-full bg-[#fffaf5]/94 border border-[#f2dce2] shadow-sm text-[11px] sm:text-xs font-extrabold text-[#442c38] flex items-center gap-1 whitespace-nowrap active:scale-95 transition-transform`}
+                } hud-pill rounded-full text-[11px] sm:text-xs font-extrabold flex items-center gap-1 whitespace-nowrap`}
               >
                 {activeScene === 'yard' ? (
                   <Home className="w-3.5 h-3.5 text-[#e55e82] shrink-0" />
@@ -2118,7 +2160,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                   } rounded-full border shadow-sm text-xs font-extrabold flex items-center gap-1 whitespace-nowrap active:scale-95 transition-transform ${
                     editHouse
                       ? 'bg-[#e55e82] border-[#e55e82] text-white'
-                      : 'bg-[#fffaf5]/94 border-[#f2dce2] text-[#442c38]'
+                      : 'hud-pill'
                   }`}
                 >
                   <Paintbrush className="w-3.5 h-3.5 shrink-0" />
@@ -2136,7 +2178,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                   }}
                   className={`shrink-0 ${
                     isCompactLandscape ? 'w-[34px] h-[34px]' : 'w-9 h-9'
-                  } rounded-full bg-[#fffaf5]/92 border border-[#f2dce2] shadow-sm grid place-items-center text-[#442c38]`}
+                  } hud-pill rounded-full grid place-items-center`}
                   aria-label="Bật tắt âm thanh"
                 >
                   {soundOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 opacity-50" />}
@@ -2151,7 +2193,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                   notify('info', next ? 'Đã bật chế độ tiết kiệm pin.' : 'Đã bật hiệu ứng đầy đủ.');
                 }}
                 className={`hidden md:grid shrink-0 w-9 h-9 rounded-full border shadow-sm place-items-center ${
-                  lowPerf ? 'bg-[#dff2e5] border-[#5ca674] text-[#357a4c]' : 'bg-[#fffaf5]/92 border-[#f2dce2] text-[#442c38]'
+                  lowPerf ? 'bg-[var(--accent-mint-soft)] border-[var(--accent-mint)] text-[var(--accent-mint)]' : 'hud-pill'
                 }`}
                 aria-label="Chế độ tiết kiệm pin"
               >
@@ -2166,7 +2208,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                   }}
                   className={`hidden sm:grid shrink-0 ${
                     isCompactLandscape ? 'w-[34px] h-[34px]' : 'w-9 h-9'
-                  } rounded-full bg-[#fffaf5]/90 border border-[#f2dce2] shadow-sm place-items-center text-[#442c38]`}
+                  } hud-pill rounded-full place-items-center`}
                   title="Toàn màn hình"
                   aria-label="Toàn màn hình"
                 >
@@ -2219,7 +2261,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
             <div className="flex justify-center pointer-events-none">
               <div
                 {...stopCanvasEvent}
-                className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 px-3 py-2 rounded-2xl bg-[#fffaf5]/96 border-2 border-[#7dc4e0] shadow-xl anim-pop max-w-full"
+                className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 px-3.5 py-2 rounded-2xl bg-[var(--bg-glass)] border-2 border-[#7dc4e0] shadow-[var(--shadow-float)] backdrop-blur-md anim-pop max-w-full"
               >
                 {fishingPhase === 'bite' ? (
                   <button
@@ -2253,21 +2295,21 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
             <div className="flex justify-center pointer-events-none">
               <div
                 {...stopCanvasEvent}
-                className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 px-3 py-1.5 rounded-2xl bg-[#fffaf5]/96 border border-[#f2dce2] shadow-xl anim-pop max-w-full"
+                className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 px-3 py-1.5 rounded-2xl bg-[var(--bg-glass)] border-2 border-[var(--border-soft)] shadow-[var(--shadow-float)] backdrop-blur-md anim-pop max-w-full"
               >
-                <span className="text-[11px] font-black text-[#442c38] pr-1 max-w-[120px] truncate">
+                <span className="font-display text-xs font-extrabold text-[var(--text-primary)] pr-1 max-w-[120px] truncate">
                   {selectedHouseFurn.label}
                 </span>
                 <button
                   onClick={() => uiEvents.emit('house:transformSelected', { flip: true })}
-                  className="px-2.5 py-1.5 rounded-xl bg-[#fdf0f3] text-[#442c38] text-[11px] font-extrabold flex items-center gap-1 min-h-[34px]"
+                  className="btn-soft px-2.5 py-1.5 text-[11px] flex items-center gap-1 min-h-[34px]"
                 >
                   <FlipHorizontal2 className="w-3.5 h-3.5" />
                   Lật
                 </button>
                 <button
                   onClick={() => uiEvents.emit('house:transformSelected', { rotateDelta: 90 })}
-                  className="px-2.5 py-1.5 rounded-xl bg-[#fdf0f3] text-[#442c38] text-[11px] font-extrabold flex items-center gap-1 min-h-[34px]"
+                  className="btn-soft px-2.5 py-1.5 text-[11px] flex items-center gap-1 min-h-[34px]"
                 >
                   <RotateCw className="w-3.5 h-3.5" />
                   Xoay
@@ -2287,7 +2329,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
             <div className="flex justify-center pointer-events-none">
               <div
                 {...stopCanvasEvent}
-                className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 px-3 py-1.5 rounded-2xl bg-[#fffaf5] border-2 border-[#5ca674] shadow-xl max-w-full"
+                className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 px-3 py-1.5 rounded-2xl bg-[var(--bg-glass)] border-2 border-[var(--accent-mint)] shadow-[var(--shadow-float)] backdrop-blur-md max-w-full"
               >
                 <span className="text-[11px] font-black text-[#2e6e44] pr-1">
                   {selectedYardBuilding?.nameVi ?? 'Đặt công trình'}
@@ -2335,7 +2377,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
           {/* Demo Toast rendered in-flow beneath top HUD & contextual toolbars (zero overlap!) */}
           {demoToast && !placingBuildingId && !(activeScene === 'house' && editHouse && selectedHouseFurn) && (
             <div className="flex justify-center pointer-events-none">
-              <div className="px-3.5 py-1.5 rounded-2xl bg-[#fffaf5]/96 border border-[#f2dce2] shadow-lg text-[11px] sm:text-xs font-extrabold text-[#442c38] max-w-sm text-center">
+              <div className="px-3.5 py-1.5 rounded-2xl bg-[var(--bg-glass)] border-2 border-[var(--border-soft)] shadow-[var(--shadow-float)] backdrop-blur-md text-[11px] sm:text-xs font-extrabold text-[var(--text-primary)] max-w-sm text-center">
                 {demoToast}
               </div>
             </div>
@@ -2412,11 +2454,15 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 
             {showDemoHint && (
               <div className="flex items-center justify-center pointer-events-none pt-0.5">
-                <div className="pointer-events-auto px-3 py-1 rounded-2xl bg-[#fffaf5]/90 border border-[#f2dce2] shadow-sm text-[10px] sm:text-[11px] font-bold text-[#5a3b48] flex items-center gap-2 max-w-full">
+                <div className="pointer-events-auto px-3 py-1 rounded-2xl bg-[var(--bg-glass)] border border-[var(--border-soft)] shadow-[var(--shadow-hud)] backdrop-blur-md text-[10px] sm:text-[11px] font-bold text-[var(--text-secondary)] flex items-center gap-2 max-w-full">
                   <span className="truncate">
                     {activeScene === 'house'
-                      ? 'Kéo để dạo quanh nhà • Bật Bài trí để kéo thả & xoay nội thất • Chạm thảm cửa để ra vườn'
-                      : 'Kéo để tham quan Nhà • Chuồng Thú • Xưởng Thủ Công • Hồ Sen • Vườn Hoa'}
+                      ? viewport.isCompactPortrait
+                        ? 'Kéo dạo nhà • Bật Bài trí để xoay đồ'
+                        : 'Kéo để dạo quanh nhà • Bật Bài trí để kéo thả & xoay nội thất • Chạm thảm cửa để ra vườn'
+                      : viewport.isCompactPortrait
+                        ? 'Kéo dạo vườn • Chạm vật thể để tương tác'
+                        : 'Kéo để tham quan Nhà • Chuồng Thú • Xưởng Thủ Công • Hồ Sen • Vườn Hoa'}
                   </span>
                   {activeScene === 'yard' && (
                     <button
@@ -2441,13 +2487,21 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
           className="absolute z-30 -translate-x-1/2 -translate-y-full pointer-events-auto anim-pop flex flex-col"
           style={wheelStyle}
         >
-          <div className="min-w-[196px] max-w-[min(256px,calc(100vw-24px))] rounded-2xl bg-[#fffaf5]/96 border border-[#f2dce2] shadow-xl p-2.5 backdrop-blur-md overflow-y-auto">
-            <div className="flex items-start justify-between gap-2 pb-1.5 mb-1.5 border-b border-[#f2dce2]">
+          <div className="min-w-[200px] max-w-[min(264px,calc(100vw-24px))] rounded-2xl bg-[var(--bg-glass)] border-2 border-[var(--border-soft)] shadow-[var(--shadow-float)] p-2.5 backdrop-blur-md overflow-y-auto">
+            <div className="flex items-start justify-between gap-2 pb-1.5 mb-2 border-b border-[var(--border-soft)]">
               <div className="min-w-0">
-                <p className="text-xs font-black text-[#442c38] truncate">{wheel.title}</p>
-                {wheel.subtitle && <p className="text-[10px] font-bold text-[#8a6a78]">{wheel.subtitle}</p>}
+                <p className="font-display text-sm font-extrabold text-[var(--text-primary)] truncate leading-tight">
+                  {wheel.title}
+                </p>
+                {wheel.subtitle && (
+                  <p className="text-[10px] font-bold text-[var(--text-secondary)]">{wheel.subtitle}</p>
+                )}
               </div>
-              <button onClick={() => setWheel(null)} className="text-[#8a6a78] p-1 rounded-full hover:bg-[#fdf0f3]" aria-label="Đóng menu">
+              <button
+                onClick={() => setWheel(null)}
+                className="w-6 h-6 rounded-full grid place-items-center bg-[var(--bg-surface-soft)] text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0"
+                aria-label="Đóng menu"
+              >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -2457,7 +2511,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                   key={act.id}
                   onClick={() => handleWheelAction(act.id)}
                   disabled={act.disabled}
-                  className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-[#fdf0f3] hover:bg-[#fbd8e1] text-[11px] font-extrabold text-[#442c38] active:scale-95 transition-transform"
+                  className="btn-soft min-h-[36px] px-2.5 py-1.5 text-[11px] leading-tight"
                 >
                   {act.label}
                 </button>
@@ -2469,31 +2523,43 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 
       {/* Fishing Catch Result Celebration Modal */}
       {caughtResult && (
-        <div {...stopCanvasEvent} className="tg-modal-backdrop">
-          <div className="w-full max-w-xs card-cozy p-4 sm:p-5 text-center space-y-2.5 anim-pop tg-modal-panel overflow-y-auto">
-            <div className={`inline-flex px-3 py-1 rounded-full text-[11px] font-black ${RARITY_BADGE[caughtResult.fish.rarity] ?? ''}`}>
+        <div
+          {...stopCanvasEvent}
+          className="tg-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setCaughtResult(null);
+          }}
+        >
+          <div className="w-full max-w-xs card-parchment p-5 text-center space-y-2.5 anim-pop tg-modal-panel overflow-y-auto">
+            <div className="tg-modal-handle" aria-hidden="true" />
+            <div className={`inline-flex px-3 py-1 rounded-full text-[11px] font-black border border-[var(--border-soft)] ${RARITY_BADGE[caughtResult.fish.rarity] ?? ''}`}>
               {caughtResult.fish.rarityLabelVi}
             </div>
             <div className="flex justify-center py-2">
               <img
                 src={`./game-assets/sprites/${caughtResult.fish.spriteKey}.png`}
                 alt={caughtResult.fish.nameVi}
-                className="w-28 h-20 object-contain drop-shadow-md animate-bounce"
+                className="w-28 h-20 object-contain drop-shadow-md anim-float"
               />
             </div>
-            <h2 className="text-lg font-black text-[var(--text-primary)]">
+            <h2 className="font-display text-xl font-extrabold text-[var(--text-primary)]">
               {caughtResult.fish.emoji} {caughtResult.fish.nameVi}
             </h2>
-            <p className="text-xs text-[var(--text-secondary)]">{caughtResult.fish.descriptionVi}</p>
-            <div className="flex items-center justify-center gap-3 text-xs font-extrabold">
-              <span className="px-2.5 py-1 rounded-xl bg-[#e6f3fc] text-[#2c729c]">📏 {caughtResult.sizeCm} cm</span>
-              <span className="px-2.5 py-1 rounded-xl bg-[#fff3d6] text-[#b87114]">+{caughtResult.rewardCoins} xu</span>
+            <p className="text-xs font-semibold text-[var(--text-secondary)]">
+              {caughtResult.fish.descriptionVi}
+            </p>
+            <div className="flex items-center justify-center gap-2 text-xs font-black tabular-nums">
+              <span className="px-2.5 py-1 rounded-xl bg-[var(--bg-surface-sky)] text-[var(--accent-sky)] border border-[#aad6ee]">
+                📏 {caughtResult.sizeCm} cm
+              </span>
+              <span className="px-2.5 py-1 rounded-xl bg-[var(--bg-surface-butter)] text-[var(--accent-amber)] border border-[#ebd09c]">
+                +{caughtResult.rewardCoins} xu
+              </span>
             </div>
             <div className="grid grid-cols-2 gap-2 pt-1">
-              <button
-                onClick={() => setCaughtResult(null)}
-                className="btn-soft py-2.5 text-xs"
-              >
+              <button onClick={() => setCaughtResult(null)} className="btn-soft py-2.5 text-xs">
                 Cất vào giỏ
               </button>
               <button
@@ -2501,7 +2567,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                   setCaughtResult(null);
                   uiEvents.emit('fishing:start', { petId: activePetId });
                 }}
-                className="btn-primary py-2.5 text-xs"
+                className="btn-mint py-2.5 text-xs"
               >
                 Câu tiếp 🎣
               </button>
@@ -2512,15 +2578,28 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 
       {/* Order Board & Delivery Truck Modal */}
       {showCoopModal && (
-        <div {...stopCanvasEvent} className="tg-modal-backdrop">
-          <div className="w-full max-w-md card-cozy p-4 space-y-3 anim-pop tg-modal-panel">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-black flex items-center gap-1.5">
+        <div
+          {...stopCanvasEvent}
+          className="tg-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowCoopModal(false);
+          }}
+        >
+          <div className="w-full max-w-md card-parchment p-4 space-y-3 anim-pop tg-modal-panel">
+            <div className="tg-modal-handle" aria-hidden="true" />
+            <div className="flex items-center justify-between pb-2 border-b border-[var(--border-soft)]">
+              <h2 className="font-display text-lg font-extrabold flex items-center gap-1.5">
                 <Heart className="w-4 h-4 text-[var(--accent-pink)] fill-current" />
                 Không Gian Hợp Tác Đôi Ta
               </h2>
-              <button onClick={() => setShowCoopModal(false)} aria-label="Đóng">
-                <X className="w-5 h-5" />
+              <button
+                onClick={() => setShowCoopModal(false)}
+                aria-label="Đóng"
+                className="w-8 h-8 rounded-full grid place-items-center bg-[var(--bg-surface-soft)] border border-[var(--border-soft)]"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
 
@@ -2667,15 +2746,28 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       )}
 
       {showOrdersModal && (
-        <div {...stopCanvasEvent} className="tg-modal-backdrop">
-          <div className="w-full max-w-md card-cozy p-4 space-y-3 anim-pop tg-modal-panel">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-black flex items-center gap-1.5">
+        <div
+          {...stopCanvasEvent}
+          className="tg-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowOrdersModal(false);
+          }}
+        >
+          <div className="w-full max-w-md card-parchment p-4 space-y-3 anim-pop tg-modal-panel">
+            <div className="tg-modal-handle" aria-hidden="true" />
+            <div className="flex items-center justify-between pb-2 border-b border-[var(--border-soft)]">
+              <h2 className="font-display text-lg font-extrabold flex items-center gap-1.5">
                 <Truck className="w-4 h-4 text-[var(--accent-mint)]" />
                 Bảng Đơn Hàng Xe Tải
               </h2>
-              <button onClick={() => setShowOrdersModal(false)} aria-label="Đóng">
-                <X className="w-5 h-5" />
+              <button
+                onClick={() => setShowOrdersModal(false)}
+                aria-label="Đóng"
+                className="w-8 h-8 rounded-full grid place-items-center bg-[var(--bg-surface-soft)] border border-[var(--border-soft)]"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
             <div className="overflow-y-auto pr-1 space-y-2.5 flex-1">
@@ -2730,9 +2822,18 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 
       {/* Hay Day Multi-Slot Factory Production Modal */}
       {openFactoryDef && openFactoryState && (
-        <div {...stopCanvasEvent} className="tg-modal-backdrop">
-          <div className="w-full max-w-sm card-cozy p-4 space-y-3 anim-pop tg-modal-panel">
-            <div className="flex items-center justify-between">
+        <div
+          {...stopCanvasEvent}
+          className="tg-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setOpenFactoryId(null);
+          }}
+        >
+          <div className="w-full max-w-sm card-parchment p-4 space-y-3 anim-pop tg-modal-panel">
+            <div className="tg-modal-handle" aria-hidden="true" />
+            <div className="flex items-center justify-between pb-2 border-b border-[var(--border-soft)]">
               <div className="flex items-center gap-2 min-w-0">
                 <img
                   src={`./game-assets/sprites/${openFactoryDef.texture}.png`}
@@ -2740,14 +2841,20 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                   className="w-12 h-12 object-contain shrink-0"
                 />
                 <div className="min-w-0">
-                  <h2 className="text-base font-black truncate">{openFactoryDef.nameVi}</h2>
-                  <p className="text-[10px] text-[var(--text-secondary)]">
+                  <h2 className="font-display text-lg font-extrabold truncate leading-tight">
+                    {openFactoryDef.nameVi}
+                  </h2>
+                  <p className="text-[10.5px] font-bold text-[var(--text-secondary)] tabular-nums">
                     Hàng đợi: {openFactoryState.jobs.length}/{openFactoryState.slotCount} ô • Đã làm {openFactoryState.totalProduced}
                   </p>
                 </div>
               </div>
-              <button onClick={() => setOpenFactoryId(null)} aria-label="Đóng">
-                <X className="w-5 h-5" />
+              <button
+                onClick={() => setOpenFactoryId(null)}
+                aria-label="Đóng"
+                className="w-8 h-8 rounded-full grid place-items-center bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] shrink-0"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
 
@@ -2855,20 +2962,33 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 
       {/* Unified Farm Shop, Factories, Garden Decor & Fish Log Modal */}
       {showShopModal && (
-        <div {...stopCanvasEvent} className="tg-modal-backdrop">
-          <div className="w-full max-w-lg card-cozy p-4 space-y-2.5 anim-pop tg-modal-panel">
-            <div className="flex items-center justify-between gap-2 shrink-0">
+        <div
+          {...stopCanvasEvent}
+          className="tg-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowShopModal(false);
+          }}
+        >
+          <div className="w-full max-w-lg card-parchment p-4 space-y-2.5 anim-pop tg-modal-panel">
+            <div className="tg-modal-handle" aria-hidden="true" />
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border-soft)] shrink-0">
               <div className="min-w-0">
-                <h2 className="text-base font-black flex items-center gap-1.5">
+                <h2 className="font-display text-lg font-extrabold flex items-center gap-1.5 leading-tight">
                   <Sparkles className="w-4 h-4 text-[var(--accent-amber)] shrink-0" />
                   <span className="truncate">Cửa Hàng &amp; Mở Rộng</span>
                 </h2>
-                <p className="text-[10px] font-bold text-[var(--text-secondary)]">
+                <p className="text-[10.5px] font-bold text-[var(--text-secondary)] tabular-nums">
                   🌾 Kho nông sản: {storageSummary.siloUsed}/{storageSummary.siloCapacity} • 🧺 Kho thành phẩm: {storageSummary.barnUsed}/{storageSummary.barnCapacity}
                 </p>
               </div>
-              <button onClick={() => setShowShopModal(false)} aria-label="Đóng" className="w-9 h-9 rounded-full grid place-items-center hover:bg-[var(--bg-surface-soft)] shrink-0">
-                <X className="w-5 h-5" />
+              <button
+                onClick={() => setShowShopModal(false)}
+                aria-label="Đóng"
+                className="w-8 h-8 rounded-full grid place-items-center bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] shrink-0"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
 
@@ -3248,11 +3368,24 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 
       {/* Enhanced Seed Picker Modal (shows icons, stock, growth time + instant Buy!) */}
       {seedModalPlotId && (
-        <div {...stopCanvasEvent} className="tg-modal-backdrop">
-          <div className="w-full max-w-sm card-cozy p-4 space-y-3 anim-pop tg-modal-panel">
-            <div className="flex items-center justify-between shrink-0">
-              <h2 className="text-sm font-black">Chọn hạt giống để gieo</h2>
-              <button onClick={() => setSeedModalPlotId(null)} aria-label="Đóng" className="w-9 h-9 rounded-full grid place-items-center hover:bg-[var(--bg-surface-soft)]">
+        <div
+          {...stopCanvasEvent}
+          className="tg-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSeedModalPlotId(null);
+          }}
+        >
+          <div className="w-full max-w-sm card-parchment p-4 space-y-3 anim-pop tg-modal-panel">
+            <div className="tg-modal-handle" aria-hidden="true" />
+            <div className="flex items-center justify-between pb-2 border-b border-[var(--border-soft)] shrink-0">
+              <h2 className="font-display text-base font-extrabold">Chọn hạt giống để gieo</h2>
+              <button
+                onClick={() => setSeedModalPlotId(null)}
+                aria-label="Đóng"
+                className="w-8 h-8 rounded-full grid place-items-center bg-[var(--bg-surface-soft)] border border-[var(--border-soft)]"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -3301,11 +3434,24 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 
       {/* Food Picker Modal */}
       {foodModalPetId && (
-        <div {...stopCanvasEvent} className="tg-modal-backdrop">
-          <div className="w-full max-w-sm card-cozy p-4 space-y-3 anim-pop tg-modal-panel">
-            <div className="flex items-center justify-between shrink-0">
-              <h2 className="text-sm font-black">Chọn món cho thú cưng</h2>
-              <button onClick={() => setFoodModalPetId(null)} aria-label="Đóng" className="w-9 h-9 rounded-full grid place-items-center hover:bg-[var(--bg-surface-soft)]">
+        <div
+          {...stopCanvasEvent}
+          className="tg-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setFoodModalPetId(null);
+          }}
+        >
+          <div className="w-full max-w-sm card-parchment p-4 space-y-3 anim-pop tg-modal-panel">
+            <div className="tg-modal-handle" aria-hidden="true" />
+            <div className="flex items-center justify-between pb-2 border-b border-[var(--border-soft)] shrink-0">
+              <h2 className="font-display text-base font-extrabold">Chọn món cho thú cưng</h2>
+              <button
+                onClick={() => setFoodModalPetId(null)}
+                aria-label="Đóng"
+                className="w-8 h-8 rounded-full grid place-items-center bg-[var(--bg-surface-soft)] border border-[var(--border-soft)]"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -3346,14 +3492,27 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 
       {/* Silo & Barn Storage Management Modal (Kho Nông Trại) */}
       {showStorageModal && (
-        <div {...stopCanvasEvent} className="tg-modal-backdrop">
-          <div className="w-full max-w-md card-cozy p-4 space-y-3 anim-pop tg-modal-panel">
-            <div className="flex items-center justify-between shrink-0">
-              <h2 className="text-base font-black flex items-center gap-1.5">
+        <div
+          {...stopCanvasEvent}
+          className="tg-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowStorageModal(false);
+          }}
+        >
+          <div className="w-full max-w-md card-parchment p-4 space-y-3 anim-pop tg-modal-panel">
+            <div className="tg-modal-handle" aria-hidden="true" />
+            <div className="flex items-center justify-between pb-2 border-b border-[var(--border-soft)] shrink-0">
+              <h2 className="font-display text-lg font-extrabold flex items-center gap-1.5">
                 🏚️ Kho Nông Trại &amp; Silo
               </h2>
-              <button onClick={() => setShowStorageModal(false)} aria-label="Đóng kho" className="w-9 h-9 rounded-full grid place-items-center hover:bg-[var(--bg-surface-soft)]">
-                <X className="w-5 h-5" />
+              <button
+                onClick={() => setShowStorageModal(false)}
+                aria-label="Đóng kho"
+                className="w-8 h-8 rounded-full grid place-items-center bg-[var(--bg-surface-soft)] border border-[var(--border-soft)]"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bath, Cookie, Heart, Moon, Pencil, Plus, Sparkles, Sun, Gamepad2, X } from 'lucide-react';
+import { Bath, Cookie, Gamepad2, Heart, Moon, Pencil, Plus, Sparkles, Sun, X } from 'lucide-react';
 import { useGameStore } from '@/stores/useGameStore';
 import { computeDisplayPetStats } from '@/lib/serverTime';
 import { soundEngine } from '@/game/audio/SoundEngine';
@@ -9,14 +9,15 @@ import {
   PET_SPECIES_META,
   PetAvatar,
 } from '@/components/illustrations/GameArt';
+import { ModalSheet, ProgressMeter } from '@/components/common/StorybookUI';
 import type { PetSpecies } from '@/types/game';
 import { BATH_SPONGE_COST, BATH_SPONGE_MAX_USES, BATH_SPONGE_USES_PER_BUY } from '@/game/core/economyConfig';
 
 const STAT_BARS = [
-  { key: 'hunger' as const, label: 'Độ no', color: '#f29559', emoji: '🍖' },
-  { key: 'happiness' as const, label: 'Vui vẻ', color: '#f07195', emoji: '💖' },
-  { key: 'hygiene' as const, label: 'Sạch sẽ', color: '#5ca9d6', emoji: '🫧' },
-  { key: 'energy' as const, label: 'Năng lượng', color: '#61b57e', emoji: '⚡' },
+  { key: 'hunger' as const, label: 'Độ no', color: '#e68443', emoji: '🍖' },
+  { key: 'happiness' as const, label: 'Vui vẻ', color: '#df5a81', emoji: '💖' },
+  { key: 'hygiene' as const, label: 'Sạch sẽ', color: '#398ebe', emoji: '🫧' },
+  { key: 'energy' as const, label: 'Năng lượng', color: '#479b64', emoji: '⚡' },
 ];
 
 type PetStageAction = 'idle' | 'pet' | 'feed' | 'bathe' | 'play' | 'sleep';
@@ -41,7 +42,6 @@ export const PetsScreen: React.FC = () => {
   const [showFeedPicker, setShowFeedPicker] = useState(false);
   const [heartBurst, setHeartBurst] = useState<number>(0);
 
-  // Interactive care animation state
   const [stageAction, setStageAction] = useState<PetStageAction>('idle');
   const [actionCaption, setActionCaption] = useState<string>('');
   const [actionFoodEmoji, setActionFoodEmoji] = useState<string>('🍪');
@@ -50,18 +50,15 @@ export const PetsScreen: React.FC = () => {
   const actionTimerRef = useRef<number | null>(null);
   const bathIntervalRef = useRef<number | null>(null);
 
-  // Adopt form
   const [newSpecies, setNewSpecies] = useState<PetSpecies>('bunny');
   const [newColor, setNewColor] = useState('cream');
   const [newName, setNewName] = useState('Bông Kem');
 
-  // Style form
   const [editName, setEditName] = useState('');
   const [editColor, setEditColor] = useState('cream');
   const [editAcc, setEditAcc] = useState('');
   const [savingStyle, setSavingStyle] = useState(false);
 
-  // Gentle 60s re-render for UTC-based decay display (NO polling!)
   const [tick, setTick] = useState(0);
   useEffect(() => {
     const id = setInterval(() => setTick((t) => t + 1), 60_000);
@@ -144,7 +141,6 @@ export const PetsScreen: React.FC = () => {
     soundEngine.playHeart();
     setHeartBurst((n) => n + 1);
     if (stageAction === 'bathe') {
-      // Extra interactive scrubbing speed-up during bath!
       soundEngine.playBubble();
       setBathProgress((p) => Math.min(100, p + 25));
       return;
@@ -171,7 +167,10 @@ export const PetsScreen: React.FC = () => {
   const handleBathe = async () => {
     if (!activePet) return;
     if (bathUses <= 0) {
-      pushToast('error', `Đã hết lượt bông tắm! Hãy mua thêm Bông Tắm (${BATH_SPONGE_COST} xu / +${BATH_SPONGE_USES_PER_BUY} lượt).`);
+      pushToast(
+        'error',
+        `Đã hết lượt bông tắm! Hãy mua thêm Bông Tắm (${BATH_SPONGE_COST} xu / +${BATH_SPONGE_USES_PER_BUY} lượt).`
+      );
       return;
     }
     soundEngine.unlock();
@@ -245,13 +244,13 @@ export const PetsScreen: React.FC = () => {
   if (pets.length === 0 || showAdopt) {
     return (
       <div className="max-w-lg mx-auto px-3.5 safe-px pt-4 tg-page-pb space-y-4">
-        <div className="card-cozy p-5 space-y-4 anim-pop">
-          <div className="flex items-center justify-between">
+        <div className="card-parchment p-5 space-y-4 anim-pop">
+          <div className="flex items-start justify-between gap-2">
             <div>
-              <h1 className="text-lg font-extrabold">
+              <h1 className="font-display text-xl font-extrabold leading-tight">
                 {pets.length === 0 ? 'Đón bé thú cưng đầu tiên' : 'Nhận nuôi thêm bé mới'}
               </h1>
-              <p className="text-xs text-[var(--text-secondary)]">
+              <p className="text-xs font-semibold text-[var(--text-secondary)]">
                 {pets.length === 0
                   ? 'Miễn phí 100% cho cặp đôi mới!'
                   : 'Chi phí nhận nuôi thêm: 300 xu chung. Bé sẽ xuất hiện ngay trong Vườn 2D!'}
@@ -259,31 +258,33 @@ export const PetsScreen: React.FC = () => {
             </div>
             {pets.length > 0 && (
               <button
+                type="button"
                 onClick={() => setShowAdopt(false)}
-                className="w-8 h-8 rounded-full bg-[var(--bg-surface-soft)] grid place-items-center"
+                aria-label="Đóng"
+                className="w-8 h-8 rounded-full bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] grid place-items-center shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             )}
           </div>
 
-          <div className="flex justify-center py-3 rounded-3xl bg-gradient-to-b from-[#fff3f6] via-[#fffaf0] to-[#dff0d8] dark:from-[#362433] dark:via-[#2c2530] dark:to-[#203028] border border-[#f0dce0] dark:border-white/10 shadow-inner">
+          <div className="flex justify-center py-3 rounded-3xl bg-gradient-to-b from-[#fceef2] via-[#fff8ec] to-[#dff0d8] dark:from-[#362433] dark:via-[#2c2530] dark:to-[#203028] border-2 border-[var(--border-soft)] shadow-inner">
             <PetAvatar species={newSpecies} colorVariant={newColor} size={184} />
           </div>
 
           <form onSubmit={handleAdopt} className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-[var(--text-secondary)]">Chọn loài</label>
+              <label className="text-xs font-extrabold text-[var(--text-secondary)]">Chọn loài</label>
               <div className="grid grid-cols-3 gap-2">
                 {(Object.keys(PET_SPECIES_META) as PetSpecies[]).map((sp) => (
                   <button
                     type="button"
                     key={sp}
                     onClick={() => setNewSpecies(sp)}
-                    className={`p-2 rounded-2xl border text-xs font-bold flex flex-col items-center gap-1 transition-all ${
+                    className={`p-2 rounded-2xl border-2 text-xs font-extrabold flex flex-col items-center gap-1 transition-all ${
                       newSpecies === sp
-                        ? 'bg-[var(--accent-pink-soft)] border-[var(--accent-pink)] text-[var(--accent-pink)] scale-[1.02]'
-                        : 'bg-[var(--bg-surface-soft)] border-transparent'
+                        ? 'bg-[var(--accent-pink-soft)] border-[var(--accent-pink)] text-[var(--accent-pink)] shadow-[0_2px_0_rgba(217,79,117,0.28)]'
+                        : 'bg-[var(--bg-surface-soft)] border-[var(--border-soft)]/70'
                     }`}
                   >
                     <PetAvatar species={sp} size={46} />
@@ -294,15 +295,15 @@ export const PetsScreen: React.FC = () => {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-[var(--text-secondary)]">Màu lông</label>
-              <div className="flex gap-2">
+              <label className="text-xs font-extrabold text-[var(--text-secondary)]">Màu lông</label>
+              <div className="flex gap-2.5 flex-wrap">
                 {PET_COLOR_OPTIONS.map((c) => (
                   <button
                     type="button"
                     key={c.key}
                     onClick={() => setNewColor(c.key)}
-                    className={`w-9 h-9 rounded-full border-2 transition-transform ${
-                      newColor === c.key ? 'border-[var(--accent-pink)] scale-110' : 'border-white shadow-sm'
+                    className={`w-9 h-9 rounded-full border-2 transition-transform shadow-sm ${
+                      newColor === c.key ? 'border-[var(--accent-pink)] scale-110 ring-2 ring-[var(--accent-pink-soft)]' : 'border-white'
                     }`}
                     style={{ backgroundColor: c.swatch }}
                     title={c.label}
@@ -312,7 +313,7 @@ export const PetsScreen: React.FC = () => {
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-bold text-[var(--text-secondary)]">Đặt tên đáng yêu</label>
+              <label className="text-xs font-extrabold text-[var(--text-secondary)]">Đặt tên đáng yêu</label>
               <input
                 type="text"
                 required
@@ -320,7 +321,7 @@ export const PetsScreen: React.FC = () => {
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder="Ví dụ: Mochi, Bông, Kem..."
-                className="w-full px-3.5 py-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-sm focus:outline-none focus:border-[var(--accent-pink)]"
+                className="tg-input w-full px-3.5 py-2.5 text-sm font-bold"
               />
             </div>
 
@@ -336,19 +337,20 @@ export const PetsScreen: React.FC = () => {
   const isSleepMode = Boolean(stats?.isSleeping || stageAction === 'sleep');
   const stageBgClass =
     stageAction === 'bathe'
-      ? 'from-[#dcf3ff] via-[#eefaff] to-[#dff5fa] dark:from-[#1d3442] dark:via-[#1e2c36] dark:to-[#183038]'
+      ? 'from-[#d9f1fd] via-[#eefaff] to-[#dcf5f9] dark:from-[#1d3442] dark:via-[#1e2c36] dark:to-[#183038]'
       : isSleepMode
-        ? 'from-[#2f2854] via-[#3c3468] to-[#262042] text-white'
+        ? 'from-[#2e2652] via-[#3c3366] to-[#241f40] text-white'
         : stageAction === 'play'
-          ? 'from-[#fff0f4] via-[#fff8e6] to-[#e4f7ea] dark:from-[#3d2534] dark:via-[#342e22] dark:to-[#1e3428]'
-          : 'from-[#fff2f6] via-[#fffaf5] to-[#ebf7ee] dark:from-[#392434] dark:via-[#2a202a] dark:to-[#1e3127]';
+          ? 'from-[#fcedf1] via-[#fff7e4] to-[#e2f5e7] dark:from-[#3d2534] dark:via-[#342e22] dark:to-[#1e3428]'
+          : 'from-[#fceef2] via-[#fff9ef] to-[#e7f5e8] dark:from-[#392434] dark:via-[#2a202a] dark:to-[#1e3127]';
 
   return (
     <div className="max-w-lg mx-auto px-3.5 safe-px pt-3 tg-page-pb space-y-4">
       {/* Multi-pet switcher */}
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
         {pets.map((p) => (
           <button
+            type="button"
             key={p.id}
             onClick={() => {
               setSelectedPetId(p.id);
@@ -356,21 +358,22 @@ export const PetsScreen: React.FC = () => {
               setStageAction('idle');
               setActionCaption('');
             }}
-            className={`shrink-0 px-2.5 py-1.5 rounded-2xl text-xs font-extrabold border inline-flex items-center gap-1.5 ${
+            className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-extrabold border-2 inline-flex items-center gap-1.5 transition-all ${
               p.id === activePet?.id
-                ? 'bg-[var(--accent-pink-soft)] border-[var(--accent-pink)] text-[var(--accent-pink)]'
+                ? 'bg-[var(--accent-pink-soft)] border-[var(--accent-pink)] text-[var(--accent-pink)] shadow-[0_2px_0_rgba(217,79,117,0.28)]'
                 : 'bg-[var(--bg-surface)] border-[var(--border-soft)] text-[var(--text-secondary)]'
             }`}
           >
             <PetAvatar species={p.species} colorVariant={p.color_variant} size={26} />
             <span>{p.name}</span>
-            <span className="opacity-70">Lv.{p.level}</span>
+            <span className="opacity-75 tabular-nums">Lv.{p.level}</span>
           </button>
         ))}
         {pets.length < 4 && (
           <button
+            type="button"
             onClick={() => setShowAdopt(true)}
-            className="shrink-0 px-3 py-2 rounded-2xl text-xs font-bold border border-dashed border-[var(--border-soft)] text-[var(--text-muted)] inline-flex items-center gap-1"
+            className="shrink-0 px-3 py-2 rounded-full text-xs font-extrabold border-2 border-dashed border-[var(--border-strong)] text-[var(--text-muted)] inline-flex items-center gap-1"
           >
             <Plus className="w-3.5 h-3.5" />
             Thêm bé
@@ -381,20 +384,27 @@ export const PetsScreen: React.FC = () => {
       {activePet && stats && (
         <>
           {/* Animated Interactive Pet Stage Card */}
-          <section className={`card-cozy p-5 bg-gradient-to-b ${stageBgClass} relative overflow-hidden transition-colors duration-500`}>
+          <section
+            className={`card-cozy p-5 bg-gradient-to-b ${stageBgClass} relative overflow-hidden transition-colors duration-500`}
+          >
             <div className="flex items-start justify-between relative z-10">
               <div>
                 <div className="flex items-center gap-2">
-                  <h1 className="text-xl font-black">{activePet.name}</h1>
-                  <span className="px-2 py-0.5 rounded-full bg-white/85 dark:bg-black/30 text-[11px] font-extrabold text-[var(--accent-pink)]">
+                  <h1 className="font-display text-2xl font-extrabold leading-tight">{activePet.name}</h1>
+                  <span className="px-2 py-0.5 rounded-full bg-white/90 dark:bg-black/35 border border-[var(--border-soft)] text-[11px] font-black text-[var(--accent-pink)] tabular-nums">
                     Lv.{activePet.level}
                   </span>
                 </div>
-                <p className={`text-xs ${isSleepMode ? 'text-purple-100/90' : 'text-[var(--text-secondary)]'}`}>
+                <p
+                  className={`text-xs font-bold tabular-nums ${
+                    isSleepMode ? 'text-purple-100/90' : 'text-[var(--text-secondary)]'
+                  }`}
+                >
                   {PET_SPECIES_META[activePet.species].label} • XP {activePet.xp}/{activePet.level * 80}
                 </p>
               </div>
               <button
+                type="button"
                 onClick={openStyle}
                 className="btn-soft px-3 py-1.5 text-xs inline-flex items-center gap-1 text-[var(--text-primary)]"
               >
@@ -403,16 +413,14 @@ export const PetsScreen: React.FC = () => {
               </button>
             </div>
 
-            {/* Interactive Animated Pet Illustration Stage — Cozy Meadow Backdrop */}
+            {/* Cozy Meadow Stage */}
             <div className="relative flex flex-col items-center justify-center py-5 min-h-[246px]">
-              {/* Soft garden lawn cushion pedestal matching YardScene */}
               {!isSleepMode && (
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute bottom-11 w-56 h-16 rounded-full border-2 border-[#b7cfa3]/60 dark:border-[#6f9160]/40 bg-gradient-to-b from-[#d8f0c0]/80 to-[#b2db90]/65 dark:from-[#2f4d31]/70 dark:to-[#223824]/60 shadow-inner"
+                  className="pointer-events-none absolute bottom-11 w-56 h-16 rounded-full border-2 border-[#b2cfa0]/70 dark:border-[#6f9160]/40 bg-gradient-to-b from-[#d8efc0]/85 to-[#b2db90]/70 dark:from-[#2f4d31]/70 dark:to-[#223824]/60 shadow-inner"
                 />
               )}
-              {/* Night stars & moon when sleeping */}
               {isSleepMode && (
                 <div className="pointer-events-none absolute inset-0 overflow-hidden">
                   <span className="absolute top-3 left-8 text-2xl anim-twinkle">🌙</span>
@@ -422,14 +430,12 @@ export const PetsScreen: React.FC = () => {
                 </div>
               )}
 
-              {/* Heart fountain */}
               {(heartBurst > 0 || stageAction === 'pet') && (
                 <div key={`heart-${heartBurst}-${animKey}`} className="absolute top-4 pointer-events-none text-2xl anim-heart z-20">
                   💕
                 </div>
               )}
 
-              {/* Feed flying treat + cozy bowl */}
               {stageAction === 'feed' && (
                 <>
                   <span
@@ -444,7 +450,6 @@ export const PetsScreen: React.FC = () => {
                 </>
               )}
 
-              {/* Play bouncing toy ball + music notes */}
               {stageAction === 'play' && (
                 <div className="pointer-events-none absolute inset-x-0 bottom-12 flex justify-center z-20">
                   <span className="text-3xl anim-ball-bounce">🎾</span>
@@ -453,7 +458,6 @@ export const PetsScreen: React.FC = () => {
                 </div>
               )}
 
-              {/* Bath rising bubbles + animated sponge */}
               {stageAction === 'bathe' && (
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-20">
                   <span className="absolute top-8 left-1/3 text-2xl anim-bubble-rise" style={{ animationDelay: '0s' }}>🫧</span>
@@ -474,6 +478,7 @@ export const PetsScreen: React.FC = () => {
               )}
 
               <button
+                type="button"
                 onClick={handleTapPet}
                 disabled={Boolean(pendingKeys[`pet:${activePet.id}:pet`])}
                 className="relative z-10 focus:outline-none active:scale-95 transition-transform"
@@ -490,7 +495,6 @@ export const PetsScreen: React.FC = () => {
                 />
               </button>
 
-              {/* Wooden Bath Tub foreground rim during bath */}
               {stageAction === 'bathe' && (
                 <div className="pointer-events-none relative -mt-16 z-20 w-52 h-14 rounded-b-[40px] rounded-t-xl border-[3px] border-[#624030] bg-gradient-to-b from-[#d8a675] to-[#a97248] shadow-lg flex items-center justify-center overflow-hidden">
                   <div className="absolute -top-3 inset-x-0 flex justify-around">
@@ -503,27 +507,26 @@ export const PetsScreen: React.FC = () => {
                 </div>
               )}
 
-              {/* Bath progress bar */}
               {stageAction === 'bathe' && (
-                <div className="mt-2 w-48 h-2.5 rounded-full bg-white/80 border border-[#9acde6] overflow-hidden z-20">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#64c5f0] to-[#3c9bd1] transition-all duration-300"
-                    style={{ width: `${bathProgress}%` }}
+                <div className="mt-2 w-48 z-20">
+                  <ProgressMeter
+                    value={bathProgress}
+                    max={100}
+                    trackClass="bg-white/85"
+                    colorClass="bg-gradient-to-r from-[#64c5f0] to-[#3594cb]"
                   />
                 </div>
               )}
 
               <span
-                className={`mt-2 px-3 py-1 rounded-full text-[11px] font-bold relative z-20 ${
+                className={`mt-2 px-3.5 py-1 rounded-full text-[11px] font-extrabold relative z-20 border ${
                   isSleepMode
-                    ? 'bg-white/15 text-purple-100'
-                    : 'bg-[var(--bg-surface)]/85 text-[var(--text-secondary)]'
+                    ? 'bg-white/15 border-white/20 text-purple-100'
+                    : 'bg-[var(--bg-surface)]/90 border-[var(--border-soft)] text-[var(--text-secondary)]'
                 }`}
               >
                 {actionCaption ||
-                  (stats.isSleeping
-                    ? '💤 Bé đang ngủ nạp năng lượng...'
-                    : 'Chạm vào bé để vuốt ve 💖')}
+                  (stats.isSleeping ? '💤 Bé đang ngủ nạp năng lượng...' : 'Chạm vào bé để vuốt ve 💖')}
               </span>
             </div>
 
@@ -531,61 +534,70 @@ export const PetsScreen: React.FC = () => {
             <div className="grid grid-cols-2 gap-2.5 mt-2 relative z-10">
               {STAT_BARS.map((st) => {
                 const val = stats[st.key];
+                const low = val < 30;
                 return (
                   <div
                     key={st.key}
                     className={`p-2.5 rounded-2xl border ${
                       isSleepMode
                         ? 'bg-white/12 border-white/15 text-white'
-                        : 'bg-[var(--bg-surface)]/85 border-[var(--border-soft)]'
+                        : low
+                          ? 'bg-[#fff1f2] dark:bg-rose-950/40 border-rose-300 dark:border-rose-800'
+                          : 'bg-[var(--bg-surface)]/88 border-[var(--border-soft)]'
                     }`}
                   >
-                    <div className="flex items-center justify-between text-[11px] font-extrabold mb-1">
+                    <div className="flex items-center justify-between text-[11px] font-extrabold mb-1 tabular-nums">
                       <span>
                         {st.emoji} {st.label}
                       </span>
-                      <span>{val}%</span>
+                      <span className={low && !isSleepMode ? 'text-rose-600 dark:text-rose-300' : ''}>
+                        {val}%
+                      </span>
                     </div>
-                    <div className={`h-2 rounded-full overflow-hidden ${isSleepMode ? 'bg-white/20' : 'bg-[var(--bg-surface-soft)]'}`}>
-                      <div
-                        className="h-full rounded-full transition-all duration-300"
-                        style={{ width: `${val}%`, backgroundColor: st.color }}
-                      />
-                    </div>
+                    <ProgressMeter
+                      value={val}
+                      max={100}
+                      heightClass="h-2"
+                      styleColor={low ? '#e11d48' : st.color}
+                      trackClass={isSleepMode ? 'bg-white/20' : 'bg-[var(--bg-surface-soft)]'}
+                    />
                   </div>
                 );
               })}
             </div>
           </section>
 
-          {/* Animated Care Actions */}
+          {/* Care Actions Dock */}
           <section className="grid grid-cols-4 gap-2">
             <button
+              type="button"
               onClick={() => setShowFeedPicker((v) => !v)}
               disabled={Boolean(pendingKeys[`pet:${activePet.id}:feed`])}
-              className={`card-cozy p-3 flex flex-col items-center gap-1 active:scale-95 transition-transform ${
-                stageAction === 'feed' ? 'ring-2 ring-[#e68a4b]' : ''
+              className={`card-cozy p-3 flex flex-col items-center gap-1 active:translate-y-[2px] transition-transform ${
+                stageAction === 'feed' ? 'ring-2 ring-[#e68443]' : ''
               }`}
             >
-              <Cookie className="w-5 h-5 text-[#e68a4b]" />
+              <Cookie className="w-5 h-5 text-[#e68443]" />
               <span className="text-[11px] font-extrabold">Cho ăn</span>
             </button>
 
             <button
+              type="button"
               onClick={() => void handleBathe()}
               disabled={Boolean(pendingKeys[`pet:${activePet.id}:bathe`])}
-              className={`card-cozy p-3 flex flex-col items-center gap-1 active:scale-95 transition-transform ${
-                stageAction === 'bathe' ? 'ring-2 ring-[#5ca9d6]' : bathUses <= 0 ? 'opacity-65' : ''
+              className={`card-cozy p-3 flex flex-col items-center gap-1 active:translate-y-[2px] transition-transform tabular-nums ${
+                stageAction === 'bathe' ? 'ring-2 ring-[var(--accent-sky)]' : bathUses <= 0 ? 'opacity-65' : ''
               }`}
             >
-              <Bath className="w-5 h-5 text-[#5ca9d6]" />
+              <Bath className="w-5 h-5 text-[var(--accent-sky)]" />
               <span className="text-[11px] font-extrabold">Tắm ({bathUses})</span>
             </button>
 
             <button
+              type="button"
               onClick={() => void handlePlay()}
               disabled={Boolean(pendingKeys[`pet:${activePet.id}:play`])}
-              className={`card-cozy p-3 flex flex-col items-center gap-1 active:scale-95 transition-transform ${
+              className={`card-cozy p-3 flex flex-col items-center gap-1 active:translate-y-[2px] transition-transform ${
                 stageAction === 'play' ? 'ring-2 ring-[var(--accent-pink)]' : ''
               }`}
             >
@@ -594,16 +606,17 @@ export const PetsScreen: React.FC = () => {
             </button>
 
             <button
+              type="button"
               onClick={() => void handleSleepToggle()}
               disabled={Boolean(pendingKeys[`pet:${activePet.id}:sleep`])}
-              className={`card-cozy p-3 flex flex-col items-center gap-1 active:scale-95 transition-transform ${
+              className={`card-cozy p-3 flex flex-col items-center gap-1 active:translate-y-[2px] transition-transform ${
                 isSleepMode ? 'ring-2 ring-[#8a76c7]' : ''
               }`}
             >
               {stats.isSleeping ? (
                 <Sun className="w-5 h-5 text-[var(--accent-amber)]" />
               ) : (
-                <Moon className="w-5 h-5 text-[#8a76c7]" />
+                <Moon className="w-5 h-5 text-[#7965bd]" />
               )}
               <span className="text-[11px] font-extrabold">{stats.isSleeping ? 'Gọi dậy' : 'Đi ngủ'}</span>
             </button>
@@ -611,11 +624,18 @@ export const PetsScreen: React.FC = () => {
 
           {bathUses <= 0 && (
             <button
+              type="button"
               onClick={() => void buyBathSponge()}
-              disabled={bathUses + BATH_SPONGE_USES_PER_BUY > BATH_SPONGE_MAX_USES || Boolean(pendingKeys['buy:bath_sponge'])}
+              disabled={
+                bathUses + BATH_SPONGE_USES_PER_BUY > BATH_SPONGE_MAX_USES ||
+                Boolean(pendingKeys['buy:bath_sponge'])
+              }
               className="w-full btn-primary py-2.5 text-xs flex items-center justify-center gap-1.5 disabled:opacity-50"
             >
-              🫧 {pendingKeys['buy:bath_sponge'] ? 'Đang mua bông tắm...' : `Mua Bông Tắm Bong Bóng (+${BATH_SPONGE_USES_PER_BUY} lượt • ${BATH_SPONGE_COST} xu)`}
+              🫧{' '}
+              {pendingKeys['buy:bath_sponge']
+                ? 'Đang mua bông tắm...'
+                : `Mua Bông Tắm Bong Bóng (+${BATH_SPONGE_USES_PER_BUY} lượt • ${BATH_SPONGE_COST} xu)`}
             </button>
           )}
 
@@ -623,8 +643,12 @@ export const PetsScreen: React.FC = () => {
           {showFeedPicker && (
             <section className="card-cozy p-4 space-y-2.5 anim-pop">
               <div className="flex items-center justify-between">
-                <h2 className="text-xs font-extrabold">Chọn thức ăn trong kho chung</h2>
-                <button onClick={() => setShowFeedPicker(false)} className="text-xs text-[var(--text-muted)]">
+                <h2 className="font-display text-sm font-extrabold">Chọn thức ăn trong kho chung</h2>
+                <button
+                  type="button"
+                  onClick={() => setShowFeedPicker(false)}
+                  className="text-xs font-extrabold text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
                   Đóng
                 </button>
               </div>
@@ -635,30 +659,32 @@ export const PetsScreen: React.FC = () => {
                   return (
                     <div
                       key={food.id}
-                      className="flex items-center justify-between p-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)]"
+                      className="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)]"
                     >
-                      <div className="flex items-center gap-2.5">
-                        <span className="text-2xl">{em}</span>
-                        <div>
-                          <p className="text-xs font-extrabold">
-                            {food.name_vi} <span className="text-[var(--accent-pink)]">x{qty}</span>
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="text-2xl shrink-0">{em}</span>
+                        <div className="min-w-0">
+                          <p className="text-xs font-extrabold truncate">
+                            {food.name_vi} <span className="text-[var(--accent-pink)] tabular-nums">x{qty}</span>
                           </p>
-                          <p className="text-[10px] text-[var(--text-muted)]">{food.description_vi}</p>
+                          <p className="text-[10px] text-[var(--text-muted)] truncate">{food.description_vi}</p>
                         </div>
                       </div>
                       {qty > 0 ? (
                         <button
+                          type="button"
                           disabled={Boolean(pendingKeys[`pet:${activePet.id}:feed`])}
                           onClick={() => void handleFeed(food.id, em, food.name_vi)}
-                          className="btn-primary px-3 py-1.5 text-xs disabled:opacity-50"
+                          className="btn-primary px-3 py-1.5 text-xs shrink-0 disabled:opacity-50"
                         >
                           Cho ăn
                         </button>
                       ) : (
                         <button
+                          type="button"
                           disabled={Boolean(pendingKeys[`buy:${food.id}`])}
                           onClick={() => void buyItem(food.id, 1)}
-                          className="btn-soft px-3 py-1.5 text-xs disabled:opacity-50"
+                          className="btn-soft px-3 py-1.5 text-xs shrink-0 tabular-nums disabled:opacity-50"
                         >
                           Mua {food.buy_price} xu
                         </button>
@@ -667,9 +693,10 @@ export const PetsScreen: React.FC = () => {
                   );
                 })}
                 <button
+                  type="button"
                   disabled={Boolean(pendingKeys[`pet:${activePet.id}:feed`])}
                   onClick={() => void handleFeed(null, '🍪', 'bánh quy nhẹ')}
-                  className="w-full btn-soft py-2 text-xs disabled:opacity-50"
+                  className="w-full btn-soft py-2.5 text-xs disabled:opacity-50"
                 >
                   Cho ăn nhẹ miễn phí (+14 độ no)
                 </button>
@@ -677,11 +704,11 @@ export const PetsScreen: React.FC = () => {
             </section>
           )}
 
-          {/* Accessories hint */}
-          <section className="card-cozy p-4 space-y-2">
-            <h2 className="text-xs font-extrabold flex items-center gap-1.5">
+          {/* Accessories Closet */}
+          <section className="card-cozy p-4 space-y-2.5">
+            <h2 className="font-display text-sm font-extrabold flex items-center gap-1.5">
               <Sparkles className="w-4 h-4 text-[var(--accent-amber)]" />
-              Phụ kiện thú cưng (tự mở khóa khi lên cấp)
+              Phụ kiện thú cưng (mở khóa theo cấp)
             </h2>
             <div className="grid grid-cols-3 gap-2">
               {accessoryItems.map((acc) => {
@@ -689,20 +716,21 @@ export const PetsScreen: React.FC = () => {
                 const equipped = activePet.active_accessory === acc.id;
                 return (
                   <button
+                    type="button"
                     key={acc.id}
                     disabled={!unlocked || Boolean(pendingKeys[`pet:${activePet.id}:style`])}
                     onClick={() => void stylePet(activePet.id, { accessory: equipped ? '' : acc.id })}
-                    className={`p-2.5 rounded-2xl border text-center space-y-0.5 ${
+                    className={`p-2.5 rounded-2xl border-2 text-center space-y-0.5 transition-all ${
                       equipped
-                        ? 'bg-[var(--accent-pink-soft)] border-[var(--accent-pink)]'
+                        ? 'bg-[var(--accent-pink-soft)] border-[var(--accent-pink)] shadow-[0_2px_0_rgba(217,79,117,0.28)]'
                         : unlocked
                           ? 'bg-[var(--bg-surface-soft)] border-[var(--border-soft)]'
                           : 'bg-[var(--bg-surface-soft)] border-transparent opacity-55'
                     }`}
                   >
                     <div className="text-xl">{ITEM_EMOJI[acc.id] ?? '🎀'}</div>
-                    <p className="text-[11px] font-bold truncate">{acc.name_vi}</p>
-                    <p className="text-[9px] text-[var(--text-muted)]">
+                    <p className="text-[11px] font-extrabold truncate">{acc.name_vi}</p>
+                    <p className="text-[9.5px] font-bold text-[var(--text-muted)]">
                       {equipped ? 'Đang đeo' : unlocked ? 'Chạm để đeo' : 'Khóa'}
                     </p>
                   </button>
@@ -711,8 +739,8 @@ export const PetsScreen: React.FC = () => {
             </div>
           </section>
 
-          <p className="text-[11px] text-center text-[var(--text-muted)] flex items-center justify-center gap-1">
-            <Heart className="w-3 h-3 text-[var(--accent-pink)]" />
+          <p className="text-[11px] font-semibold text-center text-[var(--text-muted)] flex items-center justify-center gap-1">
+            <Heart className="w-3 h-3 text-[var(--accent-pink)] fill-current" />
             Chỉ số thú cưng tính bằng thời gian UTC máy chủ — hai điện thoại luôn đồng bộ chính xác.
           </p>
         </>
@@ -720,15 +748,9 @@ export const PetsScreen: React.FC = () => {
 
       {/* Customize Modal */}
       {showStyle && activePet && (
-        <div className="tg-modal-backdrop">
-          <form onSubmit={handleSaveStyle} className="w-full max-w-sm card-cozy p-4 sm:p-5 space-y-4 anim-pop tg-modal-panel overflow-y-auto">
-            <div className="flex items-center justify-between shrink-0">
-              <h2 className="text-base font-extrabold">Tùy chỉnh {activePet.name}</h2>
-              <button type="button" onClick={() => setShowStyle(false)} className="w-9 h-9 rounded-full grid place-items-center hover:bg-[var(--bg-surface-soft)]" aria-label="Đóng">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="flex justify-center py-2 rounded-3xl bg-gradient-to-b from-[#fff3f6] to-[#e6f4dc] dark:from-[#342332] dark:to-[#1f3026]">
+        <ModalSheet title={`Tùy chỉnh ${activePet.name}`} onClose={() => setShowStyle(false)}>
+          <form onSubmit={handleSaveStyle} className="space-y-4">
+            <div className="flex justify-center py-2 rounded-3xl bg-gradient-to-b from-[#fceef2] to-[#e6f4dc] dark:from-[#342332] dark:to-[#1f3026] border border-[var(--border-soft)]">
               <PetAvatar
                 species={activePet.species}
                 colorVariant={editColor}
@@ -742,16 +764,16 @@ export const PetsScreen: React.FC = () => {
               maxLength={24}
               value={editName}
               onChange={(e) => setEditName(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-sm"
+              className="tg-input w-full px-3.5 py-2.5 text-sm font-bold"
             />
-            <div className="flex gap-2 justify-center">
+            <div className="flex gap-2.5 justify-center flex-wrap">
               {PET_COLOR_OPTIONS.map((c) => (
                 <button
                   type="button"
                   key={c.key}
                   onClick={() => setEditColor(c.key)}
-                  className={`w-8 h-8 rounded-full border-2 ${
-                    editColor === c.key ? 'border-[var(--accent-pink)] scale-110' : 'border-white'
+                  className={`w-8 h-8 rounded-full border-2 transition-transform ${
+                    editColor === c.key ? 'border-[var(--accent-pink)] scale-110 ring-2 ring-[var(--accent-pink-soft)]' : 'border-white shadow-sm'
                   }`}
                   style={{ backgroundColor: c.swatch }}
                 />
@@ -761,7 +783,7 @@ export const PetsScreen: React.FC = () => {
               {savingStyle ? 'Đang lưu...' : 'Lưu thay đổi'}
             </button>
           </form>
-        </div>
+        </ModalSheet>
       )}
     </div>
   );
