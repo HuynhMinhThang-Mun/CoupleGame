@@ -165,7 +165,7 @@ export interface EngineToUIEvents {
   'wheel:close': undefined;
   'pet:selected': { petId: string };
   'pet:statsChanged': { pets: PetHUDState[] };
-  'toast': { kind: 'success' | 'error' | 'info'; text: string };
+  'toast': { kind: 'success' | 'error' | 'info'; text: string; replaceKey?: string };
   'modal:open': { modal: 'mailbox' | 'shop' | 'bag' | 'missions' | 'couple' | 'pet_style' | 'seed_picker' | 'food_picker' | 'furniture_picker'; targetId?: string; slotIndex?: number };
   'pet:actionRequest': { petId: string; action: PetActionType; itemId?: string | null; worldX: number; worldY: number; scene: 'yard' | 'house'; facing: FacingDir };
   'pet:positionCheckpoint': { petId: string; scene: 'yard' | 'house'; x: number; y: number; facing: FacingDir; action: PetAnimState };

@@ -32,7 +32,12 @@ export const TopHeader: React.FC<{
   const syncStatus = useGameStore((s) => s.syncStatus);
   const queueLen = useGameStore((s) => s.offlineQueue.length);
   const pendingCount = useGameStore((s) => Object.keys(s.pendingKeys).length);
-  const unreadNotifs = useGameStore((s) => s.notifications.filter((n) => !n.is_read).length);
+  const unreadNotifs = useGameStore((s) => {
+    const coupleComplete = s.members.filter((m) => m.status === 'active').length >= 2;
+    return s.notifications.filter(
+      (n) => !n.is_read && !(coupleComplete && n.kind === 'partner_join_requested')
+    ).length;
+  });
   const themeMode = useGameStore((s) => s.themeMode);
   const setThemeMode = useGameStore((s) => s.setThemeMode);
 
@@ -118,10 +123,10 @@ export const TopHeader: React.FC<{
                 : pendingCount > 0
                   ? 'Đang lưu'
                   : syncStatus === 'live'
-                    ? 'Live'
+                    ? 'Trực tuyến'
                     : syncStatus === 'offline'
-                      ? 'Offline'
-                      : 'Sync'}
+                      ? 'Ngoại tuyến'
+                      : 'Đang nối'}
             </span>
           </span>
 

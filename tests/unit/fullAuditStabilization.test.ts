@@ -140,14 +140,15 @@ describe('Full Game Audit & Gameplay Stabilization Regressions', () => {
 
   it('hardens GameWorldScreen wheel actions, demo alerts/harvest/food stats, and double-click guards', () => {
     const world = read('src/game/ui/GameWorldScreen.tsx');
+    const shop = read('src/components/common/UnifiedFarmShop.tsx');
     expect(world).toContain("} else if (actionId === 'open_storage') {");
     expect(world).toContain("} else if (actionId === 'open_farm_station') {");
     expect(world).toContain('demoStateRef.current.pets');
     expect(world).toContain('if (getRemainingSeconds(p.ready_at) > 0)');
     expect(world).toContain("req.itemId === 'food_gourmet'");
     expect(world).toContain("pendingKeys[`upgrade_factory:${openFactoryDef.id}`]");
-    expect(world).toContain("pendingKeys[`buy_wb:${def.buildingKey}`]");
-    expect(world).toContain("pendingKeys[`yard_decor:${selectedDecorSlot}`]");
+    expect(shop).toContain("pendingKeys[`buy_wb:${def.buildingKey}`]");
+    expect(shop).toContain("pendingKeys[`yard_decor:${selectedDecorSlot}`]");
   });
 
   it('subscribes farms realtime, guards concurrent runRpc, and protects offline queue on JWT expiry', () => {

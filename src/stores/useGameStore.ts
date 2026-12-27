@@ -135,8 +135,9 @@ interface GameStoreState {
   placeWorldBuilding: (buildingId: string, x: number, y: number, rotation: number, flipped: boolean) => Promise<{ ok: boolean; building?: WorldBuildingRow; error?: string }>;
   storeWorldBuilding: (buildingId: string) => Promise<{ ok: boolean; error?: string }>;
   setThemeMode: (mode: ThemeMode) => void;
-  pushToast: (kind: ToastMessage['kind'], text: string) => void;
+  pushToast: (kind: ToastMessage['kind'], text: string, replaceKey?: string) => void;
   dismissToast: (id: string) => void;
+  clearToasts: (prefix?: string) => void;
   setOnline: (val: boolean) => void;
 
   // Lifecycle & Auth
@@ -259,16 +260,29 @@ function indexInventories(list: InventoryItem[]): Record<string, number> {
   return map;
 }
 
+function filterObsoleteNotifications(
+  notifications: AppNotification[],
+  members: CoupleMember[]
+): AppNotification[] {
+  const coupleComplete = members.filter((m) => m.status === 'active').length >= 2;
+  if (!coupleComplete) return notifications;
+  return notifications.map((n) =>
+    n.kind === 'partner_join_requested' && !n.is_read ? { ...n, is_read: true } : n
+  );
+}
+
 function applySnapshotToState(payload: BootstrapPayload) {
   syncServerTime(payload.server_time);
   const itemsById: Record<string, ItemCatalog> = {};
   for (const item of payload.catalog.items) itemsById[item.id] = item;
   const cropsById: Record<string, CropCatalog> = {};
   for (const crop of payload.catalog.crops) cropsById[crop.id] = crop;
+  const members = payload.members ?? [];
+  const notifications = filterObsoleteNotifications(payload.notifications ?? [], members);
 
   return {
     couple: payload.couple,
-    members: payload.members ?? [],
+    members,
     pets: payload.pets ?? [],
     farm: payload.farm ?? null,
     farmPlots: payload.farm_plots ?? [],
@@ -289,7 +303,7 @@ function applySnapshotToState(payload: BootstrapPayload) {
     messages: payload.messages ?? [],
     diaries: payload.diaries ?? [],
     questionAnswers: payload.question_answers ?? [],
-    notifications: payload.notifications ?? [],
+    notifications,
     items: payload.catalog.items ?? [],
     itemsById,
     crops: payload.catalog.crops ?? [],
@@ -570,15 +584,25 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     set({ themeMode: mode });
   },
 
-  pushToast: (kind, text) => {
-    const id = createIdempotencyKey('toast');
-    set((s) => ({ toasts: [...s.toasts.slice(-2), { id, kind, text }] }));
+  pushToast: (kind, text, replaceKey) => {
+    const id = replaceKey ? `toast:${replaceKey}` : createIdempotencyKey('toast');
+    set((s) => {
+      const filtered = replaceKey
+        ? s.toasts.filter((t) => t.id !== id)
+        : s.toasts.filter((t) => t.text !== text);
+      return { toasts: [...filtered.slice(-2), { id, kind, text }] };
+    });
     setTimeout(() => {
       get().dismissToast(id);
     }, kind === 'error' ? 4200 : 2800);
   },
 
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
+
+  clearToasts: (prefix) =>
+    set((s) => ({
+      toasts: prefix ? s.toasts.filter((t) => !t.id.startsWith(prefix)) : [],
+    })),
 
   setOnline: (val) => {
     set((s) => ({

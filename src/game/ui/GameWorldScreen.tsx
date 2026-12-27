@@ -5,8 +5,6 @@ import {
   Coins,
   Compass,
   Droplets,
-  Factory,
-  Fish,
   FlipHorizontal2,
   Hammer,
   Heart,
@@ -48,7 +46,6 @@ import {
 } from '@/game/core/demoWorld';
 import {
   FACTORY_CATALOG,
-  FISH_CATALOG,
   YARD_DECOR_CATALOG,
   YARD_DECOR_SLOTS,
   buildFactoryRuntimeStates,
@@ -58,7 +55,6 @@ import {
   type RolledCatch,
 } from '@/game/core/catalogV3';
 import {
-  BUILDABLE_CATALOG,
   getBuildableDef,
   type WorldBuildingItem,
 } from '@/game/core/placementGrid';
@@ -70,6 +66,7 @@ import {
   FISHING_ROD_MAX_USES,
   FISHING_ROD_USES_PER_BUY,
   PET_ALERT_THRESHOLDS,
+  PET_PLAY_MIN_ENERGY,
   computeStorageSummary,
   getFactorySlotUpgradeCost,
   getItemStorageType,
@@ -81,6 +78,11 @@ import {
   type PenId,
 } from '@/game/core/economyConfig';
 import { ANIMAL_META, CROP_EMOJI, ITEM_EMOJI } from '@/components/illustrations/GameArt';
+import { AffordButton } from '@/components/common/StorybookUI';
+import {
+  UnifiedFarmShopContent,
+  type UnifiedShopTab,
+} from '@/components/common/UnifiedFarmShop';
 import type { AnimalSpecies, OrderItem } from '@/types/game';
 import type { FarmToolMode, InteractionWheelState, WorldSnapshotForEngine } from '@/game/core/types';
 import { useGameStore } from '@/stores/useGameStore';
@@ -170,6 +172,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const clearNotificationNavRequest = useGameStore((s) => s.clearNotificationNavRequest);
   const pendingKeys = useGameStore((s) => s.pendingKeys);
   const pushToast = useGameStore((s) => s.pushToast);
+  const clearToasts = useGameStore((s) => s.clearToasts);
 
   // Local demo sandbox state (ONLY active if demoOnly=true)
   const [demoState, setDemoState] = useState<DemoWorldState>(() =>
@@ -262,7 +265,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const [showShopModal, setShowShopModal] = useState(false);
   const [showStorageModal, setShowStorageModal] = useState(false);
   const [stationTray, setStationTray] = useState<{ kind: 'farm' | 'pen'; penId?: PenId } | null>(null);
-  const [shopTab, setShopTab] = useState<'seeds' | 'sell' | 'animals' | 'build' | 'decor' | 'factories' | 'fish' | 'care'>('seeds');
+  const [shopTab, setShopTab] = useState<UnifiedShopTab>('seeds');
   const [selectedDecorSlot, setSelectedDecorSlot] = useState<number>(0);
   const [newAnimalName, setNewAnimalName] = useState('Bé Ú');
   const [, setTick] = useState(0);
@@ -380,12 +383,12 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
     onTouchEnd: (e: React.TouchEvent) => e.stopPropagation(),
   };
 
-  const notify = (kind: 'success' | 'error' | 'info', text: string) => {
+  const notify = (kind: 'success' | 'error' | 'info', text: string, replaceKey?: string) => {
     if (demoOnly) {
       setDemoToast(text);
       setTimeout(() => setDemoToast((cur) => (cur === text ? null : cur)), 2600);
     } else {
-      pushToast(kind, text);
+      pushToast(kind, text, replaceKey);
     }
   };
 
@@ -601,6 +604,8 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
         setPlacingBuildingId(null);
         setFarmTool('select');
         setWheel(null);
+        setDemoToast(null);
+        clearToasts();
         uiEvents.emit('world:snapshot', activeWorldRef.current);
       }),
       engineEvents.on('house:selectedFurniture', (sel) => {
@@ -642,7 +647,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       engineEvents.on('wheel:close', () => setWheel(null)),
       engineEvents.on('pet:selected', ({ petId }) => setSelectedPetId(petId)),
       engineEvents.on('fps:update', (info) => setFpsInfo(info)),
-      engineEvents.on('toast', ({ kind, text }) => notify(kind, text)),
+      engineEvents.on('toast', ({ kind, text, replaceKey }) => notify(kind, text, replaceKey)),
       engineEvents.on('fishing:state', ({ phase }) => {
         setFishingPhase(phase);
         if (demoOnly && phase === 'casting') {
@@ -1589,8 +1594,6 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const foodItems = activeWorld.items.filter((i) => i.category === 'pet_food');
   const openFactoryDef = openFactoryId ? FACTORY_CATALOG.find((f) => f.id === openFactoryId) : null;
   const openFactoryState = openFactoryId ? activeFactories.find((x) => x.id === openFactoryId) : null;
-  const seedItems = activeWorld.items.filter((i) => i.category === 'seed' && i.buy_price > 0);
-  const sellableItems = activeWorld.items.filter((i) => i.sell_price > 0 && (activeInventories[i.id] ?? 0) > 0);
 
   const hudSafeClass = demoOnly ? 'tg-hud-safe-inset' : 'tg-hud-safe-x py-1.5 sm:py-2';
   const showDesktopLabels = !isCompactLandscape && viewport.width >= 640;
@@ -1813,6 +1816,8 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const renderQuickCareButtons = (compact = false) => {
     if (!activePet) return null;
     const isNarrow = compact || viewport.isNarrow;
+    const petEnergy = computeDisplayPetStats(activePet).energy;
+    const isPetTired = petEnergy < PET_PLAY_MIN_ENERGY;
     const baseBtn = compact
       ? 'shrink-0 min-h-[30px] px-2 py-1 rounded-xl text-[10px] font-extrabold border active:translate-y-[1px] flex items-center justify-center gap-1 whitespace-nowrap shadow-[var(--shadow-hud)] backdrop-blur-md'
       : isNarrow
@@ -1837,10 +1842,20 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
           {isNarrow ? `🫧 ${activeBathUses}` : `🫧 Tắm (${activeBathUses})`}
         </button>
         <button
-          onClick={() => uiEvents.emit('pet:command', { petId: activePet.id, command: 'play' })}
-          className={`${baseBtn} bg-[var(--bg-glass)] border-[var(--border-soft)] text-[var(--text-primary)]`}
+          disabled={isPetTired}
+          title={isPetTired ? 'Bé mệt rồi, cho bé ngủ nghỉ để hồi sức nhé!' : 'Chơi bóng cùng bé'}
+          onClick={() => {
+            if (isPetTired) {
+              notify('info', '😴 Bé mệt rồi, hãy cho bé ngủ nghỉ để hồi sức nhé!', 'pet_tired');
+              return;
+            }
+            uiEvents.emit('pet:command', { petId: activePet.id, command: 'play' });
+          }}
+          className={`${baseBtn} bg-[var(--bg-glass)] border-[var(--border-soft)] text-[var(--text-primary)] ${
+            isPetTired ? 'opacity-50 cursor-not-allowed' : ''
+          }`}
         >
-          {isNarrow ? '⚽ Chơi' : 'Chơi bóng'}
+          {isNarrow ? '⚽ Chơi' : isPetTired ? '😴 Bé mệt' : 'Chơi bóng'}
         </button>
         {activeScene === 'yard' && (
           <button
@@ -2284,7 +2299,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                       : fishingPhase === 'casting'
                         ? '🎣 Đang vung cần thả phao...'
                         : fishingPhase === 'reeling'
-                          ? '✨ Đang kéo cần & xác minh với máy chủ...'
+                          ? '✨ Đang kéo cần...'
                           : '🫧 Đang chờ cá cắn câu... (chờ dấu "!")'}
                   </span>
                 )}
@@ -2641,7 +2656,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                     <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${partnerOnline ? 'bg-[#3db868] animate-pulse' : 'bg-[#c9b4bc]'}`} />
                     <span>
                       {demoOnly
-                        ? 'Chế độ Demo: Kết nối Supabase để thấy hoạt động Realtime của người yêu!'
+                        ? 'Chế độ chơi thử: đăng nhập để thấy hoạt động cùng người yêu!'
                         : partnerOnline
                           ? `${activeWorld.partnerName ?? 'Người yêu'} đang cùng mở khu vườn với bạn! Tưới cây hộ nhau để nhận +2 tim & tăng tốc +25% 💞`
                           : 'Người yêu chưa mở khu vườn. Mọi thao tác của bạn vẫn được lưu và sẽ hiện ngay khi người yêu vào!'}
@@ -2870,13 +2885,14 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                 <p className="text-xs font-bold text-[#7c512a]">
                   {openFactoryDef.descriptionVi}
                 </p>
-                <button
+                <AffordButton
+                  coins={activeWorld.couple?.coins ?? 0}
+                  cost={openFactoryDef.buildCost}
                   disabled={!demoOnly && Boolean(pendingKeys[`build_factory:${openFactoryDef.id}`])}
                   onClick={() => void handleBuildFactory(openFactoryDef.id)}
-                  className="w-full btn-primary py-2.5 text-sm disabled:opacity-50"
-                >
-                  🏗️ Xây dựng ngay ({openFactoryDef.buildCost} xu)
-                </button>
+                  className="w-full py-2.5 text-sm"
+                  label={`🏗️ Xây dựng ngay (${openFactoryDef.buildCost} xu)`}
+                />
               </div>
             ) : (
               <div className="space-y-3 overflow-y-auto pr-1 flex-1">
@@ -2884,15 +2900,32 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <p className="text-[11px] font-black text-[var(--text-secondary)]">Hàng đợi sản xuất</p>
-                    {openFactoryState.slotCount < 5 && (
-                      <button
-                        disabled={!demoOnly && Boolean(pendingKeys[`upgrade_factory:${openFactoryDef.id}`])}
-                        onClick={() => void handleUpgradeFactorySlots(openFactoryDef.id)}
-                        className="text-[10px] font-extrabold text-[var(--accent-pink)] disabled:opacity-50"
-                      >
-                        + Mở ô ({getFactorySlotUpgradeCost(openFactoryState.slotCount)} xu)
-                      </button>
-                    )}
+                    {openFactoryState.slotCount < 5 && (() => {
+                      const slotCost = getFactorySlotUpgradeCost(openFactoryState.slotCount);
+                      const canAffordSlot = (activeWorld.couple?.coins ?? 0) >= slotCost;
+                      return (
+                        <button
+                          type="button"
+                          disabled={
+                            !canAffordSlot ||
+                            (!demoOnly && Boolean(pendingKeys[`upgrade_factory:${openFactoryDef.id}`]))
+                          }
+                          title={
+                            canAffordSlot
+                              ? `Mở thêm ô với ${slotCost} xu`
+                              : `Thiếu ${slotCost - (activeWorld.couple?.coins ?? 0)} xu`
+                          }
+                          onClick={() => void handleUpgradeFactorySlots(openFactoryDef.id)}
+                          className={`text-[10px] font-extrabold tabular-nums ${
+                            canAffordSlot
+                              ? 'text-[var(--accent-pink)]'
+                              : 'text-[var(--text-muted)] opacity-70 cursor-not-allowed'
+                          }`}
+                        >
+                          + Mở ô ({slotCost} xu{!canAffordSlot ? ` • Thiếu ${slotCost - (activeWorld.couple?.coins ?? 0)}` : ''})
+                        </button>
+                      );
+                    })()}
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
                     {Array.from({ length: openFactoryState.slotCount }).map((_, idx) => {
@@ -2999,376 +3032,47 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
               </button>
             </div>
 
-            <div className="flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar gap-1 p-1 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] shrink-0">
-              {(
-                [
-                  { key: 'seeds', label: 'Hạt giống', icon: Sprout },
-                  { key: 'sell', label: 'Bán hàng', icon: Coins },
-                  { key: 'animals', label: 'Vật nuôi', icon: Heart },
-                  { key: 'build', label: `Xây dựng${inventoryBuildings.length > 0 ? ` (${inventoryBuildings.length})` : ''}`, icon: Hammer },
-                  { key: 'factories', label: 'Nhà máy', icon: Factory },
-                  { key: 'decor', label: 'Decor', icon: Paintbrush },
-                  { key: 'fish', label: 'Sổ cá', icon: Fish },
-                  { key: 'care', label: 'Dụng cụ', icon: ShoppingBag },
-                ] as const
-              ).map(({ key, label, icon: Icon }) => (
-                <button
-                  key={key}
-                  onClick={() => setShopTab(key)}
-                  className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold flex items-center gap-1 ${
-                    shopTab === key
-                      ? 'bg-[var(--bg-surface)] text-[var(--accent-pink)] shadow-sm'
-                      : 'text-[var(--text-muted)]'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            <div className="overflow-y-auto pr-1 space-y-2 flex-1">
-              {shopTab === 'seeds' &&
-                seedItems.map((it) => (
-                  <div
-                    key={it.id}
-                    className="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)]"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-xl">{ITEM_EMOJI[it.id] ?? '🌱'}</span>
-                      <div className="min-w-0">
-                        <p className="text-xs font-extrabold truncate">
-                          {it.name_vi} <span className="text-[var(--text-muted)]">(Kho: {activeInventories[it.id] ?? 0})</span>
-                        </p>
-                        <p className="text-[10px] text-[var(--text-secondary)] truncate">{it.description_vi}</p>
-                      </div>
-                    </div>
-                    <button
-                      disabled={!demoOnly && Boolean(pendingKeys[`buy:${it.id}`])}
-                      onClick={() => void handleQuickBuyItem(it.id, 1)}
-                      className="btn-primary px-3 py-1.5 text-xs shrink-0 disabled:opacity-50"
-                    >
-                      {it.buy_price} xu
-                    </button>
-                  </div>
-                ))}
-
-              {shopTab === 'sell' && (
-                <>
-                  {sellableItems.length === 0 ? (
-                    <p className="text-xs text-center text-[var(--text-muted)] py-6">
-                      Kho chưa có nông sản để bán. Hãy thu hoạch cây trồng nhé!
-                    </p>
-                  ) : (
-                    sellableItems.map((it) => {
-                      const qty = activeInventories[it.id] ?? 0;
-                      return (
-                        <div
-                          key={it.id}
-                          className="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)]"
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-xl">{ITEM_EMOJI[it.id] ?? '📦'}</span>
-                            <div className="min-w-0">
-                              <p className="text-xs font-extrabold truncate">
-                                {it.name_vi} <span className="text-[var(--accent-pink)]">x{qty}</span>
-                              </p>
-                              <p className="text-[10px] text-[var(--text-secondary)]">Thu mua: {it.sell_price} xu/cái</p>
-                            </div>
-                          </div>
-                          <button
-                            disabled={!demoOnly && Boolean(pendingKeys[`sell:${it.id}`])}
-                            onClick={() => void handleQuickSellItem(it.id, 1)}
-                            className="btn-soft px-3 py-1.5 text-xs shrink-0 text-[var(--accent-mint)] disabled:opacity-50"
-                          >
-                            Bán 1 (+{it.sell_price})
-                          </button>
-                        </div>
-                      );
-                    })
-                  )}
-                </>
-              )}
-
-              {shopTab === 'animals' && (
-                <div className="space-y-2.5">
-                  <input
-                    type="text"
-                    maxLength={24}
-                    value={newAnimalName}
-                    onChange={(e) => setNewAnimalName(e.target.value)}
-                    placeholder="Đặt tên cho vật nuôi..."
-                    className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-xs"
-                  />
-                  <div className="grid grid-cols-3 gap-2">
-                    {(Object.keys(ANIMAL_META) as AnimalSpecies[]).map((sp) => {
-                      const m = ANIMAL_META[sp];
-                      const econ = ANIMAL_ECONOMY[sp];
-                      return (
-                        <button
-                          key={sp}
-                          disabled={!demoOnly && Boolean(pendingKeys[`buy_animal:${sp}`])}
-                          onClick={() => void handleQuickBuyAnimal(sp, newAnimalName)}
-                          className="p-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] text-center space-y-0.5 active:scale-95 transition-transform disabled:opacity-50"
-                        >
-                          <span className="text-2xl">{m.emoji}</span>
-                          <p className="text-[11px] font-extrabold">{m.label}</p>
-                          <p className="text-[10px] font-bold text-[var(--accent-amber)]">{m.cost} xu</p>
-                          <p className="text-[9px] font-bold text-[var(--text-muted)]">
-                            {formatCountdown(demoOnly ? econ.productionSecondsDemo : econ.productionSecondsLive)}
-                          </p>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {shopTab === 'build' && (
-                <div className="space-y-3">
-                  {inventoryBuildings.length > 0 && (
-                    <div className="space-y-1.5">
-                      <p className="text-[11px] font-black text-[var(--accent-mint)]">
-                        📦 Kho xây dựng ({inventoryBuildings.length} chưa đặt)
-                      </p>
-                      {inventoryBuildings.map((b) => (
-                        <div
-                          key={b.id}
-                          className="p-2.5 rounded-2xl bg-[#eef8f0] border border-[#a9d9b7] flex items-center justify-between gap-2"
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <img src={`./game-assets/sprites/${b.texture}.png`} alt={b.nameVi} className="w-10 h-10 object-contain shrink-0" />
-                            <div className="min-w-0">
-                              <p className="text-xs font-extrabold truncate">{b.nameVi}</p>
-                              <p className="text-[10px] text-[#2e6e44]">Chạm để kéo thả vào vườn 2D</p>
-                            </div>
-                          </div>
-                          <button
-                            onClick={() => handleStartPlaceBuilding(b.id)}
-                            className="btn-primary px-3 py-1.5 text-xs shrink-0"
-                          >
-                            Đặt ngay
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="space-y-1.5">
-                    <p className="text-[11px] font-black text-[var(--text-secondary)]">
-                      Mua công trình tự do (Cấp hiện tại: {activeWorld.couple?.level ?? 1})
-                    </p>
-                    <div className="grid grid-cols-2 gap-2">
-                      {BUILDABLE_CATALOG.filter((d) => d.cost > 0).map((def) => {
-                        const locked = (activeWorld.couple?.level ?? 1) < def.unlockLevel;
-                        return (
-                          <div
-                            key={def.buildingKey}
-                            className={`p-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] flex flex-col items-center gap-1 text-center ${
-                              locked ? 'opacity-65' : ''
-                            }`}
-                          >
-                            <img
-                              src={`./game-assets/sprites/${def.texture}.png`}
-                              alt={def.nameVi}
-                              className="w-14 h-12 object-contain"
-                            />
-                            <p className="text-[11px] font-extrabold leading-tight">{def.nameVi}</p>
-                            <p className="text-[9px] text-[var(--text-secondary)] line-clamp-2">{def.descriptionVi}</p>
-                            <button
-                              disabled={locked || (!demoOnly && Boolean(pendingKeys[`buy_wb:${def.buildingKey}`]))}
-                              onClick={() => void handleBuyBuildable(def.buildingKey)}
-                              className="w-full btn-primary py-1.5 text-[10px] mt-auto disabled:opacity-50"
-                            >
-                              {locked ? `Cần cấp ${def.unlockLevel}` : `Mua ${def.cost} xu`}
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {shopTab === 'decor' && (
-                <>
-                  <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
-                    {YARD_DECOR_SLOTS.map((sl) => {
-                      const has = activeYardDecor.some((d) => d.slotIndex === sl.slotIndex);
-                      return (
-                        <button
-                          key={sl.slotIndex}
-                          onClick={() => setSelectedDecorSlot(sl.slotIndex)}
-                          className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
-                            selectedDecorSlot === sl.slotIndex
-                              ? 'bg-[var(--accent-pink-soft)] border-[var(--accent-pink)] text-[var(--accent-pink)]'
-                              : 'bg-[var(--bg-surface-soft)] border-transparent text-[var(--text-secondary)]'
-                          }`}
-                        >
-                          {has ? '● ' : ''}#{sl.slotIndex + 1} {sl.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    {YARD_DECOR_CATALOG.map((d) => {
-                      const dbItem = activeWorld.items.find((it) => it.id === d.id);
-                      const owned = activeInventories[d.id] ?? 0;
-                      const displayCost = !demoOnly && dbItem && dbItem.buy_price > 0 ? dbItem.buy_price : d.cost;
-                      return (
-                        <button
-                          key={d.id}
-                          disabled={!demoOnly && Boolean(pendingKeys[`yard_decor:${selectedDecorSlot}`])}
-                          onClick={() => void handlePlaceYardDecor(d.id)}
-                          className="p-2.5 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] flex flex-col items-center gap-1 text-center active:scale-95 transition-transform disabled:opacity-50"
-                        >
-                          <img
-                            src={`./game-assets/sprites/${d.texture}.png`}
-                            alt={d.nameVi}
-                            className="w-16 h-14 object-contain"
-                          />
-                          <p className="text-xs font-extrabold">{d.nameVi}</p>
-                          <p className={`text-[10px] font-bold ${owned > 0 && !demoOnly ? 'text-[var(--accent-mint)]' : 'text-[var(--accent-amber)]'}`}>
-                            {owned > 0 && !demoOnly ? `Có sẵn x${owned} (Đặt miễn phí)` : `${displayCost} xu`}
-                          </p>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
-
-              {shopTab === 'factories' &&
-                FACTORY_CATALOG.map((f) => {
-                  const st = activeFactories.find((x) => x.id === f.id);
-                  const built = Boolean(st?.isBuilt);
-                  return (
-                    <div
-                      key={f.id}
-                      className="p-3 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] flex items-center justify-between gap-2"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <img
-                          src={`./game-assets/sprites/${f.texture}.png`}
-                          alt={f.nameVi}
-                          className="w-12 h-12 object-contain shrink-0"
-                        />
-                        <div className="min-w-0">
-                          <p className="text-xs font-extrabold truncate">
-                            {f.nameVi} {built && <span className="text-[var(--accent-mint)]">({st?.jobs.length ?? 0}/{st?.slotCount ?? 2})</span>}
-                          </p>
-                          <p className="text-[10px] text-[var(--text-secondary)] truncate">{f.descriptionVi}</p>
-                        </div>
-                      </div>
-                      <button
-                        onClick={() => {
-                          setShowShopModal(false);
-                          setOpenFactoryId(f.id);
-                        }}
-                        className={built ? 'btn-soft px-3 py-1.5 text-xs shrink-0' : 'btn-primary px-3 py-1.5 text-xs shrink-0'}
-                      >
-                        {built ? 'Mở' : `${f.buildCost} xu`}
-                      </button>
-                    </div>
-                  );
-                })}
-
-              {shopTab === 'care' && (
-                <div className="space-y-2.5">
-                  <div className="p-3 rounded-2xl bg-[#e6f6ff] border border-[#b2dcf2] flex items-center justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-black text-[#235d7d]">🫧 Bông Tắm Bong Bóng (Dùng chung)</p>
-                      <p className="text-[11px] text-[#3d6b85]">
-                        Còn <strong className={activeBathUses > 0 ? 'text-[#2e7a48]' : 'text-rose-600'}>{activeBathUses}/{BATH_SPONGE_MAX_USES}</strong> lượt tắm thú cưng
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => void handleBuyBathSponge()}
-                      disabled={activeBathUses + BATH_SPONGE_USES_PER_BUY > BATH_SPONGE_MAX_USES || (!demoOnly && Boolean(pendingKeys['buy:bath_sponge']))}
-                      className="btn-primary px-3 py-1.5 text-xs shrink-0 disabled:opacity-50"
-                    >
-                      +{BATH_SPONGE_USES_PER_BUY} lượt ({BATH_SPONGE_COST} xu)
-                    </button>
-                  </div>
-                  <div className="p-3 rounded-2xl bg-[var(--bg-surface-butter)] border border-[var(--border-soft)] flex items-center justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-black">🎣 Cần Câu Gỗ (Dùng chung)</p>
-                      <p className="text-[11px] text-[var(--text-secondary)]">
-                        Còn <strong className={activeRodUses > 0 ? 'text-[var(--accent-mint)]' : 'text-rose-500'}>{activeRodUses}/{FISHING_ROD_MAX_USES}</strong> lượt câu
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => void handleBuyFishingRod()}
-                      disabled={activeRodUses + FISHING_ROD_USES_PER_BUY > FISHING_ROD_MAX_USES || (!demoOnly && Boolean(pendingKeys['buy:fishing_rod']))}
-                      className="btn-primary px-3 py-1.5 text-xs shrink-0 disabled:opacity-50"
-                    >
-                      +{FISHING_ROD_USES_PER_BUY} lượt ({FISHING_ROD_COST} xu)
-                    </button>
-                  </div>
-                  <div className="p-3 rounded-2xl bg-[var(--bg-surface-mint)] border border-[var(--border-soft)] text-[11px] text-[var(--text-secondary)]">
-                    🌾 <strong>Thức ăn chăn nuôi</strong> (Cám Gà Vàng, Cám Bò Sữa) không bán trong cửa hàng — hãy trồng nguyên liệu và chế biến tại <strong>Máy Xay Cám</strong>!
-                  </div>
-                </div>
-              )}
-
-              {shopTab === 'fish' && (
-                <div className="space-y-2">
-                  {/* Shared Fishing Rod Status & Purchase Card */}
-                  <div className="p-3 rounded-2xl bg-[var(--bg-surface-butter)] border border-[var(--border-soft)] flex items-center justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-black">🎣 Cần Câu Gỗ (Dùng chung)</p>
-                      <p className="text-[11px] text-[var(--text-secondary)]">
-                        Còn <strong className={activeRodUses > 0 ? 'text-[var(--accent-mint)]' : 'text-rose-500'}>{activeRodUses}/{FISHING_ROD_MAX_USES}</strong> lượt câu
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => void handleBuyFishingRod()}
-                      disabled={activeRodUses + FISHING_ROD_USES_PER_BUY > FISHING_ROD_MAX_USES || (!demoOnly && Boolean(pendingKeys['buy:fishing_rod']))}
-                      className="btn-primary px-3 py-1.5 text-xs shrink-0 disabled:opacity-50"
-                    >
-                      +{FISHING_ROD_USES_PER_BUY} lượt ({FISHING_ROD_COST} xu)
-                    </button>
-                  </div>
-                  <button
-                    onClick={() => {
-                      if (activeRodUses <= 0) {
-                        notify('error', 'Cần câu đã hết lượt! Hãy mua thêm cần câu ở trên.');
-                        return;
-                      }
-                      setShowShopModal(false);
-                      uiEvents.emit('fishing:start', { petId: activePetId });
-                    }}
-                    disabled={activeRodUses <= 0}
-                    className="w-full btn-soft py-2.5 text-xs font-extrabold disabled:opacity-50"
-                  >
-                    {activeRodUses > 0 ? '🎣 Đi ra bến câu cá ngay!' : 'Hết lượt câu — mua cần câu trước nhé'}
-                  </button>
-                  <div className="grid grid-cols-2 gap-2">
-                    {FISH_CATALOG.map((fish) => {
-                      const entry = activeFishCollection.find((c) => c.fishId === fish.id);
-                      return (
-                        <div
-                          key={fish.id}
-                          className={`p-2.5 rounded-2xl border text-center space-y-1 ${
-                            entry ? 'bg-[var(--bg-surface)] border-[var(--border-soft)]' : 'bg-[var(--bg-surface-soft)] border-transparent opacity-60'
-                          }`}
-                        >
-                          <img
-                            src={`./game-assets/sprites/${fish.spriteKey}.png`}
-                            alt={fish.nameVi}
-                            className={`w-14 h-10 object-contain mx-auto ${entry ? '' : 'grayscale'}`}
-                          />
-                          <p className="text-[11px] font-extrabold">{entry ? fish.nameVi : '???'}</p>
-                          <p className="text-[9px] text-[var(--text-secondary)]">
-                            {entry ? `Đã câu: ${entry.count} • ${entry.bestCm} cm` : fish.rarityLabelVi}
-                          </p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
+            <UnifiedFarmShopContent
+              demoOnly={demoOnly}
+              shopTab={shopTab}
+              onTabChange={setShopTab}
+              coins={activeWorld.couple?.coins ?? 0}
+              level={activeWorld.couple?.level ?? 1}
+              animalsCount={activeWorld.farmAnimals.length}
+              items={activeWorld.items}
+              inventories={activeInventories}
+              factories={activeFactories}
+              inventoryBuildings={inventoryBuildings}
+              fishCollection={activeFishCollection}
+              yardDecor={activeYardDecor}
+              selectedDecorSlot={selectedDecorSlot}
+              onSelectDecorSlot={setSelectedDecorSlot}
+              newAnimalName={newAnimalName}
+              onNewAnimalNameChange={setNewAnimalName}
+              bathUses={activeBathUses}
+              rodUses={activeRodUses}
+              pendingKeys={pendingKeys}
+              onBuyItem={(id, qty = 1) => void handleQuickBuyItem(id, qty)}
+              onSellItem={(id, qty = 1) => void handleQuickSellItem(id, qty)}
+              onBuyAnimal={(sp, name) => void handleQuickBuyAnimal(sp, name)}
+              onBuyBuildable={(key) => void handleBuyBuildable(key)}
+              onStartPlaceBuilding={handleStartPlaceBuilding}
+              onPlaceYardDecor={(decorId) => void handlePlaceYardDecor(decorId)}
+              onOpenFactory={(factoryId) => {
+                setShowShopModal(false);
+                setOpenFactoryId(factoryId);
+              }}
+              onBuyBathSponge={() => void handleBuyBathSponge()}
+              onBuyFishingRod={() => void handleBuyFishingRod()}
+              onGoFishing={() => {
+                if (activeRodUses <= 0) {
+                  notify('error', 'Cần câu đã hết lượt! Hãy mua thêm cần câu ở trên.');
+                  return;
+                }
+                setShowShopModal(false);
+                uiEvents.emit('fishing:start', { petId: activePetId });
+              }}
+            />
           </div>
         </div>
       )}
@@ -3424,12 +3128,14 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                         Gieo hạt
                       </button>
                     ) : (
-                      <button
+                      <AffordButton
+                        coins={activeWorld.couple?.coins ?? 0}
+                        cost={seedItem?.buy_price ?? 15}
+                        variant="soft"
                         onClick={() => void handleQuickBuyItem(crop.seed_item_id, 1)}
-                        className="w-full btn-soft py-1.5 text-[11px]"
-                      >
-                        Mua ({seedItem?.buy_price ?? 15} xu)
-                      </button>
+                        className="w-full py-1.5 text-[11px]"
+                        label={`Mua (${seedItem?.buy_price ?? 15} xu)`}
+                      />
                     )}
                   </div>
                 );
@@ -3533,13 +3239,14 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                       Cấp {activeSiloLevel} • <strong>{storageSummary.siloUsed}/{storageSummary.siloCapacity}</strong> chỗ
                     </p>
                   </div>
-                  <button
+                  <AffordButton
+                    coins={activeWorld.couple?.coins ?? 0}
+                    cost={getStorageUpgradeCost(activeSiloLevel)}
                     disabled={!demoOnly && Boolean(pendingKeys['upgrade_storage:silo'])}
                     onClick={() => void handleUpgradeStorage('silo')}
-                    className="btn-primary px-3 py-1.5 text-[11px] shrink-0 disabled:opacity-50"
-                  >
-                    +30 chỗ ({getStorageUpgradeCost(activeSiloLevel)} xu)
-                  </button>
+                    className="px-3 py-1.5 text-[11px] shrink-0"
+                    label={`+30 chỗ (${getStorageUpgradeCost(activeSiloLevel)} xu)`}
+                  />
                 </div>
                 <div className="w-full h-2 rounded-full bg-white/80 overflow-hidden">
                   <div
@@ -3572,13 +3279,14 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                       Cấp {activeBarnLevel} • <strong>{storageSummary.barnUsed}/{storageSummary.barnCapacity}</strong> chỗ
                     </p>
                   </div>
-                  <button
+                  <AffordButton
+                    coins={activeWorld.couple?.coins ?? 0}
+                    cost={getStorageUpgradeCost(activeBarnLevel)}
                     disabled={!demoOnly && Boolean(pendingKeys['upgrade_storage:barn'])}
                     onClick={() => void handleUpgradeStorage('barn')}
-                    className="btn-primary px-3 py-1.5 text-[11px] shrink-0 disabled:opacity-50"
-                  >
-                    +25 chỗ ({getStorageUpgradeCost(activeBarnLevel)} xu)
-                  </button>
+                    className="px-3 py-1.5 text-[11px] shrink-0"
+                    label={`+25 chỗ (${getStorageUpgradeCost(activeBarnLevel)} xu)`}
+                  />
                 </div>
                 <div className="w-full h-2 rounded-full bg-white/80 overflow-hidden">
                   <div

@@ -201,7 +201,7 @@ export const AuthScreen: React.FC<{ onEnterDemo?: () => void }> = ({ onEnterDemo
                   autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Tối thiểu 6 ký tự"
+                  placeholder={mode === 'register' ? 'Tối thiểu 6 ký tự' : 'Nhập mật khẩu'}
                   className="tg-input w-full pl-10 pr-10 py-2.5 text-sm font-semibold"
                 />
                 <button
@@ -261,7 +261,7 @@ export const AuthScreen: React.FC<{ onEnterDemo?: () => void }> = ({ onEnterDemo
           )}
           <span className="flex items-center gap-1 text-[11px] text-[var(--accent-mint)] font-extrabold">
             <ShieldCheck className="w-3.5 h-3.5" />
-            Lưu phiên bền vững
+            Tự động ghi nhớ
           </span>
         </div>
 
@@ -273,14 +273,14 @@ export const AuthScreen: React.FC<{ onEnterDemo?: () => void }> = ({ onEnterDemo
               className="w-full btn-soft py-2.5 px-4 text-xs flex items-center justify-center gap-1.5 text-[var(--accent-pink)]"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
-              Chơi thử Khu Vườn 2D (Demo cục bộ)
+              Dạo thử khu vườn
             </button>
           </div>
         )}
 
         <p className="text-[10px] text-center text-[var(--text-muted)] font-bold flex items-center justify-center gap-1">
           <Sparkles className="w-3 h-3 text-[var(--accent-amber)]" />
-          Không gian riêng tư khóa cứng 2 thành viên
+          Khu vườn riêng chỉ dành cho hai bạn
         </p>
       </div>
     </div>

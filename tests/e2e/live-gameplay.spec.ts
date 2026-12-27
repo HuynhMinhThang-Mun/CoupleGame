@@ -169,8 +169,8 @@ test.describe('Production Deep Live Gameplay QA (ALL FEATURES)', () => {
 
       // Wait briefly for Realtime subscription + system replies
       await p1.waitForTimeout(1200);
-      const p1Live = await p1.getByText(/^Live$/i).first().isVisible().catch(() => false);
-      const p2Live = p2 ? await p2.getByText(/^Live$/i).first().isVisible().catch(() => false) : true;
+      const p1Live = await p1.getByText(/^(Live|Trực tuyến)$/i).first().isVisible().catch(() => false);
+      const p2Live = p2 ? await p2.getByText(/^(Live|Trực tuyến)$/i).first().isVisible().catch(() => false) : true;
       record(
         'Realtime Live status & zero system errors',
         p1Live && p2Live && t1.realtimeErrors.length === 0 && (!t2 || t2.realtimeErrors.length === 0)

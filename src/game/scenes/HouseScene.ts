@@ -18,6 +18,7 @@ import { PetEntity } from '../pets/PetEntity';
 import { buildHouseInteriorTexture } from '../world/TerrainGenerator';
 import { soundEngine } from '../audio/SoundEngine';
 import { computeDisplayPetStats } from '@/lib/serverTime';
+import { PET_PLAY_MIN_ENERGY } from '../core/economyConfig';
 import {
   HOUSE_FURNITURE_BOUNDS,
   resolveFurniturePosition,
@@ -577,6 +578,7 @@ export class HouseScene extends Phaser.Scene {
         }
         engineEvents.emit('toast', {
           kind: 'info',
+          replaceKey: 'mode_edit',
           text: enabled
             ? 'Chế độ bài trí: kéo thả, lật hoặc xoay mọi nội thất!'
             : 'Đã khóa bố cục phòng.',
@@ -621,6 +623,16 @@ export class HouseScene extends Phaser.Scene {
         } else if (command === 'feed') {
           this.sendPetToFurn(pet, 'indoor_bowl', 'feed_quick', itemId);
         } else if (command === 'play') {
+          const snapPet = this.latestSnapshot?.pets.find((p) => p.id === pet.petId);
+          if (snapPet && computeDisplayPetStats(snapPet).energy < PET_PLAY_MIN_ENERGY) {
+            pet.playAnim('sad', true);
+            engineEvents.emit('toast', {
+              kind: 'info',
+              replaceKey: 'pet_tired',
+              text: '😴 Bé mệt rồi, hãy cho bé ngủ nghỉ để hồi sức nhé!',
+            });
+            return;
+          }
           this.sendPetToFurn(pet, 'indoor_ball', 'play_ball');
         } else if (command === 'sleep') {
           this.sendPetToFurn(pet, 'pet_bed_house', 'sleep_pet');
@@ -900,6 +912,18 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private emitPetAction(pet: PetEntity, action: 'feed' | 'bathe' | 'play' | 'pet' | 'sleep', itemId?: string | null): void {
+    if (action === 'play') {
+      const snapPet = this.latestSnapshot?.pets.find((p) => p.id === pet.petId);
+      if (snapPet && computeDisplayPetStats(snapPet).energy < PET_PLAY_MIN_ENERGY) {
+        pet.playAnim('sad', true);
+        engineEvents.emit('toast', {
+          kind: 'info',
+          replaceKey: 'pet_tired',
+          text: '😴 Bé mệt rồi, hãy cho bé ngủ nghỉ để hồi sức nhé!',
+        });
+        return;
+      }
+    }
     engineEvents.emit('pet:actionRequest', {
       petId: pet.petId,
       action,

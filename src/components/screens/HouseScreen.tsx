@@ -3,7 +3,7 @@ import { getBuildingUpgradeCost } from '@/game/core/economyConfig';
 import { ArrowUpCircle, Box, Home, Sparkles } from 'lucide-react';
 import { useGameStore } from '@/stores/useGameStore';
 import { ITEM_EMOJI } from '@/components/illustrations/GameArt';
-import { EmptyState, ModalSheet, SegmentedTabs } from '@/components/common/StorybookUI';
+import { AffordButton, EmptyState, ModalSheet, SegmentedTabs } from '@/components/common/StorybookUI';
 import type { Building, Decoration } from '@/types/game';
 
 const BUILDING_META: Record<Building['building_type'], { label: string; emoji: string; perk: string }> = {
@@ -21,6 +21,7 @@ const ROOMS: { key: Decoration['room']; label: string; emoji: string; bg: string
 ];
 
 export const HouseScreen: React.FC = () => {
+  const couple = useGameStore((s) => s.couple);
   const buildings = useGameStore((s) => s.buildings);
   const decorations = useGameStore((s) => s.decorations);
   const items = useGameStore((s) => s.items);
@@ -143,14 +144,24 @@ export const HouseScreen: React.FC = () => {
                     </div>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  disabled={b.level >= 10 || Boolean(pendingKeys[`upgrade:${b.building_type}`])}
-                  onClick={() => void upgradeBuilding(b.building_type)}
-                  className="btn-primary px-3.5 py-2 text-xs shrink-0 tabular-nums"
-                >
-                  {b.level >= 10 ? 'Tối đa' : `${cost} xu`}
-                </button>
+                {b.level >= 10 ? (
+                  <button
+                    type="button"
+                    disabled
+                    className="btn-soft px-3.5 py-2 text-xs shrink-0 opacity-60"
+                  >
+                    Tối đa
+                  </button>
+                ) : (
+                  <AffordButton
+                    coins={couple?.coins ?? 0}
+                    cost={cost}
+                    disabled={Boolean(pendingKeys[`upgrade:${b.building_type}`])}
+                    onClick={() => void upgradeBuilding(b.building_type)}
+                    className="px-3.5 py-2 text-xs shrink-0"
+                    label={`${cost} xu`}
+                  />
+                )}
               </div>
             );
           })}
@@ -218,14 +229,15 @@ export const HouseScreen: React.FC = () => {
                     Đặt
                   </button>
                 ) : (
-                  <button
-                    type="button"
+                  <AffordButton
+                    coins={couple?.coins ?? 0}
+                    cost={it.buy_price}
+                    variant="soft"
                     disabled={Boolean(pendingKeys[`buy:${it.id}`])}
                     onClick={() => void buyItem(it.id, 1)}
-                    className="btn-soft px-3 py-1.5 text-xs shrink-0 tabular-nums disabled:opacity-50"
-                  >
-                    {it.buy_price} xu
-                  </button>
+                    className="px-3 py-1.5 text-xs shrink-0"
+                    label={`${it.buy_price} xu`}
+                  />
                 )}
               </div>
             );

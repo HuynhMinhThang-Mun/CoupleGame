@@ -45,14 +45,14 @@ export interface DemoWorldState {
 }
 
 export const DEMO_ITEMS: ItemCatalog[] = [
-  { id: 'seed_strawberry', name_vi: 'Hạt Dâu Tây', category: 'seed', buy_price: 26, sell_price: 0, unlock_level: 2, description_vi: 'Cây dâu ngọt hồng (20 phút Live).', sort_order: 10 },
-  { id: 'seed_carrot', name_vi: 'Hạt Cà Rốt', category: 'seed', buy_price: 15, sell_price: 0, unlock_level: 1, description_vi: 'Cà rốt giòn cam (8 phút Live).', sort_order: 11 },
-  { id: 'seed_wheat', name_vi: 'Hạt Lúa Mì', category: 'seed', buy_price: 8, sell_price: 0, unlock_level: 1, description_vi: 'Nguyên liệu làm bánh thơm (2 phút Live).', sort_order: 12 },
-  { id: 'seed_corn', name_vi: 'Hạt Ngô Vàng', category: 'seed', buy_price: 12, sell_price: 0, unlock_level: 1, description_vi: 'Ngô ngọt chín vàng (5 phút Live).', sort_order: 13 },
-  { id: 'seed_radish', name_vi: 'Hạt Củ Cải', category: 'seed', buy_price: 18, sell_price: 0, unlock_level: 2, description_vi: 'Củ cải trắng giòn (10 phút Live).', sort_order: 13 },
-  { id: 'seed_soybean', name_vi: 'Hạt Đậu Nành', category: 'seed', buy_price: 20, sell_price: 0, unlock_level: 2, description_vi: 'Đậu nành bổ dưỡng (12 phút Live).', sort_order: 14 },
-  { id: 'seed_sugarcane', name_vi: 'Giống Mía Ngọt', category: 'seed', buy_price: 32, sell_price: 0, unlock_level: 3, description_vi: 'Mía ngọt ép đường (30 phút Live).', sort_order: 15 },
-  { id: 'seed_sunflower', name_vi: 'Hạt Hướng Dương', category: 'seed', buy_price: 48, sell_price: 0, unlock_level: 5, description_vi: 'Đóa hoa mang nắng ấm (60 phút Live).', sort_order: 16 },
+  { id: 'seed_strawberry', name_vi: 'Hạt Dâu Tây', category: 'seed', buy_price: 26, sell_price: 0, unlock_level: 2, description_vi: 'Cây dâu ngọt hồng (20 phút).', sort_order: 10 },
+  { id: 'seed_carrot', name_vi: 'Hạt Cà Rốt', category: 'seed', buy_price: 15, sell_price: 0, unlock_level: 1, description_vi: 'Cà rốt giòn cam (8 phút).', sort_order: 11 },
+  { id: 'seed_wheat', name_vi: 'Hạt Lúa Mì', category: 'seed', buy_price: 8, sell_price: 0, unlock_level: 1, description_vi: 'Nguyên liệu làm bánh thơm (2 phút).', sort_order: 12 },
+  { id: 'seed_corn', name_vi: 'Hạt Ngô Vàng', category: 'seed', buy_price: 12, sell_price: 0, unlock_level: 1, description_vi: 'Ngô ngọt chín vàng (5 phút).', sort_order: 13 },
+  { id: 'seed_radish', name_vi: 'Hạt Củ Cải', category: 'seed', buy_price: 18, sell_price: 0, unlock_level: 2, description_vi: 'Củ cải trắng giòn (10 phút).', sort_order: 13 },
+  { id: 'seed_soybean', name_vi: 'Hạt Đậu Nành', category: 'seed', buy_price: 20, sell_price: 0, unlock_level: 2, description_vi: 'Đậu nành bổ dưỡng (12 phút).', sort_order: 14 },
+  { id: 'seed_sugarcane', name_vi: 'Giống Mía Ngọt', category: 'seed', buy_price: 32, sell_price: 0, unlock_level: 3, description_vi: 'Mía ngọt ép đường (30 phút).', sort_order: 15 },
+  { id: 'seed_sunflower', name_vi: 'Hạt Hướng Dương', category: 'seed', buy_price: 48, sell_price: 0, unlock_level: 5, description_vi: 'Đóa hoa mang nắng ấm (60 phút).', sort_order: 16 },
   { id: 'crop_strawberry', name_vi: 'Dâu Tây', category: 'crop', buy_price: 0, sell_price: 22, unlock_level: 2, description_vi: 'Dâu tây chín đỏ ngọt ngào.', sort_order: 30 },
   { id: 'crop_carrot', name_vi: 'Cà Rốt', category: 'crop', buy_price: 0, sell_price: 12, unlock_level: 1, description_vi: 'Cà rốt tươi ngon vừa nhổ.', sort_order: 31 },
   { id: 'crop_wheat', name_vi: 'Lúa Mì', category: 'crop', buy_price: 0, sell_price: 6, unlock_level: 1, description_vi: 'Bông lúa mì vàng óng.', sort_order: 32 },

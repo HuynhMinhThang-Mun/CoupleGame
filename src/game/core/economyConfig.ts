@@ -203,12 +203,24 @@ export const BATH_SPONGE_MAX_USES = 20;
 // ------------------------------------------------------------
 // PET CARE ALERT THRESHOLDS (with anti-spam recovery hysteresis)
 // ------------------------------------------------------------
+export const PET_PLAY_MIN_ENERGY = 10;
+
 export const PET_ALERT_THRESHOLDS = {
   hunger: 25,
   hygiene: 25,
   energy: 20,
   recoveryBuffer: 10, // must recover above threshold + 10 to re-arm alert
 } as const;
+
+export function getAffordability(
+  coins: number,
+  cost: number
+): { canAfford: boolean; missing: number } {
+  const safeCoins = Math.max(0, Math.floor(Number.isFinite(coins) ? coins : 0));
+  const safeCost = Math.max(0, Math.ceil(Number.isFinite(cost) ? cost : 0));
+  const missing = Math.max(0, safeCost - safeCoins);
+  return { canAfford: missing === 0, missing };
+}
 
 // ------------------------------------------------------------
 // SILO & BARN STORAGE

@@ -506,20 +506,23 @@
 
 /* Dynamic offset for floating banners relative to header/nav */
 .tg-toast-offset {
-  top: calc(var(--tg-header-h) + var(--safe-top) + 0.5rem);
+  bottom: calc(var(--tg-nav-h) + var(--safe-bottom) + 0.625rem);
   left: max(0.75rem, env(safe-area-inset-left, 0px));
   right: max(0.75rem, env(safe-area-inset-right, 0px));
 }
 
 .tg-toast-world-offset {
-  top: calc(var(--tg-header-h) + var(--safe-top) + 3.4rem);
+  bottom: calc(var(--tg-nav-h) + var(--safe-bottom) + 6.75rem);
   left: max(0.75rem, env(safe-area-inset-left, 0px));
   right: max(0.75rem, env(safe-area-inset-right, 0px));
 }
 
 @media (orientation: landscape) and (max-height: 520px) {
+  .tg-toast-offset {
+    bottom: calc(var(--tg-nav-h) + var(--safe-bottom) + 0.5rem);
+  }
   .tg-toast-world-offset {
-    top: calc(var(--tg-header-h) + var(--safe-top) + 2.85rem);
+    bottom: calc(var(--tg-nav-h) + var(--safe-bottom) + 3.25rem);
   }
 }
 

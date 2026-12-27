@@ -31,6 +31,7 @@ import {
   computeStorageSummary,
   getPenById,
   getPenForSpecies,
+  PET_PLAY_MIN_ENERGY,
   type PenId,
 } from '../core/economyConfig';
 import {
@@ -2194,6 +2195,7 @@ export class YardScene extends Phaser.Scene {
         }
         engineEvents.emit('toast', {
           kind: 'info',
+          replaceKey: 'mode_edit',
           text: enabled
             ? 'Chế độ sắp xếp: chạm nhà máy, chuồng trại hoặc decor để kéo thả/xoay!'
             : 'Đã khóa bố cục nông trại.',
@@ -2295,6 +2297,16 @@ export class YardScene extends Phaser.Scene {
         } else if (command === 'water') {
           this.sendPetToObjectAndRun(pet, 'water_bowl', 'drink_water');
         } else if (command === 'play') {
+          const snapPet = this.latestSnapshot?.pets.find((p) => p.id === pet.petId);
+          if (snapPet && computeDisplayPetStats(snapPet).energy < PET_PLAY_MIN_ENERGY) {
+            pet.playAnim('sad', true);
+            engineEvents.emit('toast', {
+              kind: 'info',
+              replaceKey: 'pet_tired',
+              text: '😴 Bé mệt rồi, hãy cho bé ngủ nghỉ để hồi sức nhé!',
+            });
+            return;
+          }
           this.sendPetToObjectAndRun(pet, 'pet_ball', 'play_ball');
         } else if (command === 'sleep') {
           this.sendPetToObjectAndRun(pet, 'pet_bed_yard', 'sleep_pet');
@@ -3434,6 +3446,18 @@ export class YardScene extends Phaser.Scene {
   }
 
   private emitPetAction(pet: PetEntity, action: 'feed' | 'bathe' | 'play' | 'pet' | 'sleep', itemId?: string | null): void {
+    if (action === 'play') {
+      const snapPet = this.latestSnapshot?.pets.find((p) => p.id === pet.petId);
+      if (snapPet && computeDisplayPetStats(snapPet).energy < PET_PLAY_MIN_ENERGY) {
+        pet.playAnim('sad', true);
+        engineEvents.emit('toast', {
+          kind: 'info',
+          replaceKey: 'pet_tired',
+          text: '😴 Bé mệt rồi, hãy cho bé ngủ nghỉ để hồi sức nhé!',
+        });
+        return;
+      }
+    }
     engineEvents.emit('pet:actionRequest', {
       petId: pet.petId,
       action,

@@ -9,9 +9,14 @@ import {
   PET_SPECIES_META,
   PetAvatar,
 } from '@/components/illustrations/GameArt';
-import { ModalSheet, ProgressMeter } from '@/components/common/StorybookUI';
+import { AffordButton, ModalSheet, ProgressMeter } from '@/components/common/StorybookUI';
 import type { PetSpecies } from '@/types/game';
-import { BATH_SPONGE_COST, BATH_SPONGE_MAX_USES, BATH_SPONGE_USES_PER_BUY } from '@/game/core/economyConfig';
+import {
+  BATH_SPONGE_COST,
+  BATH_SPONGE_MAX_USES,
+  BATH_SPONGE_USES_PER_BUY,
+  PET_PLAY_MIN_ENERGY,
+} from '@/game/core/economyConfig';
 
 const STAT_BARS = [
   { key: 'hunger' as const, label: 'Độ no', color: '#e68443', emoji: '🍖' },
@@ -210,7 +215,11 @@ export const PetsScreen: React.FC = () => {
   };
 
   const handlePlay = async () => {
-    if (!activePet) return;
+    if (!activePet || !stats) return;
+    if (stats.energy < PET_PLAY_MIN_ENERGY) {
+      pushToast('info', '😴 Bé mệt rồi, hãy cho bé ngủ nghỉ để hồi sức nhé!', 'pet_tired');
+      return;
+    }
     soundEngine.unlock();
     soundEngine.playBounce();
     triggerStageAnim('play', `${activePet.name} đang đuổi bắt bóng thật vui! 🎾`, 2600);
@@ -325,9 +334,20 @@ export const PetsScreen: React.FC = () => {
               />
             </div>
 
-            <button type="submit" disabled={Boolean(pendingKeys.adopt_pet)} className="w-full btn-primary py-3 text-sm">
-              {pendingKeys.adopt_pet ? 'Đang đón bé...' : pets.length === 0 ? 'Nhận nuôi miễn phí 💕' : 'Nhận nuôi (300 xu)'}
-            </button>
+            {pets.length === 0 ? (
+              <button type="submit" disabled={Boolean(pendingKeys.adopt_pet)} className="w-full btn-primary py-3 text-sm">
+                {pendingKeys.adopt_pet ? 'Đang đón bé...' : 'Nhận nuôi miễn phí 💕'}
+              </button>
+            ) : (
+              <AffordButton
+                type="submit"
+                coins={couple?.coins ?? 0}
+                cost={300}
+                disabled={Boolean(pendingKeys.adopt_pet)}
+                className="w-full py-3 text-sm"
+                label={pendingKeys.adopt_pet ? 'Đang đón bé...' : 'Nhận nuôi (300 xu)'}
+              />
+            )}
           </form>
         </div>
       </div>
@@ -596,10 +616,17 @@ export const PetsScreen: React.FC = () => {
             <button
               type="button"
               onClick={() => void handlePlay()}
-              disabled={Boolean(pendingKeys[`pet:${activePet.id}:play`])}
-              className={`card-cozy p-3 flex flex-col items-center gap-1 active:translate-y-[2px] transition-transform ${
-                stageAction === 'play' ? 'ring-2 ring-[var(--accent-pink)]' : ''
-              }`}
+              disabled={stats.energy < PET_PLAY_MIN_ENERGY || Boolean(pendingKeys[`pet:${activePet.id}:play`])}
+              title={
+                stats.energy < PET_PLAY_MIN_ENERGY
+                  ? 'Bé mệt rồi, hãy cho bé ngủ nghỉ để hồi sức nhé!'
+                  : 'Chơi đùa cùng bé'
+              }
+              className={`card-cozy p-3 flex flex-col items-center gap-1 transition-all ${
+                stats.energy < PET_PLAY_MIN_ENERGY
+                  ? 'opacity-50 cursor-not-allowed'
+                  : 'active:translate-y-[2px]'
+              } ${stageAction === 'play' ? 'ring-2 ring-[var(--accent-pink)]' : ''}`}
             >
               <Gamepad2 className="w-5 h-5 text-[var(--accent-pink)]" />
               <span className="text-[11px] font-extrabold">Chơi đùa</span>
@@ -622,21 +649,28 @@ export const PetsScreen: React.FC = () => {
             </button>
           </section>
 
+          {stats.energy < PET_PLAY_MIN_ENERGY && !stats.isSleeping && (
+            <p className="px-3.5 py-2 rounded-2xl bg-[var(--bg-surface-butter)] border border-[#ebd09c] dark:border-[#6e552c] text-[11px] font-bold text-center text-[var(--text-secondary)]">
+              😴 Bé đang mệt ({stats.energy}% năng lượng), hãy cho bé đi ngủ để hồi sức rồi chơi tiếp nhé!
+            </p>
+          )}
+
           {bathUses <= 0 && (
-            <button
-              type="button"
+            <AffordButton
+              coins={couple?.coins ?? 0}
+              cost={BATH_SPONGE_COST}
               onClick={() => void buyBathSponge()}
               disabled={
                 bathUses + BATH_SPONGE_USES_PER_BUY > BATH_SPONGE_MAX_USES ||
                 Boolean(pendingKeys['buy:bath_sponge'])
               }
-              className="w-full btn-primary py-2.5 text-xs flex items-center justify-center gap-1.5 disabled:opacity-50"
-            >
-              🫧{' '}
-              {pendingKeys['buy:bath_sponge']
-                ? 'Đang mua bông tắm...'
-                : `Mua Bông Tắm Bong Bóng (+${BATH_SPONGE_USES_PER_BUY} lượt • ${BATH_SPONGE_COST} xu)`}
-            </button>
+              className="w-full py-2.5 text-xs flex items-center justify-center gap-1.5"
+              label={
+                pendingKeys['buy:bath_sponge']
+                  ? 'Đang mua bông tắm...'
+                  : `🫧 Mua Bông Tắm Bong Bóng (+${BATH_SPONGE_USES_PER_BUY} lượt • ${BATH_SPONGE_COST} xu)`
+              }
+            />
           )}
 
           {/* Feed Food Picker */}
@@ -680,14 +714,15 @@ export const PetsScreen: React.FC = () => {
                           Cho ăn
                         </button>
                       ) : (
-                        <button
-                          type="button"
+                        <AffordButton
+                          coins={couple?.coins ?? 0}
+                          cost={food.buy_price}
+                          variant="soft"
                           disabled={Boolean(pendingKeys[`buy:${food.id}`])}
                           onClick={() => void buyItem(food.id, 1)}
-                          className="btn-soft px-3 py-1.5 text-xs shrink-0 tabular-nums disabled:opacity-50"
-                        >
-                          Mua {food.buy_price} xu
-                        </button>
+                          className="px-3 py-1.5 text-xs shrink-0"
+                          label={`Mua ${food.buy_price} xu`}
+                        />
                       )}
                     </div>
                   );
@@ -741,7 +776,7 @@ export const PetsScreen: React.FC = () => {
 
           <p className="text-[11px] font-semibold text-center text-[var(--text-muted)] flex items-center justify-center gap-1">
             <Heart className="w-3 h-3 text-[var(--accent-pink)] fill-current" />
-            Chỉ số thú cưng tính bằng thời gian UTC máy chủ — hai điện thoại luôn đồng bộ chính xác.
+            Chỉ số của bé luôn tự động đồng bộ giữa hai điện thoại.
           </p>
         </>
       )}

@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
+import { getAffordability } from '@/game/core/economyConfig';
 
 export interface ModalSheetProps {
   title: React.ReactNode;
@@ -189,5 +190,60 @@ export const ProgressMeter: React.FC<{
         style={{ width: `${pct}%`, ...(styleColor ? { backgroundColor: styleColor } : {}) }}
       />
     </div>
+  );
+};
+
+export interface AffordButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  coins: number;
+  cost: number;
+  label: React.ReactNode;
+  missingLabel?: (missing: number) => React.ReactNode;
+  variant?: 'primary' | 'mint' | 'soft';
+  showMissingInline?: boolean;
+}
+
+/**
+ * Unified purchase/upgrade button that consistently renders muted disabled state
+ * and shortage feedback ("Thiếu X xu") whenever coins < cost.
+ */
+export const AffordButton: React.FC<AffordButtonProps> = ({
+  coins,
+  cost,
+  label,
+  missingLabel,
+  variant = 'primary',
+  showMissingInline = true,
+  disabled,
+  className = '',
+  title,
+  ...rest
+}) => {
+  const { canAfford, missing } = getAffordability(coins, cost);
+  const isDisabled = Boolean(disabled) || !canAfford;
+  const activeClass = variant === 'mint' ? 'btn-mint' : variant === 'soft' ? 'btn-soft' : 'btn-primary';
+  const resolvedClass = !canAfford ? 'btn-soft opacity-65' : activeClass;
+  const resolvedTitle = !canAfford ? (title ?? `Thiếu ${missing} xu`) : title;
+
+  return (
+    <button
+      type="button"
+      disabled={isDisabled}
+      title={resolvedTitle}
+      className={`${resolvedClass} tabular-nums ${className}`}
+      {...rest}
+    >
+      {!canAfford && showMissingInline ? (
+        missingLabel ? (
+          missingLabel(missing)
+        ) : (
+          <span className="inline-flex flex-col items-center leading-tight">
+            <span>{label}</span>
+            <span className="text-[9.5px] font-bold text-[var(--text-muted)]">Thiếu {missing} xu</span>
+          </span>
+        )
+      ) : (
+        label
+      )}
+    </button>
   );
 };

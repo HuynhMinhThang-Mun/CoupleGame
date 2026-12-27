@@ -211,9 +211,10 @@ describe('Pre-Major Update Stabilization Regression Tests', () => {
     expect(biteBtnIdx).toBeGreaterThan(-1);
     expect(world.slice(Math.max(0, biteBtnIdx - 260), biteBtnIdx)).toContain('animate-pulse');
     expect(world.slice(Math.max(0, biteBtnIdx - 260), biteBtnIdx)).not.toContain('animate-bounce');
+    const shop = read('src/components/common/UnifiedFarmShop.tsx');
     expect(world).toContain('formatCountdown(rec.durationSec)');
     expect(world).toContain('formatCountdown(crop.growth_seconds)');
-    expect(world).toContain('sm:flex-wrap');
+    expect(shop).toContain('sm:flex-wrap');
     expect(world).toContain('Đã hết phân bón hữu cơ!');
   });
 });

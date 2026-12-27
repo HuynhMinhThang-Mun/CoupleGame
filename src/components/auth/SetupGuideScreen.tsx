@@ -88,7 +88,7 @@ export const SetupGuideScreen: React.FC<{ onEnterDemo?: () => void }> = ({ onEnt
             className="w-full btn-primary py-3 px-4 text-sm flex items-center justify-center gap-2"
           >
             <Play className="w-4 h-4 fill-current" />
-            Chơi thử Khu Vườn 2D ngay (Demo cục bộ)
+            Dạo thử khu vườn ngay
           </button>
         )}
 

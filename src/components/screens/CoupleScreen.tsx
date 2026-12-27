@@ -456,7 +456,7 @@ export const CoupleScreen: React.FC = () => {
         <section className="space-y-3">
           <div className="px-3.5 py-2.5 rounded-2xl bg-[var(--bg-surface-butter)] border border-[#ebd09c] dark:border-[#6e552c] text-[11px] font-bold text-[var(--text-secondary)] flex items-center gap-2">
             <Lock className="w-4 h-4 text-[var(--accent-amber)] shrink-0" />
-            <span>Câu trả lời của người yêu chỉ mở khóa sau khi bạn trả lời cùng câu hỏi (bảo mật bởi RLS).</span>
+            <span>Câu trả lời của người yêu chỉ mở khóa sau khi bạn trả lời cùng câu hỏi.</span>
           </div>
           {questions.map((q) => {
             const myAns = questionAnswers.find((a) => a.question_id === q.id && a.user_id === user?.id);
@@ -528,7 +528,7 @@ export const CoupleScreen: React.FC = () => {
             <div>
               <h2 className="font-display text-base font-extrabold">Lật Thẻ Khu Vườn</h2>
               <p className="text-[11px] font-bold text-[var(--text-muted)] tabular-nums">
-                Số lượt: {moves} • Xác minh máy chủ
+                Số lượt: {moves}
                 {playsRemaining !== null
                   ? ` • Còn ${playsRemaining}/3 lượt thưởng hôm nay`
                   : ' • Tối đa 3 lượt thưởng/ngày'}
@@ -546,7 +546,7 @@ export const CoupleScreen: React.FC = () => {
 
           {!online && (
             <p className="text-xs text-[var(--accent-amber)] font-extrabold text-center py-4">
-              Cần kết nối mạng để chơi mini-game nhận thưởng (máy chủ xác minh kết quả).
+              Cần kết nối mạng để chơi mini-game nhận thưởng.
             </p>
           )}
           {gameError && (
@@ -581,9 +581,9 @@ export const CoupleScreen: React.FC = () => {
                 ? `Hoàn thành sau ${moves} lượt! (Chưa ghi nhận phần thưởng — vui lòng kiểm tra kết nối mạng.)`
                 : rewardConfirmed === true
                   ? awardedCoins && awardedCoins > 0
-                    ? `🎉 Hoàn thành sau ${moves} lượt! Máy chủ đã cộng +${awardedCoins} xu.`
+                    ? `🎉 Hoàn thành sau ${moves} lượt! Bạn nhận được +${awardedCoins} xu.`
                     : `🎉 Hoàn thành sau ${moves} lượt! (Đã hết 3 lượt nhận thưởng hôm nay.)`
-                  : `Hoàn thành sau ${moves} lượt! Đang xác minh kết quả...`}
+                  : `Hoàn thành sau ${moves} lượt! Đang lưu kết quả...`}
             </div>
           )}
         </section>

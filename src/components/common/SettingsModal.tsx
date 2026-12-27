@@ -30,15 +30,21 @@ import { detectPlatform } from '@/platform/adapter';
 
 export const NotificationsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const notifications = useGameStore((s) => s.notifications);
+  const members = useGameStore((s) => s.members);
   const navigateFromNotification = useGameStore((s) => s.navigateFromNotification);
   const markAllRead = useGameStore((s) => s.markAllNotificationsRead);
 
+  const coupleComplete = useMemo(
+    () => members.filter((m) => m.status === 'active').length >= 2,
+    [members]
+  );
+
   const sorted = useMemo(
     () =>
-      [...notifications].sort(
-        (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)
-      ),
-    [notifications]
+      notifications
+        .filter((n) => !(coupleComplete && n.kind === 'partner_join_requested'))
+        .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)),
+    [notifications, coupleComplete]
   );
   const unreadCount = useMemo(
     () => sorted.filter((n) => !n.is_read).length,
@@ -78,7 +84,7 @@ export const NotificationsModal: React.FC<{ onClose: () => void }> = ({ onClose 
       }
       footer={
         <p className="text-[10px] text-center text-[var(--text-muted)] font-semibold">
-          Đồng bộ Realtime hai máy khi mở app. Thông báo nền dùng Web Push (VAPID miễn phí).
+          Tự động đồng bộ giữa hai máy khi mở ứng dụng và gửi thông báo khi có tin mới.
         </p>
       }
     >
@@ -240,7 +246,7 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
       onClose={onClose}
       footer={
         <p className="text-[10px] font-bold text-center text-[var(--text-muted)]">
-          Together Garden v{import.meta.env.VITE_APP_VERSION ?? '0.7.3'} • Capacitor-ready PWA
+          Together Garden v{import.meta.env.VITE_APP_VERSION ?? '0.7.3'}
         </p>
       }
     >
@@ -303,7 +309,7 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
             ) : (
               <BellOff className="w-4 h-4 text-[var(--accent-pink)]" />
             )}
-            Thông báo đẩy (Web Push)
+            Thông báo trên thiết bị
           </p>
           <span
             className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
@@ -316,37 +322,8 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
           </span>
         </div>
 
-        {diag && (
-          <div className="grid grid-cols-2 gap-1.5 text-[10px]">
-            {[
-              {
-                label: 'Quyền',
-                value:
-                  diag.permission === 'granted'
-                    ? 'Đã cấp'
-                    : diag.permission === 'denied'
-                      ? 'Bị chặn'
-                      : diag.permission === 'default'
-                        ? 'Chưa hỏi'
-                        : 'Không hỗ trợ',
-              },
-              { label: 'SW', value: diag.swReady ? 'Sẵn sàng' : 'Chưa chạy' },
-              { label: 'VAPID', value: diag.vapidConfigured ? 'Đã có' : 'Thiếu' },
-              { label: 'Máy chủ', value: diag.backendSynced ? 'Đã lưu' : 'Chưa lưu' },
-            ].map((row) => (
-              <div
-                key={row.label}
-                className="px-2.5 py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-soft)]/70 flex items-center justify-between gap-1"
-              >
-                <span className="text-[var(--text-muted)] font-bold">{row.label}:</span>
-                <span className="font-extrabold">{row.value}</span>
-              </div>
-            ))}
-          </div>
-        )}
-
         <p className="text-[11px] text-[var(--text-secondary)] leading-snug">
-          {diag?.guidanceVi ?? 'Đang kiểm tra trạng thái thông báo đẩy...'}
+          {diag?.guidanceVi ?? 'Đang kiểm tra trạng thái thông báo...'}
         </p>
 
         {isPushActiveOnBackend ? (
@@ -367,7 +344,7 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
               className="btn-soft py-2 text-xs inline-flex items-center justify-center gap-1 disabled:opacity-60"
             >
               <BellOff className="w-3.5 h-3.5" />
-              Tắt Push
+              Tắt thông báo
             </button>
           </div>
         ) : (
@@ -387,7 +364,7 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
             {pushBusy
               ? 'Đang xử lý...'
               : diag?.permission === 'granted' && !diag?.backendSynced
-                ? 'Đồng bộ đăng ký lên máy chủ'
+                ? 'Kích hoạt lại thông báo'
                 : 'Bật thông báo trên thiết bị này'}
           </button>
         )}
@@ -401,14 +378,51 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
             {pushMsg.text}
           </p>
         )}
+
+        {diag && (
+          <details className="pt-1 border-t border-[var(--border-soft)]/70">
+            <summary className="text-[10px] font-bold text-[var(--text-muted)] cursor-pointer select-none">
+              Thông tin kỹ thuật (nâng cao)
+            </summary>
+            <div className="mt-2 grid grid-cols-2 gap-1.5 text-[10px]">
+              {[
+                {
+                  label: 'Quyền',
+                  value:
+                    diag.permission === 'granted'
+                      ? 'Đã cấp'
+                      : diag.permission === 'denied'
+                        ? 'Bị chặn'
+                        : diag.permission === 'default'
+                          ? 'Chưa hỏi'
+                          : 'Không hỗ trợ',
+                },
+                { label: 'SW', value: diag.swReady ? 'Sẵn sàng' : 'Chưa chạy' },
+                { label: 'VAPID', value: diag.vapidConfigured ? 'Đã có' : 'Thiếu' },
+                { label: 'Máy chủ', value: diag.backendSynced ? 'Đã lưu' : 'Chưa lưu' },
+                {
+                  label: 'Nền tảng',
+                  value: `${platform}${diag.iosVersion ? ` (iOS ${diag.iosVersion})` : ''}`,
+                },
+              ].map((row) => (
+                <div
+                  key={row.label}
+                  className="px-2.5 py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-soft)]/70 flex items-center justify-between gap-1"
+                >
+                  <span className="text-[var(--text-muted)] font-bold">{row.label}:</span>
+                  <span className="font-extrabold">{row.value}</span>
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
       </div>
 
       {/* PWA Install hint */}
       <div className="p-3.5 rounded-2xl bg-[var(--bg-surface-mint)] border border-[#b7e2c1] dark:border-emerald-800 text-[11px] space-y-1">
         <p className="font-extrabold flex items-center gap-1.5 text-[var(--accent-mint)]">
           <Smartphone className="w-3.5 h-3.5 shrink-0" />
-          Chế độ ứng dụng: {platform}
-          {diag?.iosVersion ? ` (iOS ${diag.iosVersion})` : ''}
+          Cài đặt lên màn hình chính
         </p>
         <p className="text-[var(--text-secondary)] leading-snug">
           Android: Menu Chrome → <strong>Cài đặt ứng dụng</strong>. iPhone (iOS 16.4+): Safari →{' '}
