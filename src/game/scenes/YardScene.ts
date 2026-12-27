@@ -2691,9 +2691,9 @@ export class YardScene extends Phaser.Scene {
       }
     });
 
-    if (!this.selectedPetId || !this.pets.has(this.selectedPetId)) {
-      const first = this.pets.keys().next().value;
-      if (first) this.selectPet(first);
+    // Preserve explicit Chibi mode (selectedPetId === null); only clear if the selected pet no longer exists in scene
+    if (this.selectedPetId !== null && !this.pets.has(this.selectedPetId)) {
+      this.selectPet(null);
     }
 
     // 3. Sync crop plots

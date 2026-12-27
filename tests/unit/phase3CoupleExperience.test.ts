@@ -64,6 +64,8 @@ describe('Phase 3: Couple Experience (2D Chibi Avatars, Walking, Sync Emotes & L
     const house = read('src/game/scenes/HouseScene.ts');
     expect(house).toContain('if (this.selectedPetId) {');
     expect(house).toContain('} else if (this.myAvatar) {');
+    expect(yard).toContain('if (this.selectedPetId !== null && !this.pets.has(this.selectedPetId))');
+    expect(house).toContain('if (this.selectedPetId !== null && !this.pets.has(this.selectedPetId))');
     const world = read('src/game/ui/GameWorldScreen.tsx');
     expect(world).toContain("uiEvents.emit('pet:select', { petId: null });");
     expect(world).toContain('key="chibi-self"');

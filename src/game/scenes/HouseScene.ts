@@ -1011,12 +1011,12 @@ export class HouseScene extends Phaser.Scene {
       this.pets.set(p.id, entity);
     });
 
-    if (!this.selectedPetId || !this.pets.has(this.selectedPetId)) {
-      const first = this.pets.keys().next().value;
-      this.selectedPetId = first ?? null;
+    // Preserve explicit Chibi mode (selectedPetId === null); only clear if the selected pet left the house
+    if (this.selectedPetId !== null && !this.pets.has(this.selectedPetId)) {
+      this.selectedPetId = null;
     }
     for (const [id, ent] of this.pets) {
-      ent.setSelectedHighlight(id === this.selectedPetId);
+      ent.setSelectedHighlight(Boolean(this.selectedPetId && id === this.selectedPetId));
     }
   }
 
