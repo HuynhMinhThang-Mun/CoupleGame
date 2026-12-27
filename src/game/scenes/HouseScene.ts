@@ -652,11 +652,12 @@ export class HouseScene extends Phaser.Scene {
         }
         engineEvents.emit('wheel:close', undefined);
         const worldPt = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-        const pet = this.getActivePet();
-        if (pet) pet.walkTo(worldPt.x, worldPt.y, { playerControlled: true });
-        if (this.myAvatar) {
-          const ax = Phaser.Math.Clamp(worldPt.x - 28, HOUSE_FURNITURE_BOUNDS.minX, HOUSE_FURNITURE_BOUNDS.maxX);
-          const ay = Phaser.Math.Clamp(worldPt.y + 8, HOUSE_FURNITURE_BOUNDS.minY, HOUSE_FURNITURE_BOUNDS.maxY);
+        if (this.selectedPetId) {
+          const pet = this.pets.get(this.selectedPetId);
+          if (pet) pet.walkTo(worldPt.x, worldPt.y, { playerControlled: true });
+        } else if (this.myAvatar) {
+          const ax = Phaser.Math.Clamp(worldPt.x, HOUSE_FURNITURE_BOUNDS.minX, HOUSE_FURNITURE_BOUNDS.maxX);
+          const ay = Phaser.Math.Clamp(worldPt.y, HOUSE_FURNITURE_BOUNDS.minY, HOUSE_FURNITURE_BOUNDS.maxY);
           this.myAvatar.walkTo(ax, ay);
           engineEvents.emit('presence:update', { scene: 'house', x: Math.round(ax), y: Math.round(ay) });
         }
@@ -683,6 +684,11 @@ export class HouseScene extends Phaser.Scene {
         if (scene === 'yard') this.exitToYard();
       }),
       uiEvents.on('pet:select', ({ petId }) => {
+        if (!petId) {
+          this.selectedPetId = null;
+          for (const ent of this.pets.values()) ent.setSelectedHighlight(false);
+          return;
+        }
         if (this.pets.has(petId)) {
           this.selectedPetId = petId;
           for (const [id, ent] of this.pets) ent.setSelectedHighlight(id === petId);

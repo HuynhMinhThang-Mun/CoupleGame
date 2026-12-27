@@ -235,7 +235,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const [ready, setReady] = useState(false);
   const [worldHydrated, setWorldHydrated] = useState(false);
   const [activeScene, setActiveScene] = useState<'yard' | 'house'>('yard');
-  const [selectedPetId, setSelectedPetId] = useState<string>('');
+  const [selectedPetId, setSelectedPetId] = useState<string | null>(null);
   const [wheel, setWheel] = useState<InteractionWheelState | null>(null);
   const [soundOn, setSoundOn] = useState(true);
   const [lowPerf, setLowPerf] = useState(false);
@@ -1637,7 +1637,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   };
 
   const activePets = activeWorld.pets;
-  const activePetId = selectedPetId || activePets[0]?.id || '';
+  const activePetId = selectedPetId ?? activePets[0]?.id ?? '';
   const activePet = activePets.find((p) => p.id === activePetId) ?? activePets[0];
   const foodItems = activeWorld.items.filter((i) => i.category === 'pet_food');
   const openFactoryDef = openFactoryId ? FACTORY_CATALOG.find((f) => f.id === openFactoryId) : null;
@@ -1826,9 +1826,34 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
     return null;
   };
 
-  const renderPetSelectorButtons = (vertical = false) =>
-    activePets.map((p) => {
-      const active = p.id === activePetId;
+  const renderPetSelectorButtons = (vertical = false) => {
+    const isChibiMode = selectedPetId === null;
+    const chibiBtn = (
+      <button
+        key="chibi-self"
+        type="button"
+        aria-pressed={isChibiMode}
+        title={isChibiMode ? 'Đang điều khiển Chibi của bạn' : 'Chạm để tắt chọn thú cưng và điều khiển Chibi'}
+        onClick={() => {
+          setSelectedPetId(null);
+          uiEvents.emit('pet:select', { petId: null });
+          notify('info', '🧍 Đang điều khiển nhân vật của bạn!', 'control_mode');
+        }}
+        className={`shrink-0 ${
+          vertical ? 'px-2 py-1 min-h-[30px]' : 'px-3 py-1.5 min-h-[38px] tg-touch-target'
+        } rounded-full text-[11px] sm:text-xs font-extrabold border-2 flex items-center gap-1 whitespace-nowrap transition-all ${
+          isChibiMode
+            ? 'bg-[var(--accent-mint)] text-white border-[var(--accent-mint-dark)] shadow-[0_2px_0_var(--accent-mint-dark)]'
+            : 'hud-pill'
+        }`}
+      >
+        <span className="shrink-0">🧍</span>
+        <span className="truncate">{vertical ? 'Bạn' : activeWorld.displayName || 'Bạn'}</span>
+      </button>
+    );
+
+    const petButtons = activePets.map((p) => {
+      const active = selectedPetId === p.id;
       const icon =
         p.species === 'bunny'
           ? '🐰'
@@ -1842,10 +1867,23 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       return (
         <button
           key={p.id}
+          type="button"
+          aria-pressed={active}
+          title={
+            active
+              ? `Bấm lại để tắt chọn ${p.name} (chỉ điều khiển Chibi)`
+              : `Chọn để điều khiển ${p.name}`
+          }
           onClick={() => {
-            setSelectedPetId(p.id);
-            uiEvents.emit('pet:select', { petId: p.id });
-            uiEvents.emit('camera:reset', undefined);
+            if (active) {
+              setSelectedPetId(null);
+              uiEvents.emit('pet:select', { petId: null });
+              notify('info', `Đã tắt chọn ${p.name} — đang điều khiển nhân vật của bạn!`, 'control_mode');
+            } else {
+              setSelectedPetId(p.id);
+              uiEvents.emit('pet:select', { petId: p.id });
+              uiEvents.emit('camera:reset', undefined);
+            }
           }}
           className={`shrink-0 ${
             vertical ? 'px-2 py-1 min-h-[30px]' : 'px-3 py-1.5 min-h-[38px] tg-touch-target'
@@ -1860,6 +1898,9 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
         </button>
       );
     });
+
+    return [chibiBtn, ...petButtons];
+  };
 
   const renderQuickCareButtons = (compact = false) => {
     if (!activePet) return null;

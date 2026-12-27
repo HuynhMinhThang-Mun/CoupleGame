@@ -56,4 +56,16 @@ describe('Phase 3: Couple Experience (2D Chibi Avatars, Walking, Sync Emotes & L
     expect(redrawCallIdx).toBeGreaterThan(nameplateIdx);
     expect(avatar).toContain('this.nameplate?.setStyle');
   });
+
+  it('toggles pet selection to steer either only the selected pet or only the chibi avatar', () => {
+    const yard = read('src/game/scenes/YardScene.ts');
+    expect(yard).toContain('if (this.selectedPetId) {');
+    expect(yard).toContain('this.commandPetMoveTo(worldPt.x, worldPt.y);');
+    const house = read('src/game/scenes/HouseScene.ts');
+    expect(house).toContain('if (this.selectedPetId) {');
+    expect(house).toContain('} else if (this.myAvatar) {');
+    const world = read('src/game/ui/GameWorldScreen.tsx');
+    expect(world).toContain("uiEvents.emit('pet:select', { petId: null });");
+    expect(world).toContain('key="chibi-self"');
+  });
 });

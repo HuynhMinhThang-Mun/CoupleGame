@@ -178,7 +178,7 @@ export interface EngineToUIEvents {
   'load:ready': { ready: true };
   'wheel:open': InteractionWheelState;
   'wheel:close': undefined;
-  'pet:selected': { petId: string };
+  'pet:selected': { petId: string | null };
   'pet:statsChanged': { pets: PetHUDState[] };
   'toast': { kind: 'success' | 'error' | 'info'; text: string; replaceKey?: string };
   'modal:open': { modal: 'mailbox' | 'shop' | 'bag' | 'missions' | 'couple' | 'pet_style' | 'seed_picker' | 'food_picker' | 'furniture_picker'; targetId?: string; slotIndex?: number };
@@ -217,7 +217,7 @@ export interface EngineToUIEvents {
 export interface UIToEngineEvents {
   'world:snapshot': WorldSnapshotForEngine;
   'world:switchScene': { scene: 'yard' | 'house' };
-  'pet:select': { petId: string };
+  'pet:select': { petId: string | null };
   'pet:command': { petId: string; command: 'feed' | 'water' | 'play' | 'sleep' | 'pet' | 'bathe' | 'scratch' | 'wander' | 'fish'; itemId?: string | null };
   'fishing:start': { petId?: string };
   'fishing:reel': undefined;

@@ -2220,20 +2220,21 @@ export class YardScene extends Phaser.Scene {
         if (this.fishing.phase !== 'idle') {
           this.cancelFishing();
         }
-        this.commandPetMoveTo(worldPt.x, worldPt.y);
-        if (this.myAvatar) {
-          const avX = Phaser.Math.Clamp(worldPt.x - 36, 90, YARD_WIDTH - 90);
-          const avY = Phaser.Math.Clamp(worldPt.y + 12, 150, YARD_SOUTH_FENCE_Y - 30);
+        if (this.selectedPetId) {
+          this.commandPetMoveTo(worldPt.x, worldPt.y);
+        } else if (this.myAvatar) {
+          const avX = Phaser.Math.Clamp(worldPt.x, 90, YARD_WIDTH - 90);
+          const avY = Phaser.Math.Clamp(worldPt.y, 150, YARD_SOUTH_FENCE_Y - 30);
           this.myAvatar.walkTo(avX, avY);
-        }
-        const nowTs = Date.now();
-        if (nowTs - this.lastPresenceEmitAt > 650) {
-          this.lastPresenceEmitAt = nowTs;
-          engineEvents.emit('presence:update', {
-            scene: 'yard',
-            x: Math.round(worldPt.x),
-            y: Math.round(worldPt.y),
-          });
+          const nowTs = Date.now();
+          if (nowTs - this.lastPresenceEmitAt > 450) {
+            this.lastPresenceEmitAt = nowTs;
+            engineEvents.emit('presence:update', {
+              scene: 'yard',
+              x: Math.round(avX),
+              y: Math.round(avY),
+            });
+          }
         }
       }
     );
@@ -3458,10 +3459,10 @@ export class YardScene extends Phaser.Scene {
     return this.pets.values().next().value;
   }
 
-  private selectPet(petId: string): void {
+  private selectPet(petId: string | null): void {
     this.selectedPetId = petId;
     for (const [id, entity] of this.pets) {
-      entity.setSelectedHighlight(id === petId);
+      entity.setSelectedHighlight(Boolean(petId && id === petId));
     }
     engineEvents.emit('pet:selected', { petId });
   }
