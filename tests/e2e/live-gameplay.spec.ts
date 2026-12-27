@@ -71,7 +71,8 @@ async function checkButtonsSingleRow(page: Page, containerSelector: string, labe
     ({ sel, lbls }) => {
       const buttons = [...document.querySelectorAll(`${sel} button`)].filter((el) => {
         const r = (el as HTMLElement).getBoundingClientRect();
-        return r.width > 0 && r.height > 0 && lbls.some((l) => el.textContent?.trim() === l);
+        const text = el.textContent?.trim() ?? '';
+        return r.width > 0 && r.height > 0 && lbls.some((l) => text === l || text.startsWith(l));
       });
       if (buttons.length < lbls.length) {
         return { ok: false, detail: `matched ${buttons.length}/${lbls.length}` };
@@ -265,7 +266,7 @@ test.describe('Production Deep Live Gameplay QA (ALL FEATURES)', () => {
       // 8. Farm Tab Deep Check (all 5 sub-tabs)
       await clickTab(p1, /Nông trại/i);
       for (const sub of ['Chuồng trại', 'Cửa hàng', 'Đơn hàng', 'Chế biến', 'Trồng trọt']) {
-        const sb = p1.getByRole('button', { name: new RegExp(`^${sub}$`, 'i') }).first();
+        const sb = p1.locator('main button:visible').filter({ hasText: new RegExp(`^${sub}`, 'i') }).first();
         await expect(sb).toBeVisible();
         await sb.click();
         await p1.waitForTimeout(350);

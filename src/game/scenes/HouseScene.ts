@@ -181,8 +181,10 @@ export class HouseScene extends Phaser.Scene {
 
     // 5. Charming Chibi Couple Avatars inside the House (A* pathfinding enabled!)
     const snap = this.latestSnapshot;
+    const myHash = (snap?.userId ?? '').split('').reduce((a, c) => (a + c.charCodeAt(0)) | 0, 0);
+    const houseSpawnX = snap?.isDemoMode ? 470 : myHash % 2 === 0 ? 470 : 575;
     this.myAvatar = new CoupleAvatarEntity(this, {
-      x: 470,
+      x: houseSpawnX,
       y: 590,
       avatarKey: snap?.avatarKey ?? 'bunny_peach',
       displayName: snap?.displayName || 'Bạn',
@@ -961,11 +963,14 @@ export class HouseScene extends Phaser.Scene {
         if (!this.partnerAvatar) return;
         if (p) {
           this.partnerAvatar.setProfile(p.displayName || 'Người yêu', p.avatarKey);
+          const myAv = this.myAvatar;
+          const overlapsDefault = !p.isMoving && myAv && Math.hypot(myAv.x - p.x, myAv.y - p.y) < 42;
+          const displayX = overlapsDefault ? p.x + 68 : p.x;
           if (!this.partnerAvatar.visible) {
             this.partnerAvatar.resetRemoteSequence();
-            this.partnerAvatar.setVisible(true).walkTo(p.x, p.y, { instant: true });
+            this.partnerAvatar.setVisible(true).walkTo(displayX, p.y, { instant: true });
           } else if (this.partnerAvatar.acceptRemotePacket(p.seq, p.updatedAt)) {
-            this.partnerAvatar.walkTo(p.x, p.y, { fromNetwork: true });
+            this.partnerAvatar.walkTo(displayX, p.y, { fromNetwork: true });
           }
         } else if (!this.latestSnapshot?.isDemoMode) {
           this.partnerAvatar.setVisible(false);

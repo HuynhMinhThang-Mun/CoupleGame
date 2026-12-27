@@ -136,13 +136,13 @@ export const UnifiedFarmShopContent: React.FC<UnifiedFarmShopProps> = ({
 
   return (
     <>
-      <div className="flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar gap-1 p-1 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] shrink-0">
+      <div className="flex flex-nowrap overflow-x-auto no-scrollbar gap-0.5 sm:gap-1 p-1 rounded-2xl bg-[var(--bg-surface-soft)] border border-[var(--border-soft)] shrink-0">
         {tabs.map(({ key, label, icon: Icon }) => (
           <button
             type="button"
             key={key}
             onClick={() => onTabChange(key)}
-            className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold flex items-center gap-1 transition-colors ${
+            className={`shrink-0 px-2 py-1.5 rounded-xl text-[10.5px] font-extrabold flex items-center gap-1 whitespace-nowrap transition-colors ${
               shopTab === key
                 ? 'bg-[var(--bg-surface)] text-[var(--accent-pink)] shadow-sm'
                 : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'

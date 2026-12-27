@@ -1985,7 +1985,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
     const baseBtn = compact
       ? 'shrink-0 min-h-[30px] px-2 py-1 rounded-xl text-[10px] font-extrabold border active:translate-y-[1px] flex items-center justify-center gap-1 whitespace-nowrap shadow-[var(--shadow-hud)] backdrop-blur-md'
       : isNarrow
-        ? 'shrink-0 min-h-[38px] px-2 py-1.5 rounded-xl text-[10px] font-extrabold border-2 active:translate-y-[1px] whitespace-nowrap shadow-[var(--shadow-hud)] backdrop-blur-md tabular-nums'
+        ? 'shrink-0 min-h-[38px] px-2 py-1.5 rounded-xl text-[10.5px] font-extrabold border-2 active:translate-y-[1px] whitespace-nowrap shadow-[var(--shadow-hud)] backdrop-blur-md tabular-nums'
         : 'shrink-0 min-h-[38px] tg-touch-target px-2.5 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] font-extrabold border-2 active:translate-y-[1px] whitespace-nowrap shadow-[var(--shadow-hud)] backdrop-blur-md tabular-nums';
     return (
       <>
@@ -2159,11 +2159,13 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                     <button
                       onClick={onExitDemo}
                       className={`shrink-0 ${
-                        isCompactLandscape ? 'min-h-[32px] px-2' : 'min-h-[34px] px-2.5'
-                      } rounded-full bg-[#fff5e4]/95 border border-[#eccb96] text-[10px] sm:text-[11px] font-black text-[#a66718] shadow-sm backdrop-blur whitespace-nowrap flex items-center`}
-                      title="Quay lại hướng dẫn kết nối Supabase"
+                        isCompactLandscape ? 'min-h-[32px] px-2.5' : 'min-h-[34px] px-3'
+                      } rounded-full bg-[#fff5e4]/95 border border-[#eccb96] text-[10px] sm:text-[11px] font-black text-[#a66718] shadow-sm backdrop-blur whitespace-nowrap flex items-center gap-1 hover:brightness-98 active:translate-y-[1px] transition-all`}
+                      title="Thoát chế độ chơi thử"
+                      aria-label="Thoát chế độ chơi thử"
                     >
-                      DEMO
+                      <span>←</span>
+                      <span>DEMO</span>
                     </button>
                     <div
                       className={`shrink-0 ${

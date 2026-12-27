@@ -400,14 +400,14 @@ export const HomeDashboard: React.FC = () => {
             <Award className="w-4 h-4 text-[var(--accent-amber)]" />
             Thành tích đã mở khóa ({achievements.length})
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
             {achievements.map((a) => (
               <div
                 key={a.id}
                 className="p-3 rounded-2xl bg-[var(--bg-surface-butter)] border border-[#ebd09c] dark:border-[#6e552c]"
               >
-                <p className="text-xs font-extrabold truncate">🏆 {a.title_vi}</p>
-                <p className="text-[10px] text-[var(--text-secondary)] mt-0.5 line-clamp-2 leading-snug">
+                <p className="text-xs font-extrabold leading-tight">🏆 {a.title_vi}</p>
+                <p className="text-[10px] text-[var(--text-secondary)] mt-1 leading-snug">
                   {a.description_vi}
                 </p>
               </div>

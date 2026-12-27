@@ -221,7 +221,7 @@ export const AffordButton: React.FC<AffordButtonProps> = ({
   const { canAfford, missing } = getAffordability(coins, cost);
   const isDisabled = Boolean(disabled) || !canAfford;
   const activeClass = variant === 'mint' ? 'btn-mint' : variant === 'soft' ? 'btn-soft' : 'btn-primary';
-  const resolvedClass = !canAfford ? 'btn-soft opacity-65' : activeClass;
+  const resolvedClass = !canAfford || isDisabled ? 'btn-soft opacity-65' : activeClass;
   const resolvedTitle = !canAfford ? (title ?? `Thiếu ${missing} xu`) : title;
 
   return (

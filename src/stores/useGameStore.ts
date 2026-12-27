@@ -333,6 +333,12 @@ function applySnapshotToState(payload: BootstrapPayload, syncClock = true) {
 let authUnsubscribe: (() => void) | null = null;
 let themeMqCleanup: (() => void) | null = null;
 let ordersRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+let presenceTrackTimer: ReturnType<typeof setTimeout> | null = null;
+let lastPresenceTrackAt = 0;
+let lastPresenceTrackSig = '';
+let lastPosBroadcastAt = 0;
+const PRESENCE_MIN_INTERVAL_MS = 2600;
+const POS_BROADCAST_MIN_INTERVAL_MS = 160;
 let lastKnownPresence: {
   scene: 'yard' | 'house';
   x: number;
@@ -450,7 +456,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const ch = get()._channel;
     const u = get().user;
     if (!ch || !u || get().demoMode) return;
-    void ch.track({
+
+    const payload: RemotePresenceState = {
       userId: u.id,
       displayName: get().profile?.display_name ?? 'Người yêu',
       avatarKey: get().profile?.avatar_key ?? 'bunny_peach',
@@ -462,7 +469,54 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       sittingAt: lastKnownPresence.sittingAt,
       seq: lastKnownPresence.seq,
       updatedAt: Date.now(),
-    } satisfies RemotePresenceState);
+    };
+
+    // Fast ephemeral broadcast for crisp movement updates without exhausting Presence rate limits
+    const now = Date.now();
+    if (now - lastPosBroadcastAt >= POS_BROADCAST_MIN_INTERVAL_MS) {
+      lastPosBroadcastAt = now;
+      void ch.send({ type: 'broadcast', event: 'player_pos', payload });
+    }
+
+    // Throttle & dedupe ch.track() strictly to prevent "Client presence rate limit exceeded"
+    const sig = `${payload.scene}|${Math.round(payload.x / 8)}|${Math.round(payload.y / 8)}|${payload.facing ?? ''}|${payload.isMoving ? 1 : 0}|${payload.sittingAt ?? ''}`;
+    const unchanged = sig === lastPresenceTrackSig && now - lastPresenceTrackAt < 24_000;
+    if (unchanged && lastPresenceTrackAt > 0) return;
+
+    const flushTrack = () => {
+      presenceTrackTimer = null;
+      const curCh = get()._channel;
+      const curU = get().user;
+      if (!curCh || !curU || get().demoMode) return;
+      const latestPayload: RemotePresenceState = {
+        userId: curU.id,
+        displayName: get().profile?.display_name ?? 'Người yêu',
+        avatarKey: get().profile?.avatar_key ?? 'bunny_peach',
+        scene: lastKnownPresence.scene,
+        x: lastKnownPresence.x,
+        y: lastKnownPresence.y,
+        facing: lastKnownPresence.facing,
+        isMoving: lastKnownPresence.isMoving,
+        sittingAt: lastKnownPresence.sittingAt,
+        seq: lastKnownPresence.seq,
+        updatedAt: Date.now(),
+      };
+      const latestSig = `${latestPayload.scene}|${Math.round(latestPayload.x / 8)}|${Math.round(latestPayload.y / 8)}|${latestPayload.facing ?? ''}|${latestPayload.isMoving ? 1 : 0}|${latestPayload.sittingAt ?? ''}`;
+      lastPresenceTrackAt = Date.now();
+      lastPresenceTrackSig = latestSig;
+      void curCh.track(latestPayload);
+    };
+
+    const elapsed = now - lastPresenceTrackAt;
+    if (elapsed >= PRESENCE_MIN_INTERVAL_MS) {
+      if (presenceTrackTimer) {
+        clearTimeout(presenceTrackTimer);
+        presenceTrackTimer = null;
+      }
+      flushTrack();
+    } else if (!presenceTrackTimer) {
+      presenceTrackTimer = setTimeout(flushTrack, PRESENCE_MIN_INTERVAL_MS - elapsed);
+    }
   },
 
   savePetWorldPosition: async (petId, scene, x, y, facing, action) => {
@@ -1582,6 +1636,12 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         if (!payload?.sessionId || payload.actorId === get().user?.id) return;
         uiEvents.emit('remote:coopActivity', payload);
       })
+      .on('broadcast', { event: 'player_pos' }, (msg) => {
+        const payload = msg.payload as RemotePresenceState | undefined;
+        if (!payload?.userId || payload.userId === get().user?.id) return;
+        set({ partnerOnline: true });
+        uiEvents.emit('remote:presence', { partners: [payload] });
+      })
       .on('presence', { event: 'sync' }, () => {
         const state = channel.presenceState<RemotePresenceState>();
         const myId = get().user?.id;
@@ -1653,6 +1713,12 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       clearTimeout(ordersRefreshTimer);
       ordersRefreshTimer = null;
     }
+    if (presenceTrackTimer) {
+      clearTimeout(presenceTrackTimer);
+      presenceTrackTimer = null;
+    }
+    lastPresenceTrackAt = 0;
+    lastPresenceTrackSig = '';
     const sb = getSupabase();
     const ch = get()._channel;
     if (sb && ch) sb.removeChannel(ch);

@@ -2194,9 +2194,12 @@ export class YardScene extends Phaser.Scene {
 
   private buildCoupleAvatars(): void {
     const snap = this.latestSnapshot;
+    const myHash = (snap?.userId ?? '').split('').reduce((a, c) => (a + c.charCodeAt(0)) | 0, 0);
+    const spawnX = snap?.isDemoMode ? 656 : myHash % 2 === 0 ? 654 : 728;
+    const spawnY = 565;
     this.myAvatar = new CoupleAvatarEntity(this, {
-      x: 690,
-      y: 565,
+      x: spawnX,
+      y: spawnY,
       avatarKey: snap?.avatarKey ?? 'bunny_peach',
       displayName: snap?.displayName || 'Bạn',
       isPartner: false,
@@ -2286,11 +2289,11 @@ export class YardScene extends Phaser.Scene {
     }
 
     const isDemo = Boolean(this.latestSnapshot?.isDemoMode);
-    if (!isDemo && !this.partnerAvatar.visible) {
+    if (!isDemo && !this.partnerAvatar.visible && !this.latestSnapshot?.partnerOnline) {
       engineEvents.emit('toast', {
         kind: 'info',
         replaceKey: 'tea_date',
-        text: '☕ Khi người yêu vào sân vườn cùng bạn, hai bạn có thể mời nhau uống trà nhé!',
+        text: '☕ Khi người yêu online, hai bạn có thể mời nhau uống trà nhé!',
       });
       return;
     }
@@ -3236,9 +3239,17 @@ export class YardScene extends Phaser.Scene {
         if (!this.partnerAvatar) return;
         if (p) {
           this.partnerAvatar.setProfile(p.displayName || 'Người yêu', p.avatarKey);
+          const myAv = this.myAvatar;
+          const overlapsDefault =
+            !p.isMoving &&
+            p.sittingAt !== 'picnic_table' &&
+            myAv &&
+            Math.hypot(myAv.x - p.x, myAv.y - p.y) < 42;
+          const displayX = overlapsDefault ? p.x + 66 : p.x;
+          const displayY = p.y;
           if (!this.partnerAvatar.visible) {
             this.partnerAvatar.resetRemoteSequence();
-            this.partnerAvatar.setVisible(true).walkTo(p.x, p.y, { instant: true });
+            this.partnerAvatar.setVisible(true).walkTo(displayX, displayY, { instant: true });
             if (p.sittingAt === 'picnic_table') {
               this.partnerAvatar.setSeated(true, true, p.facing ?? 'left');
             }
@@ -3246,7 +3257,7 @@ export class YardScene extends Phaser.Scene {
             if (p.sittingAt === 'picnic_table' && this.teaDate.phase === 'active') {
               return;
             }
-            this.partnerAvatar.walkTo(p.x, p.y, { fromNetwork: true });
+            this.partnerAvatar.walkTo(displayX, displayY, { fromNetwork: true });
             if (p.sittingAt === 'picnic_table') {
               this.partnerAvatar.setSeated(true, true, p.facing ?? 'left');
             }
@@ -3957,10 +3968,8 @@ export class YardScene extends Phaser.Scene {
     this.fishing.petId = pet.petId;
     this.fishing.sessionId = null;
     this.fishing.serverBiteDelayMs = null;
-    this.fishing.awaitingServerSession = Boolean(this.latestSnapshot && !this.latestSnapshot.isDemoMode);
-    if (this.fishing.awaitingServerSession) {
-      engineEvents.emit('fishing:sessionStartRequest', undefined);
-    }
+    // Defer server fishing session (and rod charge consumption!) until pet reaches the dock and actually casts.
+    this.fishing.awaitingServerSession = false;
     engineEvents.emit('fishing:state', { phase: 'walking' });
 
     const dist = Math.hypot(pet.x - FISHING_DOCK.petStandX, pet.y - FISHING_DOCK.petStandY);
@@ -3983,6 +3992,10 @@ export class YardScene extends Phaser.Scene {
 
     this.fishing.phase = 'casting';
     this.fishing.petId = pet.petId;
+    if (!this.latestSnapshot?.isDemoMode && this.fishing.sessionId === null && !this.fishing.awaitingServerSession) {
+      this.fishing.awaitingServerSession = true;
+      engineEvents.emit('fishing:sessionStartRequest', undefined);
+    }
     engineEvents.emit('fishing:state', { phase: 'casting' });
     this.cameras.main.pan(FISHING_DOCK.x - 110, FISHING_DOCK.y - 10, 360, 'Sine.easeOut', true);
 

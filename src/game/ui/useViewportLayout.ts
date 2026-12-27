@@ -39,7 +39,7 @@ function computeLayout(): ViewportLayout {
     isCompactLandscape: isLandscape && height <= 520,
     isCompactPortrait: !isLandscape && width <= 430,
     isShortViewport: height <= 460,
-    isNarrow: width <= 385,
+    isNarrow: width <= 430,
     canLockOrientation: hasOrientationLockApi(),
   };
 }

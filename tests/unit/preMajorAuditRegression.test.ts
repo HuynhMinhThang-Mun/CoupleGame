@@ -214,7 +214,18 @@ describe('Pre-Major Update Stabilization Regression Tests', () => {
     const shop = read('src/components/common/UnifiedFarmShop.tsx');
     expect(world).toContain('formatCountdown(rec.durationSec)');
     expect(world).toContain('formatCountdown(crop.growth_seconds)');
-    expect(shop).toContain('sm:flex-wrap');
+    expect(shop).toContain('flex-nowrap');
+    expect(shop).toContain('overflow-x-auto');
     expect(world).toContain('Đã hết phân bón hữu cơ!');
+
+    // Live QA 2026-12-28 regressions:
+    const viewport = read('src/game/ui/useViewportLayout.ts');
+    expect(viewport).toContain('isNarrow: width <= 430');
+    const store = read('src/stores/useGameStore.ts');
+    expect(store).toContain('PRESENCE_MIN_INTERVAL_MS');
+    expect(store).toContain("event: 'player_pos'");
+    const mig23 = read('supabase/migrations/20261228000023_realtime_replica_identity_full.sql');
+    expect(mig23).toContain('alter table public.diaries replica identity full;');
+    expect(yard).toContain('Defer server fishing session');
   });
 });
