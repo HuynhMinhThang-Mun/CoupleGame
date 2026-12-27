@@ -406,6 +406,15 @@ export const PetsScreen: React.FC = () => {
           {/* Animated Interactive Pet Stage Card */}
           <section
             className={`card-cozy p-5 bg-gradient-to-b ${stageBgClass} relative overflow-hidden transition-colors duration-500`}
+            style={
+              isSleepMode
+                ? {
+                    background: 'linear-gradient(180deg, #2e2652 0%, #3c3366 55%, #241f40 100%)',
+                    color: '#ffffff',
+                    borderColor: '#524482',
+                  }
+                : undefined
+            }
           >
             <div className="flex items-start justify-between relative z-10">
               <div>

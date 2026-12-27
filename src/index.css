@@ -183,37 +183,39 @@
 }
 
 /* ── Storybook Card Surfaces ────────────────────────────────────────────── */
-.card-cozy {
-  background: var(--bg-surface);
-  border: 1.5px solid var(--border-soft);
-  border-radius: 24px;
-  box-shadow: var(--shadow-card);
-}
+@layer components {
+  .card-cozy {
+    background-color: var(--bg-surface);
+    border: 1.5px solid var(--border-soft);
+    border-radius: 24px;
+    box-shadow: var(--shadow-card);
+  }
 
-.card-parchment {
-  background-color: var(--bg-surface);
-  background-image:
-    radial-gradient(circle at top right, rgba(254, 243, 214, 0.55) 0%, transparent 55%),
-    repeating-linear-gradient(
-      0deg,
-      transparent,
-      transparent 23px,
-      rgba(214, 184, 152, 0.14) 24px
-    );
-  border: 1.5px solid var(--border-soft);
-  border-radius: 24px;
-  box-shadow: var(--shadow-card);
-}
+  .card-parchment {
+    background-color: var(--bg-surface);
+    background-image:
+      radial-gradient(circle at top right, rgba(254, 243, 214, 0.55) 0%, transparent 55%),
+      repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 23px,
+        rgba(214, 184, 152, 0.14) 24px
+      );
+    border: 1.5px solid var(--border-soft);
+    border-radius: 24px;
+    box-shadow: var(--shadow-card);
+  }
 
-.dark .card-parchment {
-  background-image:
-    radial-gradient(circle at top right, rgba(78, 56, 40, 0.28) 0%, transparent 55%),
-    repeating-linear-gradient(
-      0deg,
-      transparent,
-      transparent 23px,
-      rgba(255, 240, 224, 0.04) 24px
-    );
+  .dark .card-parchment {
+    background-image:
+      radial-gradient(circle at top right, rgba(78, 56, 40, 0.28) 0%, transparent 55%),
+      repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 23px,
+        rgba(255, 240, 224, 0.04) 24px
+      );
+  }
 }
 
 .tg-inset {

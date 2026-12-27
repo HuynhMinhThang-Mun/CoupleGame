@@ -87,4 +87,11 @@ describe('Production Playtest Must-Fix & Consistency Regressions', () => {
     expect(pets).not.toContain('UTC máy chủ');
     expect(farm).not.toContain('UTC máy chủ');
   });
+
+  it('keeps card-cozy/card-parchment inside @layer components so sleep-mode gradient text stays high contrast in Light Mode', () => {
+    const css = read('src/index.css');
+    expect(css).toContain('@layer components {');
+    const pets = read('src/components/screens/PetsScreen.tsx');
+    expect(pets).toContain('linear-gradient(180deg, #2e2652 0%, #3c3366 55%, #241f40 100%)');
+  });
 });
