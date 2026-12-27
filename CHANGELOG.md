@@ -2,6 +2,34 @@
 
 Mọi thay đổi quan trọng của dự án đều được ghi nhận tại đây.
 
+## [Unreleased] - 2026-12-27 — Storybook UI Overhaul, Phase 2–3 Couple World & Playtest Polish
+
+### Giao diện Storybook Watercolor & xử lý lỗi Playtest (`0dc16af`, `8875fd7`, `c9e5c7c`, `97d74b1`)
+- **Đại tu UI/UX màu nước & giấy da (`StorybookUI.tsx`, `index.css`)**: đồng bộ lại toàn bộ màn đăng nhập/ghép đôi/hướng dẫn cài đặt (`AuthScreen`, `CoupleLinkScreen`, `SetupGuideScreen`), thanh điều hướng/cài đặt (`AppChrome`, `SettingsModal`), các màn `HomeDashboard`, `PetsScreen`, `FarmScreen`, `HouseScreen`, `CoupleScreen` và HUD thế giới 2D (`GameWorldScreen`).
+- **Tối ưu Toast, mobile & thẻ trạng thái**:
+  - Đặt lại vị trí toast trong thế giới 2D, xử lý cắt chữ thẻ trên mobile và hiển thị nút đơn hàng bị khóa rõ ràng (`8875fd7`).
+  - Xử lý nhóm lỗi **Must Fix** từ playtest (`c9e5c7c`): hợp nhất cửa hàng nông trại (`UnifiedFarmShop.tsx`), hoàn thiện chế biến/nút thao tác/toast/năng lượng thú cưng và bổ sung bộ kiểm thử `tests/unit/playtestFixes.test.ts`.
+  - Đưa style nền card vào `@layer components` để gradient chế độ ngủ hiển thị đúng trên light mode (`97d74b1`).
+
+### Thế giới 2D Phase 2: Mobile HUD, Twilight & Tool Station (`7f977f7`, `e6908b9`, `11d94a8`, `c3f96b1`, `afdcb9b`)
+- **Cải thiện chiều sâu & responsive**: nâng cấp mobile HUD, modal, góc khung camera, drag handle, sprite và lớp phủ twilight trong `YardScene`, `HouseScene`, `TerrainGenerator`, `AuthScreen`, `CoupleScreen`, `GameArt` (`7f977f7`).
+- **Sửa lớp phủ twilight (`e6908b9`)**: phủ kín toàn bộ sân vườn bằng `twilightOverlay` và đặt nguồn sáng ấm lên phía trên.
+- **Tương tác trạm công cụ (Tool Station)**:
+  - Cho phép bấm vào trạm công cụ trên ruộng và các chuồng trại để bật/tắt khay công cụ (`11d94a8`).
+  - Tự động tắt công cụ kéo thả (drag-brush) khi đóng khay trạm công cụ (`c3f96b1`).
+  - Ngăn biến dạng sprite (squash distortion) khi bấm liên tục vào trạm công cụ (`afdcb9b`).
+- **Kiểm thử**: bổ sung và cập nhật `tests/unit/phase2DepthHud.test.ts`.
+
+### Trải nghiệm Đôi ta Phase 3: 2D Chibi Avatars (`49f5a96`, `6f31fe1`, `986ce50`, `b30eeef`)
+- **Nhân vật Chibi 2D (`CoupleAvatarEntity.ts`, `coupleAvatarCatalog.ts`)**: bổ sung avatar 2D cho cặp đôi di chuyển trong `YardScene` và `HouseScene`, hiệu ứng tim khi đứng gần (proximity hearts), biểu cảm đồng bộ (synced emotes) và hiệu ứng cặp đôi (duo bursts) (`49f5a96`).
+- **Chuyển đổi điều khiển linh hoạt**: cho phép bật/tắt chọn thú cưng để điều khiển độc lập thú cưng hoặc avatar Chibi (`986ce50`).
+- **Sửa lỗi ổn định**: khởi tạo nameplate trước `redrawCharacter` để khắc phục lỗi crash khi vào `YardScene`/`HouseScene` (`6f31fe1`); giữ nguyên chế độ điều khiển Chibi sau các lần cập nhật `applySnapshot` (`b30eeef`).
+- **Kiểm thử**: bổ sung `tests/unit/phase3CoupleExperience.test.ts`.
+
+### PWA & Báo cáo Kiểm thử Production (`1382529`, `a4f15ac`)
+- **Chống treo do Service Worker cũ (`1382529`)**: thêm boot watchdog trong `index.html`/`src/main.tsx` và header `no-cache` cho `index.html` trong `public/_headers`.
+- **Báo cáo QA Production (`a4f15ac`)**: thêm `reports/PRODUCTION_LIVE_PLAYTEST_REPORT.md` và 61 ảnh chụp kiểm thử trong `reports/screenshots/`.
+
 ## [0.7.4] - 2026-12-26 — Pure 2D Complete Polish & Storybook Art Upgrade
 
 ### Nâng cấp đồ họa thuần 2D (giữ nguyên Phaser 4.3.0, không 2.5D/3D/Isometric)
