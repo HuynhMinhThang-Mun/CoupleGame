@@ -208,7 +208,8 @@ export const YARD_OBJECTS: WorldObjectDef[] = [
     interactOffset: { x: 0, y: 42 },
     shadow: { rx: 58, ry: 16, oy: 0, alpha: 0.18 },
     actions: [
-      { id: 'sit_tea', label: 'Ngồi ngắm vườn', requiresPetMove: true, petAnim: 'sit' },
+      { id: 'invite_tea_date', label: '☕ Rủ người yêu uống trà', requiresPetMove: false },
+      { id: 'sit_tea', label: 'Bé ngồi ngắm vườn', requiresPetMove: true, petAnim: 'sit' },
       { id: 'open_couple', label: 'Góc đôi ta', requiresPetMove: false },
     ],
   },

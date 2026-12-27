@@ -100,7 +100,7 @@ Tất cả tài nguyên đồ họa 2D đều có nền trong suốt RGBA (`PNG`
 - `nature_bush.png` (`93×74`, `14.1 KB`): Xóa pixel rác mép trên và trim sát khung thực.
 
 *Texture môi trường & bóng đổ sinh tại runtime (1 lần duy nhất, WebGL-batched):*
-- `src/game/world/ShadowSystem.ts` — 5 texture bóng đổ mềm hướng `NW → SE` (`tg_shadow_oval`, `tg_shadow_canopy`, `tg_shadow_building`, `tg_shadow_contact`, `tg_shadow_drop`).
+- `src/game/world/ShadowSystem.ts` — 5 texture bóng đổ mềm hướng `NW → SE` (`tg_shadow_oval`, `tg_shadow_canopy`, `tg_shadow_building`, `tg_shadow_contact`, `tg_shadow_drop`) + 1 texture quầng sáng radial gradient mềm `tg_soft_glow` (`256×256`, dùng chung cho đèn lồng, cửa sổ, nhà máy đã xây, đèn phòng khách, mặt trăng hồ sen và hào quang nhân vật vào hoàng hôn/ban đêm).
 - `src/game/world/FarmTextures.ts` — Luống đất cày chi tiết (`tg_plot_dry`, `tg_plot_wet`, `tg_plot_locked`), cánh cổng gỗ bản lề sắt (`tg_gate_leaf_l/r`), bướm/chim/lá sồi (`tg_butterfly`, `tg_songbird`, `tg_leaf_oak`), tán lá tiền cảnh (`tg_fg_bough`).
 - `src/game/core/v07Textures.ts` — Nâng cấp `prop_care_station` tông gỗ/bạt sọc hồng kem viền sepia mảnh.
 - `src/game/world/TerrainGenerator.ts` — Nền cỏ đa tầng FBM, đường đất mềm, sân đá nhà máy, hồ sen hữu cơ & decal kể chuyện môi trường (`tg_yard_terrain_v9`).

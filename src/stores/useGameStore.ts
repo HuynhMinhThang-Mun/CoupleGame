@@ -58,7 +58,14 @@ import type {
 } from '@/types/game';
 import { uiEvents } from '@/game/core/eventBus';
 import { FISH_CATALOG, type RolledCatch } from '@/game/core/catalogV3';
-import type { CoupleEmoteEvent, CoupleEmoteType, RemotePetEvent, RemotePresenceState } from '@/game/core/types';
+import type {
+  CoopActivityEvent,
+  CoupleEmoteEvent,
+  CoupleEmoteType,
+  FacingDir,
+  RemotePetEvent,
+  RemotePresenceState,
+} from '@/game/core/types';
 
 export type SyncStatus = 'idle' | 'syncing' | 'live' | 'offline' | 'error';
 export type ThemeMode = 'system' | 'light' | 'dark';
@@ -129,7 +136,13 @@ interface GameStoreState {
   setDemoMode: (val: boolean) => void;
   broadcastPetMove: (evt: RemotePetEvent) => void;
   broadcastCoupleEmote: (emote: CoupleEmoteType, scene: 'yard' | 'house', x: number, y: number) => void;
-  broadcastPresence: (scene: 'yard' | 'house', x: number, y: number) => void;
+  broadcastCoopActivity: (evt: CoopActivityEvent) => void;
+  broadcastPresence: (
+    scene: 'yard' | 'house',
+    x: number,
+    y: number,
+    meta?: { facing?: FacingDir; isMoving?: boolean; sittingAt?: string | null; seq?: number }
+  ) => void;
   savePetWorldPosition: (petId: string, scene: 'yard' | 'house', x: number, y: number, facing: string, action: string) => Promise<{ ok: boolean; error?: string }>;
   saveDecorationLayout: (room: Decoration['room'], itemId: string, slotIndex: number, x: number, y: number, flipped: boolean, rotation?: number) => Promise<{ ok: boolean; decoration?: Decoration; error?: string }>;
   buyWorldBuilding: (buildingKey: string) => Promise<{ ok: boolean; building?: WorldBuildingRow; error?: string }>;
@@ -318,10 +331,19 @@ function applySnapshotToState(payload: BootstrapPayload) {
 let authUnsubscribe: (() => void) | null = null;
 let themeMqCleanup: (() => void) | null = null;
 let ordersRefreshTimer: ReturnType<typeof setTimeout> | null = null;
-let lastKnownPresence: { scene: 'yard' | 'house'; x: number; y: number } = {
+let lastKnownPresence: {
+  scene: 'yard' | 'house';
+  x: number;
+  y: number;
+  facing?: FacingDir;
+  isMoving?: boolean;
+  sittingAt?: string | null;
+  seq?: number;
+} = {
   scene: 'yard',
   x: 665,
   y: 575,
+  seq: 0,
 };
 let flushingQueue = false;
 
@@ -406,8 +428,23 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     void ch.send({ type: 'broadcast', event: 'couple_emote', payload });
   },
 
-  broadcastPresence: (scene, x, y) => {
-    lastKnownPresence = { scene, x: Math.round(x), y: Math.round(y) };
+  broadcastCoopActivity: (evt) => {
+    const ch = get()._channel;
+    if (!ch || get().demoMode) return;
+    void ch.send({ type: 'broadcast', event: 'coop_activity', payload: evt });
+  },
+
+  broadcastPresence: (scene, x, y, meta) => {
+    const nextSeq = meta?.seq ?? (lastKnownPresence.seq ?? 0) + 1;
+    lastKnownPresence = {
+      scene,
+      x: Math.round(x),
+      y: Math.round(y),
+      facing: meta?.facing ?? lastKnownPresence.facing,
+      isMoving: meta?.isMoving ?? false,
+      sittingAt: meta?.sittingAt !== undefined ? meta.sittingAt : lastKnownPresence.sittingAt ?? null,
+      seq: nextSeq,
+    };
     const ch = get()._channel;
     const u = get().user;
     if (!ch || !u || get().demoMode) return;
@@ -418,6 +455,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       scene: lastKnownPresence.scene,
       x: lastKnownPresence.x,
       y: lastKnownPresence.y,
+      facing: lastKnownPresence.facing,
+      isMoving: lastKnownPresence.isMoving,
+      sittingAt: lastKnownPresence.sittingAt,
+      seq: lastKnownPresence.seq,
       updatedAt: Date.now(),
     } satisfies RemotePresenceState);
   },
@@ -1533,6 +1574,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         if (!payload?.emote || payload.actorId === get().user?.id) return;
         uiEvents.emit('remote:coupleEmote', payload);
       })
+      .on('broadcast', { event: 'coop_activity' }, (msg) => {
+        const payload = msg.payload as CoopActivityEvent | undefined;
+        if (!payload?.sessionId || payload.actorId === get().user?.id) return;
+        uiEvents.emit('remote:coopActivity', payload);
+      })
       .on('presence', { event: 'sync' }, () => {
         const state = channel.presenceState<RemotePresenceState>();
         const myId = get().user?.id;
@@ -1586,7 +1632,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         if (status === 'SUBSCRIBED') {
           set({ syncStatus: 'live' });
           // Immediately announce presence using last known coordinates without resetting cursor!
-          get().broadcastPresence(lastKnownPresence.scene, lastKnownPresence.x, lastKnownPresence.y);
+          get().broadcastPresence(lastKnownPresence.scene, lastKnownPresence.x, lastKnownPresence.y, {
+            facing: lastKnownPresence.facing,
+            isMoving: lastKnownPresence.isMoving,
+            sittingAt: lastKnownPresence.sittingAt,
+          });
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
           set({ syncStatus: isOnline() ? 'error' : 'offline' });
         }

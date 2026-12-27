@@ -84,7 +84,13 @@ import {
   type UnifiedShopTab,
 } from '@/components/common/UnifiedFarmShop';
 import type { AnimalSpecies, OrderItem } from '@/types/game';
-import type { FarmToolMode, InteractionWheelState, WorldSnapshotForEngine, CoupleEmoteType } from '@/game/core/types';
+import type {
+  CoupleEmoteType,
+  FarmToolMode,
+  InteractionWheelState,
+  WorldSnapshotForEngine,
+  WorldTimePhase,
+} from '@/game/core/types';
 import { COUPLE_EMOTE_META } from '@/game/avatars/coupleAvatarCatalog';
 import { useGameStore } from '@/stores/useGameStore';
 import { soundEngine } from '@/game/audio/SoundEngine';
@@ -132,6 +138,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const partnerOnline = useGameStore((s) => s.partnerOnline);
   const broadcastPresence = useGameStore((s) => s.broadcastPresence);
   const broadcastCoupleEmote = useGameStore((s) => s.broadcastCoupleEmote);
+  const broadcastCoopActivity = useGameStore((s) => s.broadcastCoopActivity);
   const orders = useGameStore((s) => s.orders);
   const inventories = useGameStore((s) => s.inventories);
   const decorations = useGameStore((s) => s.decorations);
@@ -268,6 +275,20 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const [showShopModal, setShowShopModal] = useState(false);
   const [showStorageModal, setShowStorageModal] = useState(false);
   const [showEmoteBar, setShowEmoteBar] = useState(false);
+  const [worldTime, setWorldTime] = useState<{ phase: WorldTimePhase; labelVi: string; emoji: string }>({
+    phase: 'day',
+    labelVi: 'Ban ngày',
+    emoji: '☀️',
+  });
+  const [teaDate, setTeaDate] = useState<{
+    phase: 'idle' | 'inviting' | 'invited' | 'active' | 'completed';
+    partnerName: string;
+    remainingSec: number;
+  }>({
+    phase: 'idle',
+    partnerName: '',
+    remainingSec: 0,
+  });
   const [stationTray, setStationTray] = useState<{ kind: 'farm' | 'pen'; penId?: PenId } | null>(null);
   const prevStationTrayRef = useRef<{ kind: 'farm' | 'pen'; penId?: PenId } | null>(null);
   const farmToolRef = useRef<FarmToolMode>(farmTool);
@@ -761,12 +782,25 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       }),
       engineEvents.on('storage:open', () => setShowStorageModal(true)),
       engineEvents.on('coop:open', () => setShowCoopModal(true)),
-      engineEvents.on('presence:update', ({ scene, x, y }) => {
+      engineEvents.on('presence:update', ({ scene, x, y, facing, isMoving, sittingAt, seq }) => {
         lastPresenceRef.current = { scene, x, y };
-        if (!demoOnly) broadcastPresence(scene, x, y);
+        if (!demoOnly) broadcastPresence(scene, x, y, { facing, isMoving, sittingAt, seq });
       }),
       engineEvents.on('couple:emoteLocal', (evt) => {
         if (!demoOnly) broadcastCoupleEmote(evt.emote, evt.scene, evt.x, evt.y);
+      }),
+      engineEvents.on('coop:activityLocal', (evt) => {
+        if (!demoOnly) broadcastCoopActivity(evt);
+      }),
+      engineEvents.on('coop:activityState', (st) => {
+        setTeaDate({
+          phase: st.phase,
+          partnerName: st.partnerName,
+          remainingSec: st.remainingSec,
+        });
+      }),
+      engineEvents.on('world:timeChanged', (wt) => {
+        setWorldTime({ phase: wt.phase, labelVi: wt.labelVi, emoji: wt.emoji });
       }),
       engineEvents.on('couple:duoBurst', ({ emote, partnerName }) => {
         const meta = COUPLE_EMOTE_META[emote];
@@ -1600,6 +1634,8 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       if (!demoOnly) setActiveTab('couple');
     } else if (actionId === 'feed_animals') {
       notify('success', 'Hãy chạm trực tiếp vào gà/bò/cừu trong chuồng để thu hoạch nhé!');
+    } else if (actionId === 'invite_tea_date') {
+      uiEvents.emit('coop:startTeaDate', undefined);
     } else if (actionId === 'sit_tea') {
       uiEvents.emit('pet:command', { petId: pid, command: 'pet' });
     }
@@ -2170,6 +2206,24 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                     {isCompactLandscape || isTwoRowPortraitTop ? '💞 Đôi' : '💞 Kỷ niệm đôi'}
                   </button>
                 )}
+                <span
+                  data-testid="world-time-badge"
+                  title={`Thời gian trong vườn: ${worldTime.labelVi}`}
+                  className={`shrink-0 inline-flex items-center gap-1 ${
+                    isCompactLandscape ? 'min-h-[30px] px-2' : 'min-h-[32px] px-2.5'
+                  } rounded-full border text-[10.5px] font-extrabold shadow-sm backdrop-blur whitespace-nowrap ${
+                    worldTime.phase === 'night'
+                      ? 'bg-[#21264a]/90 border-[#56609c] text-[#f5f0ff]'
+                      : worldTime.phase === 'sunset'
+                        ? 'bg-[#fff0e0]/95 border-[#eab07e] text-[#8a451a]'
+                        : worldTime.phase === 'morning'
+                          ? 'bg-[#fff6eb]/95 border-[#efd0b0] text-[#7a4f2b]'
+                          : 'bg-[var(--bg-glass)] border-[var(--border-soft)] text-[var(--text-primary)]'
+                  }`}
+                >
+                  <span>{worldTime.emoji}</span>
+                  {!isCompactLandscape && !viewport.isNarrow && <span>{worldTime.labelVi}</span>}
+                </span>
                 {showDebugFps && fpsInfo && !isCompactLandscape && (
                   <span className="hidden md:inline-flex shrink-0 px-2 py-1 rounded-full bg-[#2a2026]/65 text-white text-[10px] font-bold">
                     {fpsInfo.fps} FPS • {fpsInfo.renderer}
@@ -2397,6 +2451,66 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
             </div>
           )}
 
+          {activeScene === 'yard' && teaDate.phase !== 'idle' && (
+            <div className="flex justify-center pointer-events-none">
+              <div
+                {...stopCanvasEvent}
+                data-testid="coop-tea-banner"
+                className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 px-3.5 py-2 rounded-2xl bg-[var(--bg-glass)] border-2 border-[#f29eb6] shadow-[var(--shadow-float)] backdrop-blur-md anim-pop max-w-full"
+              >
+                {teaDate.phase === 'inviting' && (
+                  <>
+                    <span className="text-[11px] sm:text-xs font-extrabold text-[var(--accent-pink)]">
+                      ☕ Đang chờ {teaDate.partnerName || 'người yêu'} ghé bàn trà đôi...
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => uiEvents.emit('coop:leaveTeaDate', undefined)}
+                      className="px-2.5 py-1 rounded-xl bg-[#f3e6ea] text-[11px] font-bold text-[#6e4a56]"
+                    >
+                      Hủy
+                    </button>
+                  </>
+                )}
+                {teaDate.phase === 'invited' && (
+                  <>
+                    <span className="text-[11px] sm:text-xs font-extrabold text-[var(--accent-pink)]">
+                      ☕ {teaDate.partnerName || 'Người yêu'} mời bạn ngồi uống trà đôi!
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => uiEvents.emit('coop:respondTeaDate', { accept: true })}
+                      className="px-3 py-1 rounded-xl bg-[var(--accent-pink)] text-white text-[11px] font-extrabold"
+                    >
+                      Tham gia
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => uiEvents.emit('coop:respondTeaDate', { accept: false })}
+                      className="px-2.5 py-1 rounded-xl bg-[#f3e6ea] text-[11px] font-bold text-[#6e4a56]"
+                    >
+                      Để sau
+                    </button>
+                  </>
+                )}
+                {teaDate.phase === 'active' && (
+                  <>
+                    <span className="text-[11px] sm:text-xs font-extrabold text-[var(--accent-pink)] tabular-nums">
+                      ☕ Đang thưởng trà cùng {teaDate.partnerName || 'người yêu'} • {teaDate.remainingSec}s
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => uiEvents.emit('coop:leaveTeaDate', undefined)}
+                      className="px-2.5 py-1 rounded-xl bg-[#f3e6ea] text-[11px] font-bold text-[#6e4a56]"
+                    >
+                      Rời bàn
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
           {(fishingPhase === 'walking' || fishingPhase === 'casting' || fishingPhase === 'waiting' || fishingPhase === 'bite' || fishingPhase === 'reeling') && (
             <div className="flex justify-center pointer-events-none">
               <div
@@ -2597,6 +2711,19 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                     </button>
                   );
                 })}
+                {activeScene === 'yard' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      uiEvents.emit('coop:startTeaDate', undefined);
+                      setShowEmoteBar(false);
+                    }}
+                    className="shrink-0 px-2.5 py-1.5 rounded-xl bg-[var(--bg-surface-blush)] border-2 border-[#e8bcc9] text-[var(--accent-pink)] font-extrabold text-[11px] flex items-center gap-1 whitespace-nowrap"
+                  >
+                    <span className="text-sm">☕</span>
+                    <span>Mời trà</span>
+                  </button>
+                )}
               </div>
             )}
 

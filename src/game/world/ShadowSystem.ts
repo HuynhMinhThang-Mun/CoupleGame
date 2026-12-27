@@ -122,6 +122,25 @@ export function registerShadowTextures(scene: Phaser.Scene): void {
       tex.refresh();
     }
   }
+
+  // 6. Soft watercolor radial glow texture (ZERO hard circular edges — used for lamps, windows, lanterns, moonlight & avatar halos!)
+  if (!scene.textures.exists('tg_soft_glow')) {
+    const tex = scene.textures.createCanvas('tg_soft_glow', 256, 256);
+    if (tex) {
+      const ctx = tex.context;
+      const g = ctx.createRadialGradient(128, 128, 4, 128, 128, 126);
+      g.addColorStop(0, 'rgba(255, 255, 255, 1.0)');
+      g.addColorStop(0.22, 'rgba(255, 250, 232, 0.68)');
+      g.addColorStop(0.5, 'rgba(255, 238, 200, 0.26)');
+      g.addColorStop(0.78, 'rgba(255, 224, 170, 0.06)');
+      g.addColorStop(1, 'rgba(255, 224, 170, 0.0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(128, 128, 126, 0, Math.PI * 2);
+      ctx.fill();
+      tex.refresh();
+    }
+  }
 }
 
 export function getShadowTextureKey(kind: ShadowKind): string {

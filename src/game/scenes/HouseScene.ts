@@ -1,11 +1,13 @@
 import Phaser from 'phaser';
 import { engineEvents, getLatestWorldSnapshot, setLatestWorldSnapshot, uiEvents } from '../core/eventBus';
 import type {
+  CoupleEmoteType,
   PetAnimState,
   RemotePetEvent,
   RemotePresenceState,
   WorldObjectDef,
   WorldSnapshotForEngine,
+  WorldTimePhase,
 } from '../core/types';
 import {
   HOUSE_DB_ITEM_MAP,
@@ -16,8 +18,9 @@ import {
 import { NavigationGrid, type WorldCollider } from '../pathfinding/NavigationGrid';
 import { PetEntity } from '../pets/PetEntity';
 import { CoupleAvatarEntity, COUPLE_EMOTE_META } from '../avatars/CoupleAvatarEntity';
-import type { CoupleEmoteType } from '../core/types';
 import { buildHouseInteriorTexture } from '../world/TerrainGenerator';
+import { registerShadowTextures } from '../world/ShadowSystem';
+import { computeWorldLighting, readInitialWorldTimeOverride, setWorldTimeOverride } from '../world/WorldTimeCycle';
 import { soundEngine } from '../audio/SoundEngine';
 import { computeDisplayPetStats } from '@/lib/serverTime';
 import { PET_PLAY_MIN_ENERGY } from '../core/economyConfig';
@@ -60,8 +63,14 @@ export class HouseScene extends Phaser.Scene {
   private isDraggingFurniture = false;
   private lampWarm = true;
   private warmOverlay: Phaser.GameObjects.Rectangle | null = null;
+  private windowTintOverlay: Phaser.GameObjects.Graphics | null = null;
+  private lampGlowHalo: Phaser.GameObjects.Image | null = null;
   private floorGridGfx: Phaser.GameObjects.Graphics | null = null;
-  private isDarkTheme = false;
+  private lastWorldPhase: WorldTimePhase | null = null;
+  private worldTimeRefreshTimer = 0;
+  private kitchenSteamTimer = 0;
+  private lastPresenceEmitAt = 0;
+  private presenceSeq = 0;
   private myAvatar: CoupleAvatarEntity | null = null;
   private partnerAvatar: CoupleAvatarEntity | null = null;
   private proximityHeartGfx: Phaser.GameObjects.Graphics | null = null;
@@ -104,7 +113,8 @@ export class HouseScene extends Phaser.Scene {
 
     this.navGrid = new NavigationGrid(HOUSE_WIDTH, HOUSE_HEIGHT, 28);
 
-    // 1. Cozy interior walls & honey-oak floor
+    // 1. Cozy interior walls & honey-oak floor + soft radial glow texture
+    registerShadowTextures(this);
     const bgKey = buildHouseInteriorTexture(this);
     this.add.image(0, 0, bgKey).setOrigin(0, 0).setDepth(-100);
 
@@ -112,11 +122,25 @@ export class HouseScene extends Phaser.Scene {
     this.floorGridGfx = this.add.graphics().setDepth(-80).setVisible(false);
     this.drawFloorGrid();
 
-    // Ambient warm lamp lighting / twilight layer
-    this.isDarkTheme = typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+    // Ambient dynamic lighting layer driven by synchronized WorldTimeCycle (decoupled from UI Dark Mode!)
+    const urlTimeOverride = readInitialWorldTimeOverride();
+    if (urlTimeOverride) {
+      setWorldTimeOverride(urlTimeOverride);
+    }
+    const initLight = computeWorldLighting();
+    this.lastWorldPhase = null;
     this.warmOverlay = this.add
-      .rectangle(HOUSE_WIDTH / 2, HOUSE_HEIGHT / 2, HOUSE_WIDTH, HOUSE_HEIGHT, 0x1e162e, this.isDarkTheme ? 0.16 : 0)
+      .rectangle(HOUSE_WIDTH / 2, HOUSE_HEIGHT / 2, HOUSE_WIDTH, HOUSE_HEIGHT, initLight.ambientColor, initLight.ambientAlpha * 0.6)
       .setDepth(1500);
+    this.windowTintOverlay = this.add.graphics().setDepth(-85).setBlendMode(Phaser.BlendModes.ADD);
+    this.lampGlowHalo = this.add
+      .image(165, 385, 'tg_soft_glow')
+      .setDisplaySize(320, 320)
+      .setTint(0xffcf70)
+      .setDepth(1505)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setAlpha(0)
+      .setVisible(false);
 
     // 2. Spawn interactive furniture (clone defs so we never mutate shared module constants!)
     for (const rawDef of HOUSE_DEFAULT_FURNITURE) {
@@ -153,7 +177,7 @@ export class HouseScene extends Phaser.Scene {
     this.lastViewportSize = { width: this.scale.width, height: this.scale.height };
     cam.fadeIn(320, 255, 248, 242);
 
-    // 5. Charming Chibi Couple Avatars inside the House
+    // 5. Charming Chibi Couple Avatars inside the House (A* pathfinding enabled!)
     const snap = this.latestSnapshot;
     this.myAvatar = new CoupleAvatarEntity(this, {
       x: 470,
@@ -161,6 +185,7 @@ export class HouseScene extends Phaser.Scene {
       avatarKey: snap?.avatarKey ?? 'bunny_peach',
       displayName: snap?.displayName || 'Bạn',
       isPartner: false,
+      navGrid: this.navGrid,
       onTap: () => {
         soundEngine.unlock();
         this.triggerLocalEmote('wave');
@@ -172,12 +197,14 @@ export class HouseScene extends Phaser.Scene {
       avatarKey: snap?.partnerAvatarKey ?? 'bear_honey',
       displayName: snap?.partnerName || 'Người yêu',
       isPartner: true,
+      navGrid: this.navGrid,
       onTap: () => {
         soundEngine.unlock();
         this.triggerLocalEmote('hug');
       },
     });
     this.partnerAvatar.setVisible(Boolean(snap?.isDemoMode));
+    this.applyHouseLighting(true);
     this.proximityHeartGfx = this.add.graphics().setDepth(1480);
     this.proximityHeartIcon = this.add
       .text(0, 0, '💞', { fontSize: '18px' })
@@ -578,6 +605,69 @@ export class HouseScene extends Phaser.Scene {
       }
     }
     this.navGrid.rebuild(cols, 10, 0);
+    this.myAvatar?.setNavGrid(this.navGrid);
+    this.partnerAvatar?.setNavGrid(this.navGrid);
+    this.syncLampHaloPosition();
+  }
+
+  private syncLampHaloPosition(): void {
+    const lamp = this.furnVisuals.get('furn_lamp');
+    if (lamp && this.lampGlowHalo) {
+      this.lampGlowHalo.setPosition(lamp.def.x, lamp.def.y - 60);
+    }
+  }
+
+  private applyHouseLighting(forceEmit = false): void {
+    const light = computeWorldLighting();
+    const lampOffDim = this.lampWarm ? 0 : 0.28;
+    const baseAmbient = this.lampWarm ? light.ambientAlpha * 0.48 : Math.max(light.ambientAlpha * 0.72, 0.24);
+    if (this.warmOverlay) {
+      this.warmOverlay.setFillStyle(
+        this.lampWarm ? light.ambientColor : 0x1a142d,
+        Math.min(0.42, baseAmbient + lampOffDim * 0.35)
+      );
+    }
+    if (this.windowTintOverlay) {
+      this.windowTintOverlay.clear();
+      if (light.windowAlpha > 0.02) {
+        this.windowTintOverlay.fillStyle(light.windowColor, light.windowAlpha);
+        // Twin window diagonal light shafts across honey-oak floor
+        this.windowTintOverlay.beginPath();
+        this.windowTintOverlay.moveTo(270, 195);
+        this.windowTintOverlay.lineTo(395, 195);
+        this.windowTintOverlay.lineTo(485, 360);
+        this.windowTintOverlay.lineTo(335, 360);
+        this.windowTintOverlay.closePath();
+        this.windowTintOverlay.fillPath();
+
+        this.windowTintOverlay.beginPath();
+        this.windowTintOverlay.moveTo(640, 195);
+        this.windowTintOverlay.lineTo(765, 195);
+        this.windowTintOverlay.lineTo(845, 360);
+        this.windowTintOverlay.lineTo(695, 360);
+        this.windowTintOverlay.closePath();
+        this.windowTintOverlay.fillPath();
+      }
+    }
+    this.syncLampHaloPosition();
+    if (this.lampGlowHalo) {
+      const glowStrength = this.lampWarm ? Math.max(0.14, light.warmLightIntensity * 0.56) : 0;
+      this.lampGlowHalo.setVisible(glowStrength > 0.01);
+      if (glowStrength > 0.01) this.lampGlowHalo.setAlpha(glowStrength);
+    }
+    const avGlow = this.lampWarm ? light.warmLightIntensity * 0.14 : 0.1;
+    this.myAvatar?.setNightGlow(avGlow);
+    this.partnerAvatar?.setNightGlow(avGlow);
+
+    if (forceEmit || this.lastWorldPhase !== light.phase) {
+      this.lastWorldPhase = light.phase;
+      engineEvents.emit('world:timeChanged', {
+        phase: light.phase,
+        labelVi: light.labelVi,
+        emoji: light.emoji,
+        progress: light.progress,
+      });
+    }
   }
 
   private isPointerOverHud(pointer: Phaser.Input.Pointer): boolean {
@@ -659,7 +749,20 @@ export class HouseScene extends Phaser.Scene {
           const ax = Phaser.Math.Clamp(worldPt.x, HOUSE_FURNITURE_BOUNDS.minX, HOUSE_FURNITURE_BOUNDS.maxX);
           const ay = Phaser.Math.Clamp(worldPt.y, HOUSE_FURNITURE_BOUNDS.minY, HOUSE_FURNITURE_BOUNDS.maxY);
           this.myAvatar.walkTo(ax, ay);
-          engineEvents.emit('presence:update', { scene: 'house', x: Math.round(ax), y: Math.round(ay) });
+          const dest = this.myAvatar.getDestination() ?? { x: ax, y: ay };
+          const nowTs = Date.now();
+          if (nowTs - this.lastPresenceEmitAt > 450) {
+            this.lastPresenceEmitAt = nowTs;
+            engineEvents.emit('presence:update', {
+              scene: 'house',
+              x: Math.round(dest.x),
+              y: Math.round(dest.y),
+              facing: this.myAvatar.getFacing(),
+              isMoving: true,
+              sittingAt: null,
+              seq: ++this.presenceSeq,
+            });
+          }
         }
       }
     );
@@ -710,16 +813,13 @@ export class HouseScene extends Phaser.Scene {
             : 'Đã khóa bố cục phòng.',
         });
       }),
-      uiEvents.on('settings:theme', ({ dark }) => {
-        this.isDarkTheme = dark;
-        if (this.warmOverlay) {
-          this.tweens.add({
-            targets: this.warmOverlay,
-            fillAlpha: dark ? 0.2 : 0,
-            duration: 380,
-            ease: 'Sine.easeOut',
-          });
-        }
+      uiEvents.on('settings:theme', () => {
+        // Interior ambient light follows synchronized WorldTimeCycle + lamp toggle, NOT UI Dark Mode!
+        this.applyHouseLighting(false);
+      }),
+      uiEvents.on('world:setTimeOverride', ({ phase }) => {
+        setWorldTimeOverride(phase);
+        this.applyHouseLighting(true);
       }),
       uiEvents.on('house:transformSelected', ({ flip, rotateDelta, reset }) => {
         if (!this.editMode || !this.selectedFurnId) return;
@@ -809,12 +909,14 @@ export class HouseScene extends Phaser.Scene {
         if (p) {
           this.partnerAvatar.setProfile(p.displayName || 'Người yêu', p.avatarKey);
           if (!this.partnerAvatar.visible) {
-            this.partnerAvatar.setVisible(true).walkTo(p.x, p.y, true);
-          } else {
-            this.partnerAvatar.walkTo(p.x, p.y);
+            this.partnerAvatar.resetRemoteSequence();
+            this.partnerAvatar.setVisible(true).walkTo(p.x, p.y, { instant: true });
+          } else if (this.partnerAvatar.acceptRemotePacket(p.seq, p.updatedAt)) {
+            this.partnerAvatar.walkTo(p.x, p.y, { fromNetwork: true });
           }
         } else if (!this.latestSnapshot?.isDemoMode) {
           this.partnerAvatar.setVisible(false);
+          this.partnerAvatar.resetRemoteSequence();
         }
       }),
       uiEvents.on('couple:sendEmote', ({ emote }) => {
@@ -1069,11 +1171,8 @@ export class HouseScene extends Phaser.Scene {
     if (!act) return;
     if (act.id === 'toggle_lamp') {
       this.lampWarm = !this.lampWarm;
-      this.tweens.add({
-        targets: this.warmOverlay,
-        fillAlpha: this.lampWarm ? 0 : 0.34,
-        duration: 300,
-      });
+      soundEngine.playTap();
+      this.applyHouseLighting(false);
       return;
     }
     if (act.id === 'open_style') {
@@ -1307,6 +1406,34 @@ export class HouseScene extends Phaser.Scene {
         }
       } else {
         this.proximityHeartIcon.setVisible(false);
+      }
+    }
+
+    // Periodic WorldTimeCycle interior light refresh & gentle kitchen steam
+    this.worldTimeRefreshTimer += delta;
+    if (this.worldTimeRefreshTimer >= 500) {
+      this.worldTimeRefreshTimer = 0;
+      this.applyHouseLighting(false);
+    }
+    this.kitchenSteamTimer += delta;
+    if (this.kitchenSteamTimer >= 2600) {
+      this.kitchenSteamTimer = 0;
+      const kitchen = this.furnVisuals.get('furn_kitchen');
+      if (kitchen) {
+        const puff = this.add
+          .text(kitchen.def.x - 8 + (Math.random() - 0.5) * 18, kitchen.def.y - 54, '☁️', { fontSize: '10px' })
+          .setOrigin(0.5, 0.5)
+          .setAlpha(0.45)
+          .setDepth(kitchen.def.y + 40);
+        this.tweens.add({
+          targets: puff,
+          y: puff.y - 26,
+          alpha: 0,
+          scale: 1.25,
+          duration: 1400,
+          ease: 'Sine.easeOut',
+          onComplete: () => puff.destroy(),
+        });
       }
     }
 

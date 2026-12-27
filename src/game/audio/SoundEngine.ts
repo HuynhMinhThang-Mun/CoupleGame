@@ -156,6 +156,25 @@ class SoundEngine {
     this.tone(659.25, 783.99, 0.16, 0.07, 'sine', 0.3);
     this.tone(783.99, 1046.5, 0.22, 0.08, 'sine', 0.42);
   }
+
+  playTeaChime(): void {
+    // Warm cozy ceramic cup clink + gentle harp harmonic
+    this.tone(659.25, 659.25, 0.18, 0.045, 'sine', 0);
+    this.tone(987.77, 987.77, 0.26, 0.035, 'triangle', 0.09);
+  }
+
+  playWorldPhaseCue(phase: 'morning' | 'day' | 'sunset' | 'night'): void {
+    if (phase === 'night') {
+      this.tone(440, 392, 0.45, 0.025, 'sine', 0);
+      this.tone(329.63, 293.66, 0.55, 0.022, 'sine', 0.2);
+    } else if (phase === 'sunset') {
+      this.tone(523.25, 493.88, 0.38, 0.025, 'sine', 0);
+      this.tone(392, 392, 0.48, 0.022, 'sine', 0.18);
+    } else if (phase === 'morning') {
+      this.tone(523.25, 659.25, 0.28, 0.028, 'sine', 0);
+      this.tone(783.99, 783.99, 0.34, 0.022, 'sine', 0.14);
+    }
+  }
 }
 
 export const soundEngine = new SoundEngine();

@@ -19,7 +19,7 @@ test.describe('Together Garden Gameplay Stabilization Scenarios', () => {
     });
 
     await page.goto('/');
-    await page.getByRole('button', { name: /Chơi thử|Demo|2D/i }).first().click();
+    await page.getByRole('button', { name: /Dạo thử|Chơi thử|Demo|2D/i }).first().click();
     const canvas = page.locator('canvas');
     await expect(canvas).toBeVisible({ timeout: 15000 });
     await page.waitForTimeout(1200);

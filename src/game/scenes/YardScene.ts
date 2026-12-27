@@ -1,12 +1,15 @@
 import Phaser from 'phaser';
 import { engineEvents, getLatestWorldSnapshot, setLatestWorldSnapshot, uiEvents } from '../core/eventBus';
 import type {
+  CoopActivityEvent,
+  CoupleEmoteType,
   FarmToolMode,
   PetAnimState,
   RemotePetEvent,
   RemotePresenceState,
   WorldObjectDef,
   WorldSnapshotForEngine,
+  WorldTimePhase,
 } from '../core/types';
 import {
   DELIVERY_TRUCK_SPOT,
@@ -46,10 +49,14 @@ import {
 import { NavigationGrid, type WorldCollider } from '../pathfinding/NavigationGrid';
 import { PetEntity } from '../pets/PetEntity';
 import { CoupleAvatarEntity, COUPLE_EMOTE_META } from '../avatars/CoupleAvatarEntity';
-import type { CoupleEmoteType } from '../core/types';
 import { buildYardTerrainTexture } from '../world/TerrainGenerator';
 import { createDirectionalShadow, registerShadowTextures } from '../world/ShadowSystem';
 import { registerEnvironmentTextures } from '../world/FarmTextures';
+import {
+  computeWorldLighting,
+  readInitialWorldTimeOverride,
+  setWorldTimeOverride,
+} from '../world/WorldTimeCycle';
 import { soundEngine } from '../audio/SoundEngine';
 import { computeDisplayPetStats, formatCountdown, getRemainingSeconds } from '@/lib/serverTime';
 import { resolvePetSpawnPosition } from '../core/worldPersistence';
@@ -193,8 +200,47 @@ export class YardScene extends Phaser.Scene {
   private lastLocalEmoteAt = 0;
   private lastPartnerEmoteAt = 0;
   private twilightOverlay: Phaser.GameObjects.Rectangle | null = null;
-  private twilightGlows: Phaser.GameObjects.Arc[] = [];
+  private twilightGlows: Phaser.GameObjects.Image[] = [];
+  private buildingGlows: Phaser.GameObjects.Image[] = [];
+  private nightFireflies: Array<{
+    sprite: Phaser.GameObjects.Arc;
+    homeX: number;
+    homeY: number;
+    rx: number;
+    ry: number;
+    speed: number;
+    phase: number;
+  }> = [];
+  private nightStars: Array<{ sprite: Phaser.GameObjects.Arc; phase: number; speed: number }> = [];
+  private pondMoonGlow: Phaser.GameObjects.Image | null = null;
+  private lastWorldPhase: WorldTimePhase | null = null;
+  private worldTimeRefreshTimer = 0;
   private lastPresenceEmitAt = 0;
+  private presenceSeq = 0;
+  private lastFloraRustleAt = new Map<string, number>();
+  private teaDate: {
+    phase: 'idle' | 'inviting' | 'invited' | 'active' | 'completed';
+    sessionId: string | null;
+    isHost: boolean;
+    remainingSec: number;
+    steamTimer: number;
+    inviteTimeoutMs: number;
+    auraRing: Phaser.GameObjects.Ellipse | null;
+    partnerReplyTimer: Phaser.Time.TimerEvent | null;
+    countdownAccumMs: number;
+    seenSessionIds: Set<string>;
+  } = {
+    phase: 'idle',
+    sessionId: null,
+    isHost: false,
+    remainingSec: 0,
+    steamTimer: 0,
+    inviteTimeoutMs: 0,
+    auraRing: null,
+    partnerReplyTimer: null,
+    countdownAccumMs: 0,
+    seenSessionIds: new Set<string>(),
+  };
   private lastCheckpointSigs = new Map<string, string>();
   private ambientMoteTimer = 0;
   private rippleGraphics: Phaser.GameObjects.Graphics | null = null;
@@ -341,16 +387,23 @@ export class YardScene extends Phaser.Scene {
       cam.fadeIn(320, 255, 248, 242);
     }
 
-    // 8b. Cozy twilight atmosphere layer (world-space covering full yard — zero seam at any zoom!)
-    const isDark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+    // 8b. Dynamic synchronized Day/Night atmosphere layer (decoupled from UI Dark Mode!)
+    const urlTimeOverride = readInitialWorldTimeOverride();
+    if (urlTimeOverride) {
+      setWorldTimeOverride(urlTimeOverride);
+    }
+    const initLighting = computeWorldLighting();
+    this.lastWorldPhase = null;
     this.twilightOverlay = this.add
-      .rectangle(0, 0, YARD_WIDTH, YARD_HEIGHT, 0x1e2144, isDark ? 0.24 : 0)
+      .rectangle(0, 0, YARD_WIDTH, YARD_HEIGHT, initLighting.ambientColor, initLighting.ambientAlpha)
       .setOrigin(0, 0)
       .setDepth(1920);
-    this.buildTwilightGlows(isDark);
+    this.buildTwilightGlows(initLighting.warmLightIntensity > 0.02);
+    this.buildNightLifeAndPondMoon();
 
-    // 9. Chibi Couple Avatars (you + partner) with proximity glow & subtle brush cursor
+    // 9. Chibi Couple Avatars (you + partner) with A* navGrid, proximity glow & subtle brush cursor
     this.buildCoupleAvatars();
+    this.applyWorldLighting(true);
     this.brushCursor = this.add
       .circle(0, 0, 22, 0xf27c9c, 0.16)
       .setStrokeStyle(2.5, 0xe55e82, 0.85)
@@ -422,25 +475,222 @@ export class YardScene extends Phaser.Scene {
   }
 
   private buildTwilightGlows(visible: boolean): void {
+    for (const g of this.twilightGlows) g.destroy();
     this.twilightGlows = [];
-    // Soft warm pools of light around cottage, heart fountain, bath & main gate
-    const glowSpots: ReadonlyArray<[number, number, number, number]> = [
-      [588, 392, 165, 0xffd27d], // cottage windows & porch
-      [960, 818, 125, 0xffcfe0], // heart fountain glow
-      [1216, 725, 92, 0xffdf99], // feed mill lantern
-      [1440, 725, 96, 0xffcfa0], // bakery warm oven glow
-      [1632, 725, 92, 0xfff0c4], // dairy glow
-      [1824, 725, 92, 0xffcfe0], // jam workshop glow
-      [960, 1480, 110, 0xffe09c], // main gate lanterns
+    // Soft radial-gradient warm light pools on accurate 2560x1760 anchors (ZERO hard edges!)
+    const glowSpots: ReadonlyArray<[number, number, number, number, number]> = [
+      [626, 365, 250, 0xffc864, 0.56], // cottage left window & porch
+      [754, 365, 250, 0xffc864, 0.56], // cottage right window
+      [690, 405, 340, 0xffbe5c, 0.44], // cottage front porch hearth
+      [775, 678, 225, 0xffd998, 0.46], // outdoor tea table glow
+      [1085, 345, 165, 0xffe4a0, 0.34], // wishing well lantern
+      [1110, 1055, 270, 0xffd890, 0.48], // market stall warm lights
+      [815, 1050, 210, 0xffe09c, 0.42], // order board lantern
+      [245, 455, 195, 0xffe2b4, 0.36], // warm pet bath spa glow
+      [842, 1396, 225, 0xffcf6a, 0.6], // left main gate lantern
+      [1078, 1396, 225, 0xffcf6a, 0.6], // right main gate lantern
     ];
-    for (const [gx, gy, r, col] of glowSpots) {
+    for (const [gx, gy, size, col, maxAlpha] of glowSpots) {
       const halo = this.add
-        .circle(gx, gy, r, col, 0.16)
+        .image(gx, gy, 'tg_soft_glow')
+        .setDisplaySize(size, size)
+        .setTint(col)
         .setDepth(1925)
         .setBlendMode(Phaser.BlendModes.ADD)
-        .setAlpha(visible ? 0.22 : 0)
+        .setAlpha(visible ? maxAlpha : 0)
         .setVisible(visible);
+      halo.setData('__maxAlpha', maxAlpha);
       this.twilightGlows.push(halo);
+    }
+  }
+
+  private rebuildDynamicBuildingGlows(): void {
+    for (const g of this.buildingGlows) g.destroy();
+    this.buildingGlows = [];
+    for (const bv of this.buildingVisuals.values()) {
+      if (bv.item.status !== 'placed') continue;
+      let color = 0xffd894;
+      let size = 210;
+      let maxAlpha = 0.48;
+      let oy = -52;
+      if (bv.item.category === 'factory') {
+        const st = this.latestSnapshot?.factories?.find((f) => f.id === bv.item.buildingKey);
+        if (!st?.isBuilt) continue; // Only glow built/active workshops!
+        if (bv.item.buildingKey === 'bakery') {
+          color = 0xffb866;
+          size = 240;
+          maxAlpha = 0.56;
+        } else if (bv.item.buildingKey === 'jam_workshop') {
+          color = 0xffc0d6;
+          size = 220;
+          maxAlpha = 0.48;
+        } else if (bv.item.buildingKey === 'dairy') {
+          color = 0xfff0b8;
+          size = 220;
+          maxAlpha = 0.44;
+        } else {
+          color = 0xffda88;
+          size = 220;
+          maxAlpha = 0.48;
+        }
+      } else if (bv.item.buildingKey === 'deco_lantern_garden') {
+        color = 0xffcf6a;
+        size = 200;
+        maxAlpha = 0.6;
+        oy = -62;
+      } else if (bv.item.buildingKey === 'deco_fountain') {
+        color = 0xffc8dc;
+        size = 225;
+        maxAlpha = 0.42;
+        oy = -28;
+      } else if (bv.item.buildingKey === 'deco_arch_flower') {
+        color = 0xffd8e8;
+        size = 190;
+        maxAlpha = 0.34;
+        oy = -56;
+      } else {
+        continue;
+      }
+      const halo = this.add
+        .image(bv.item.worldX, bv.item.worldY + oy, 'tg_soft_glow')
+        .setDisplaySize(size, size)
+        .setTint(color)
+        .setDepth(1924)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setAlpha(0)
+        .setVisible(false);
+      halo.setData('__maxAlpha', maxAlpha);
+      this.buildingGlows.push(halo);
+    }
+  }
+
+  private buildNightLifeAndPondMoon(): void {
+    for (const f of this.nightFireflies) f.sprite.destroy();
+    this.nightFireflies = [];
+    for (const s of this.nightStars) s.sprite.destroy();
+    this.nightStars = [];
+    this.pondMoonGlow?.destroy();
+
+    // Soft moonlight reflection shimmering inside the lotus pond at Sunset/Night
+    const pCx = YARD_POND.x + YARD_POND.w * 0.5;
+    const pCy = YARD_POND.y + YARD_POND.h * 0.5;
+    this.pondMoonGlow = this.add
+      .image(pCx - 34, pCy - 38, 'tg_soft_glow')
+      .setDisplaySize(220, 96)
+      .setTint(0xdceaff)
+      .setDepth(-76)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setAlpha(0)
+      .setVisible(false);
+
+    // 12 gentle twinkling fireflies drifting near pond, sakura trees, cottage garden & tea table
+    const fireflyZones: ReadonlyArray<[number, number, number, number]> = [
+      [280, 880, 95, 58],
+      [410, 960, 85, 52],
+      [190, 1020, 75, 48],
+      [620, 460, 80, 46],
+      [785, 685, 92, 52],
+      [1015, 295, 76, 44],
+      [225, 1320, 82, 50],
+      [960, 1410, 90, 40],
+      [1310, 1140, 84, 52],
+      [1820, 1110, 95, 56],
+      [2220, 680, 92, 54],
+      [1120, 430, 78, 42],
+    ];
+    for (let i = 0; i < fireflyZones.length; i++) {
+      const [hx, hy, rx, ry] = fireflyZones[i]!;
+      const orb = this.add
+        .circle(hx, hy, 3.2 + (i % 3) * 0.9, i % 2 === 0 ? 0xfff3a1 : 0xd8ff9c, 0.95)
+        .setDepth(1930)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setAlpha(0)
+        .setVisible(false);
+      this.nightFireflies.push({
+        sprite: orb,
+        homeX: hx,
+        homeY: hy,
+        rx,
+        ry,
+        speed: 0.0005 + (i % 4) * 0.00014,
+        phase: i * 1.37,
+      });
+    }
+
+    // Subtle twinkling stars reflected in upper twilight canopy corners (zero sprite obstruction)
+    const starSpots: ReadonlyArray<[number, number]> = [
+      [180, 70], [340, 48], [520, 82], [860, 56], [1160, 42],
+      [1480, 64], [1760, 46], [2060, 72], [2340, 58], [2480, 92],
+    ];
+    for (let i = 0; i < starSpots.length; i++) {
+      const [sx, sy] = starSpots[i]!;
+      const st = this.add
+        .circle(sx, sy, 2.2 + (i % 2) * 0.9, 0xfffbe6, 0.85)
+        .setDepth(1928)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setAlpha(0)
+        .setVisible(false);
+      this.nightStars.push({ sprite: st, phase: i * 2.1, speed: 0.002 + (i % 3) * 0.0007 });
+    }
+  }
+
+  private applyWorldLighting(forceEmit = false): void {
+    const lighting = computeWorldLighting();
+    if (this.twilightOverlay) {
+      this.twilightOverlay.setFillStyle(lighting.ambientColor, lighting.ambientAlpha);
+    }
+    const showWarm = lighting.warmLightIntensity > 0.02;
+    for (const halo of this.twilightGlows) {
+      const maxA = (halo.getData('__maxAlpha') as number) ?? 0.24;
+      halo.setVisible(showWarm);
+      if (showWarm) halo.setAlpha(maxA * lighting.warmLightIntensity);
+    }
+    for (const halo of this.buildingGlows) {
+      const maxA = (halo.getData('__maxAlpha') as number) ?? 0.24;
+      halo.setVisible(showWarm);
+      if (showWarm) halo.setAlpha(maxA * lighting.warmLightIntensity);
+    }
+
+    // Gentle avatar lantern halo during Sunset/Night
+    const avatarGlow = lighting.warmLightIntensity * 0.34;
+    this.myAvatar?.setNightGlow(avatarGlow);
+    this.partnerAvatar?.setNightGlow(avatarGlow);
+
+    // Moonlight reflection on lotus pond
+    if (this.pondMoonGlow) {
+      const showMoon = lighting.moonReflectionAlpha > 0.02;
+      this.pondMoonGlow.setVisible(showMoon);
+      if (showMoon) this.pondMoonGlow.setAlpha(lighting.moonReflectionAlpha * 0.36);
+    }
+
+    // Cloud shadows dim naturally at night
+    for (const cs of this.cloudShadows) {
+      if (this.lowPerfMode || lighting.sunCloudAlpha < 0.01) {
+        cs.sprite.setVisible(false);
+      } else {
+        cs.sprite.setVisible(true).setAlpha(lighting.sunCloudAlpha);
+      }
+    }
+
+    // Night fireflies & stars visibility
+    const showNight = !this.lowPerfMode && lighting.nightLifeIntensity > 0.02;
+    if (!showNight) {
+      for (const ff of this.nightFireflies) ff.sprite.setVisible(false);
+      for (const st of this.nightStars) st.sprite.setVisible(false);
+    }
+
+    if (forceEmit || this.lastWorldPhase !== lighting.phase) {
+      const prevPhase = this.lastWorldPhase;
+      this.lastWorldPhase = lighting.phase;
+      if (prevPhase !== null && prevPhase !== lighting.phase) {
+        soundEngine.playWorldPhaseCue(lighting.phase);
+      }
+      engineEvents.emit('world:timeChanged', {
+        phase: lighting.phase,
+        labelVi: lighting.labelVi,
+        emoji: lighting.emoji,
+        progress: lighting.progress,
+      });
     }
   }
 
@@ -566,6 +816,8 @@ export class YardScene extends Phaser.Scene {
     }
 
     this.navGrid.rebuild(colliders, 12, 1);
+    this.myAvatar?.setNavGrid(this.navGrid);
+    this.partnerAvatar?.setNavGrid(this.navGrid);
   }
 
   private spawnWorldObject(def: WorldObjectDef): void {
@@ -731,6 +983,8 @@ export class YardScene extends Phaser.Scene {
 
     if (layoutChanged) {
       this.rebuildFencesAndColliders();
+      this.rebuildDynamicBuildingGlows();
+      this.applyWorldLighting(false);
     }
     this.syncFactoryBadges();
     this.syncPenBadges();
@@ -1940,6 +2194,7 @@ export class YardScene extends Phaser.Scene {
       avatarKey: snap?.avatarKey ?? 'bunny_peach',
       displayName: snap?.displayName || 'Bạn',
       isPartner: false,
+      navGrid: this.navGrid,
       onTap: () => {
         soundEngine.unlock();
         this.triggerLocalEmote('wave');
@@ -1951,6 +2206,7 @@ export class YardScene extends Phaser.Scene {
       avatarKey: snap?.partnerAvatarKey ?? 'bear_honey',
       displayName: snap?.partnerName || 'Người yêu',
       isPartner: true,
+      navGrid: this.navGrid,
       onTap: () => {
         soundEngine.unlock();
         const close =
@@ -1958,6 +2214,7 @@ export class YardScene extends Phaser.Scene {
           this.partnerAvatar &&
           Phaser.Math.Distance.Between(this.myAvatar.x, this.myAvatar.y, this.partnerAvatar.x, this.partnerAvatar.y) < 130;
         if (!close && this.myAvatar && this.partnerAvatar) {
+          if (this.teaDate.phase === 'active') this.leaveTeaDate(true);
           this.myAvatar.walkTo(this.partnerAvatar.x - 52, this.partnerAvatar.y + 4);
         }
         this.triggerLocalEmote(close ? 'hug' : 'heart');
@@ -1965,12 +2222,352 @@ export class YardScene extends Phaser.Scene {
     });
     this.partnerAvatar.setVisible(Boolean(snap?.isDemoMode));
 
+    // Soft warm glow ring beneath the outdoor tea table during Co-op Tea Date
+    const tableDef = YARD_OBJECTS.find((o) => o.id === 'picnic_table');
+    if (tableDef) {
+      this.teaDate.auraRing = this.add
+        .ellipse(tableDef.x, tableDef.y + 4, 168, 72, 0xffd5e5, 0.24)
+        .setStrokeStyle(2.5, 0xf27c9c, 0.55)
+        .setDepth(tableDef.y - 35)
+        .setVisible(false);
+    }
+
     this.proximityHeartGfx = this.add.graphics().setDepth(1810);
     this.proximityHeartIcon = this.add
       .text(0, 0, '💞', { fontSize: '18px' })
       .setOrigin(0.5, 0.5)
       .setDepth(2250)
       .setVisible(false);
+  }
+
+  // ============================================================
+  // CO-OP TEA DATE AT OUTDOOR PICNIC TABLE (Zero DB migration!)
+  // Uses existing Realtime channel (`coop_activity` broadcast)
+  // Full lifecycle: invite -> accept/decline -> A* seat -> steam -> complete/cancel/disconnect
+  // ============================================================
+  private emitTeaDateState(): void {
+    engineEvents.emit('coop:activityState', {
+      phase: this.teaDate.phase,
+      sessionId: this.teaDate.sessionId,
+      spotId: 'picnic_table',
+      partnerName: this.latestSnapshot?.partnerName ?? 'Người yêu',
+      remainingSec: Math.max(0, Math.ceil(this.teaDate.remainingSec)),
+      isHost: this.teaDate.isHost,
+    });
+  }
+
+  private getTeaSeats(): { left: { x: number; y: number }; right: { x: number; y: number }; tableX: number; tableY: number } {
+    const tableDef = YARD_OBJECTS.find((o) => o.id === 'picnic_table');
+    const tx = tableDef?.x ?? 775;
+    const ty = tableDef?.y ?? 695;
+    return {
+      tableX: tx,
+      tableY: ty,
+      left: { x: tx - 56, y: ty + 14 },
+      right: { x: tx + 56, y: ty + 14 },
+    };
+  }
+
+  private startTeaDateInvite(): void {
+    if (!this.myAvatar || !this.partnerAvatar) return;
+    if (this.teaDate.phase === 'active' || this.teaDate.phase === 'inviting') {
+      engineEvents.emit('toast', {
+        kind: 'info',
+        replaceKey: 'tea_date',
+        text: this.teaDate.phase === 'active' ? '☕ Hai bạn đang thưởng trà cùng nhau rồi!' : '☕ Đang chờ người yêu nhận lời mời uống trà...',
+      });
+      return;
+    }
+
+    const isDemo = Boolean(this.latestSnapshot?.isDemoMode);
+    if (!isDemo && !this.partnerAvatar.visible) {
+      engineEvents.emit('toast', {
+        kind: 'info',
+        replaceKey: 'tea_date',
+        text: '☕ Khi người yêu vào sân vườn cùng bạn, hai bạn có thể mời nhau uống trà nhé!',
+      });
+      return;
+    }
+
+    const sessionId = `tea_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    this.teaDate.phase = 'inviting';
+    this.teaDate.sessionId = sessionId;
+    this.teaDate.isHost = true;
+    this.teaDate.inviteTimeoutMs = 25000;
+    this.teaDate.remainingSec = 12;
+    this.teaDate.seenSessionIds.add(sessionId);
+
+    const seats = this.getTeaSeats();
+    this.cameras.main.pan(seats.tableX, seats.tableY - 24, 340, 'Sine.easeOut', true);
+    this.myAvatar.walkTo(seats.left.x, seats.left.y, {
+      onArrive: () => {
+        if (this.teaDate.phase === 'inviting' || this.teaDate.phase === 'active') {
+          this.myAvatar?.setSeated(true, this.teaDate.phase === 'active', 'right');
+          this.myAvatar?.setDepthBias(8);
+        }
+      },
+    });
+    soundEngine.playTeaChime();
+
+    const evt: CoopActivityEvent = {
+      sessionId,
+      type: 'tea_date',
+      action: 'invite',
+      actorId: this.latestSnapshot?.userId ?? 'me',
+      actorName: this.latestSnapshot?.displayName ?? 'Bạn',
+      scene: 'yard',
+      spotId: 'picnic_table',
+      ts: Date.now(),
+    };
+    engineEvents.emit('coop:activityLocal', evt);
+    this.emitTeaDateState();
+
+    engineEvents.emit('toast', {
+      kind: 'info',
+      replaceKey: 'tea_date',
+      text: isDemo
+        ? '☕ Đang rủ người yêu ghé bàn trà đôi...'
+        : '☕ Đã gửi lời mời ngồi uống trà đôi!',
+    });
+
+    if (isDemo) {
+      this.teaDate.partnerReplyTimer?.remove(false);
+      this.teaDate.partnerReplyTimer = this.time.delayedCall(1200, () => {
+        if (this.isShuttingDown || this.teaDate.sessionId !== sessionId || this.teaDate.phase !== 'inviting') return;
+        this.beginActiveTeaDate(sessionId, true);
+      });
+    }
+  }
+
+  private respondTeaDate(accept: boolean): void {
+    const sessionId = this.teaDate.sessionId;
+    if (this.teaDate.phase !== 'invited' || !sessionId) return;
+
+    const evt: CoopActivityEvent = {
+      sessionId,
+      type: 'tea_date',
+      action: accept ? 'accept' : 'decline',
+      actorId: this.latestSnapshot?.userId ?? 'me',
+      actorName: this.latestSnapshot?.displayName ?? 'Bạn',
+      scene: 'yard',
+      spotId: 'picnic_table',
+      ts: Date.now(),
+    };
+    engineEvents.emit('coop:activityLocal', evt);
+
+    if (!accept) {
+      this.resetTeaDateState();
+      engineEvents.emit('toast', {
+        kind: 'info',
+        replaceKey: 'tea_date',
+        text: 'Đã hẹn người yêu lần sau cùng uống trà.',
+      });
+      return;
+    }
+
+    this.beginActiveTeaDate(sessionId, false);
+  }
+
+  private beginActiveTeaDate(sessionId: string, isHost: boolean): void {
+    if (!this.myAvatar || !this.partnerAvatar) return;
+    this.teaDate.phase = 'active';
+    this.teaDate.sessionId = sessionId;
+    this.teaDate.isHost = isHost;
+    this.teaDate.remainingSec = 12;
+    this.teaDate.countdownAccumMs = 0;
+    this.teaDate.steamTimer = 0;
+
+    const seats = this.getTeaSeats();
+    const mySeat = isHost ? seats.left : seats.right;
+    const partnerSeat = isHost ? seats.right : seats.left;
+    const myFace = isHost ? 'right' : 'left';
+    const partnerFace = isHost ? 'left' : 'right';
+
+    this.partnerAvatar.setVisible(true);
+    this.myAvatar.walkTo(mySeat.x, mySeat.y, {
+      onArrive: () => {
+        if (this.teaDate.phase === 'active') {
+          this.myAvatar?.setSeated(true, true, myFace);
+          this.myAvatar?.setDepthBias(8);
+        }
+      },
+    });
+    this.partnerAvatar.walkTo(partnerSeat.x, partnerSeat.y, {
+      onArrive: () => {
+        if (this.teaDate.phase === 'active') {
+          this.partnerAvatar?.setSeated(true, true, partnerFace);
+          this.partnerAvatar?.setDepthBias(8);
+        }
+      },
+    });
+    this.teaDate.auraRing?.setVisible(true).setAlpha(0.24);
+    soundEngine.playTeaChime();
+    this.cameras.main.pan(seats.tableX, seats.tableY - 24, 340, 'Sine.easeOut', true);
+    this.spawnTeaSteamPuff(seats.tableX, seats.tableY - 40, true);
+    this.emitTeaDateState();
+
+    // Update presence with seated state
+    engineEvents.emit('presence:update', {
+      scene: 'yard',
+      x: Math.round(mySeat.x),
+      y: Math.round(mySeat.y),
+      facing: myFace,
+      isMoving: false,
+      sittingAt: 'picnic_table',
+      seq: ++this.presenceSeq,
+    });
+  }
+
+  private leaveTeaDate(broadcast: boolean, reasonText?: string): void {
+    const sid = this.teaDate.sessionId;
+    if (this.teaDate.phase === 'idle') return;
+
+    if (broadcast && sid) {
+      engineEvents.emit('coop:activityLocal', {
+        sessionId: sid,
+        type: 'tea_date',
+        action: 'leave',
+        actorId: this.latestSnapshot?.userId ?? 'me',
+        actorName: this.latestSnapshot?.displayName ?? 'Bạn',
+        scene: 'yard',
+        spotId: 'picnic_table',
+        ts: Date.now(),
+      });
+    }
+    this.resetTeaDateState();
+    if (reasonText) {
+      engineEvents.emit('toast', {
+        kind: 'info',
+        replaceKey: 'tea_date',
+        text: reasonText,
+      });
+    }
+  }
+
+  private completeTeaDate(): void {
+    const sid = this.teaDate.sessionId;
+    const seats = this.getTeaSeats();
+    this.spawnTeaSteamPuff(seats.tableX, seats.tableY - 42, true);
+    this.triggerCoupleDuoBurst('heart');
+    soundEngine.playHeart();
+    if (sid) {
+      engineEvents.emit('coop:activityLocal', {
+        sessionId: sid,
+        type: 'tea_date',
+        action: 'complete',
+        actorId: this.latestSnapshot?.userId ?? 'me',
+        actorName: this.latestSnapshot?.displayName ?? 'Bạn',
+        scene: 'yard',
+        spotId: 'picnic_table',
+        ts: Date.now(),
+      });
+    }
+    this.resetTeaDateState();
+    engineEvents.emit('toast', {
+      kind: 'success',
+      replaceKey: 'tea_date',
+      text: `☕ Khoảnh khắc trà chiều thật ấm áp cùng ${this.latestSnapshot?.partnerName || 'người yêu'}!`,
+    });
+  }
+
+  private resetTeaDateState(): void {
+    this.teaDate.partnerReplyTimer?.remove(false);
+    this.teaDate.partnerReplyTimer = null;
+    this.teaDate.phase = 'idle';
+    this.teaDate.sessionId = null;
+    this.teaDate.isHost = false;
+    this.teaDate.remainingSec = 0;
+    this.teaDate.inviteTimeoutMs = 0;
+    this.teaDate.auraRing?.setVisible(false);
+    if (this.myAvatar?.getIsSeated()) {
+      this.myAvatar.setSeated(false);
+      this.myAvatar.setDepthBias(0);
+    }
+    if (this.partnerAvatar?.getIsSeated()) {
+      this.partnerAvatar.setSeated(false);
+      this.partnerAvatar.setDepthBias(0);
+    }
+    this.emitTeaDateState();
+    if (this.myAvatar) {
+      engineEvents.emit('presence:update', {
+        scene: 'yard',
+        x: Math.round(this.myAvatar.x),
+        y: Math.round(this.myAvatar.y),
+        facing: this.myAvatar.getFacing(),
+        isMoving: false,
+        sittingAt: null,
+        seq: ++this.presenceSeq,
+      });
+    }
+  }
+
+  private handleRemoteCoopActivity(evt: CoopActivityEvent): void {
+    if (evt.scene !== 'yard' || evt.type !== 'tea_date') return;
+    if (evt.action === 'invite') {
+      // Deduplicate repeated invite packets
+      if (this.teaDate.seenSessionIds.has(evt.sessionId)) return;
+      this.teaDate.seenSessionIds.add(evt.sessionId);
+      if (this.teaDate.phase === 'active') return;
+      this.teaDate.phase = 'invited';
+      this.teaDate.sessionId = evt.sessionId;
+      this.teaDate.isHost = false;
+      this.teaDate.inviteTimeoutMs = 25000;
+      soundEngine.playTeaChime();
+      this.emitTeaDateState();
+      engineEvents.emit('toast', {
+        kind: 'info',
+        replaceKey: 'tea_date',
+        text: `☕ ${evt.actorName || 'Người yêu'} mời bạn ngồi uống trà đôi!`,
+      });
+      return;
+    }
+
+    if (evt.sessionId !== this.teaDate.sessionId) return;
+
+    if (evt.action === 'accept' && this.teaDate.phase === 'inviting') {
+      this.beginActiveTeaDate(evt.sessionId, true);
+    } else if (evt.action === 'decline' && this.teaDate.phase === 'inviting') {
+      this.resetTeaDateState();
+      engineEvents.emit('toast', {
+        kind: 'info',
+        replaceKey: 'tea_date',
+        text: `☕ ${evt.actorName || 'Người yêu'} hẹn bạn lần sau nhé!`,
+      });
+    } else if (evt.action === 'leave' && (this.teaDate.phase === 'active' || this.teaDate.phase === 'invited')) {
+      this.resetTeaDateState();
+      engineEvents.emit('toast', {
+        kind: 'info',
+        replaceKey: 'tea_date',
+        text: `☕ ${evt.actorName || 'Người yêu'} đã rời bàn trà.`,
+      });
+    } else if (evt.action === 'complete' && this.teaDate.phase === 'active') {
+      this.triggerCoupleDuoBurst('heart');
+      this.resetTeaDateState();
+    }
+  }
+
+  private spawnTeaSteamPuff(x: number, y: number, withHearts = false): void {
+    const count = withHearts ? 3 : 1;
+    for (let i = 0; i < count; i++) {
+      const symbol = withHearts && i > 0 ? (i % 2 === 0 ? '💕' : '✨') : '☁️';
+      const p = this.add
+        .text(x + (Math.random() - 0.5) * 26, y, symbol, {
+          fontSize: symbol === '☁️' ? '12px' : '14px',
+        })
+        .setOrigin(0.5, 0.5)
+        .setAlpha(symbol === '☁️' ? 0.55 : 0.9)
+        .setDepth(y + 180);
+      this.tweens.add({
+        targets: p,
+        y: y - 42 - Math.random() * 20,
+        x: p.x + (Math.random() - 0.5) * 22,
+        alpha: 0,
+        scale: symbol === '☁️' ? 1.35 : 1.15,
+        duration: 1400 + Math.random() * 350,
+        ease: 'Sine.easeOut',
+        onComplete: () => p.destroy(),
+      });
+    }
   }
 
   private triggerLocalEmote(emote: CoupleEmoteType): void {
@@ -2223,16 +2820,24 @@ export class YardScene extends Phaser.Scene {
         if (this.selectedPetId) {
           this.commandPetMoveTo(worldPt.x, worldPt.y);
         } else if (this.myAvatar) {
+          if (this.teaDate.phase === 'active' || this.teaDate.phase === 'inviting') {
+            this.leaveTeaDate(true);
+          }
           const avX = Phaser.Math.Clamp(worldPt.x, 90, YARD_WIDTH - 90);
           const avY = Phaser.Math.Clamp(worldPt.y, 150, YARD_SOUTH_FENCE_Y - 30);
           this.myAvatar.walkTo(avX, avY);
+          const dest = this.myAvatar.getDestination() ?? { x: avX, y: avY };
           const nowTs = Date.now();
           if (nowTs - this.lastPresenceEmitAt > 450) {
             this.lastPresenceEmitAt = nowTs;
             engineEvents.emit('presence:update', {
               scene: 'yard',
-              x: Math.round(avX),
-              y: Math.round(avY),
+              x: Math.round(dest.x),
+              y: Math.round(dest.y),
+              facing: this.myAvatar.getFacing(),
+              isMoving: true,
+              sittingAt: null,
+              seq: ++this.presenceSeq,
             });
           }
         }
@@ -2377,28 +2982,25 @@ export class YardScene extends Phaser.Scene {
           }
         }
       }),
-      uiEvents.on('settings:theme', ({ dark }) => {
-        if (this.twilightOverlay) {
-          this.tweens.add({
-            targets: this.twilightOverlay,
-            fillAlpha: dark ? 0.24 : 0,
-            duration: 380,
-            ease: 'Sine.easeOut',
-          });
-        }
-        for (const halo of this.twilightGlows) {
-          halo.setVisible(dark);
-          if (dark) {
-            this.tweens.add({
-              targets: halo,
-              alpha: 0.24,
-              duration: 420,
-              ease: 'Sine.easeOut',
-            });
-          } else {
-            halo.setAlpha(0);
-          }
-        }
+      uiEvents.on('settings:theme', () => {
+        // World lighting is driven strictly by synchronized Day/Night cycle, NOT UI Dark Mode!
+        this.applyWorldLighting(false);
+      }),
+      uiEvents.on('world:setTimeOverride', ({ phase }) => {
+        setWorldTimeOverride(phase);
+        this.applyWorldLighting(true);
+      }),
+      uiEvents.on('coop:startTeaDate', () => {
+        this.startTeaDateInvite();
+      }),
+      uiEvents.on('coop:respondTeaDate', ({ accept }) => {
+        this.respondTeaDate(accept);
+      }),
+      uiEvents.on('coop:leaveTeaDate', () => {
+        this.leaveTeaDate(true, 'Đã rời bàn trà đôi.');
+      }),
+      uiEvents.on('remote:coopActivity', (evt) => {
+        this.handleRemoteCoopActivity(evt);
       }),
       uiEvents.on('world:toggleBuildEdit', ({ enabled }) => {
         this.buildEditMode = enabled;
@@ -2570,12 +3172,31 @@ export class YardScene extends Phaser.Scene {
         if (p) {
           this.partnerAvatar.setProfile(p.displayName || 'Người yêu', p.avatarKey);
           if (!this.partnerAvatar.visible) {
-            this.partnerAvatar.setVisible(true).walkTo(p.x, p.y, true);
-          } else {
-            this.partnerAvatar.walkTo(p.x, p.y);
+            this.partnerAvatar.resetRemoteSequence();
+            this.partnerAvatar.setVisible(true).walkTo(p.x, p.y, { instant: true });
+            if (p.sittingAt === 'picnic_table') {
+              this.partnerAvatar.setSeated(true, true, p.facing ?? 'left');
+            }
+          } else if (this.partnerAvatar.acceptRemotePacket(p.seq, p.updatedAt)) {
+            if (p.sittingAt === 'picnic_table' && this.teaDate.phase === 'active') {
+              return;
+            }
+            this.partnerAvatar.walkTo(p.x, p.y, { fromNetwork: true });
+            if (p.sittingAt === 'picnic_table') {
+              this.partnerAvatar.setSeated(true, true, p.facing ?? 'left');
+            }
           }
         } else if (!this.latestSnapshot?.isDemoMode) {
           this.partnerAvatar.setVisible(false);
+          this.partnerAvatar.resetRemoteSequence();
+          if (this.teaDate.phase !== 'idle') {
+            this.resetTeaDateState();
+            engineEvents.emit('toast', {
+              kind: 'info',
+              replaceKey: 'tea_date',
+              text: '☕ Người yêu vừa rời sân vườn, buổi trà tạm khép lại nhé.',
+            });
+          }
         }
       }),
       uiEvents.on('couple:sendEmote', ({ emote }) => {
@@ -2779,14 +3400,32 @@ export class YardScene extends Phaser.Scene {
       vis.badge.setStyle({ backgroundColor: 'rgba(229, 94, 130, 0.94)' });
       vis.badge.setVisible(true);
     } else if (progress < 0.42) {
-      this.tweens.killTweensOf(vis.crop);
-      vis.crop.setAngle(0).setTexture('crop_sprout').setScale(0.88);
+      vis.crop.setTexture('crop_sprout').setScale(0.88);
+      if (!this.tweens.isTweening(vis.crop) && !this.lowPerfMode) {
+        this.tweens.add({
+          targets: vis.crop,
+          angle: { from: -1.1, to: 1.1 },
+          duration: 1900 + (plot.plot_index % 5) * 210,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
       vis.badge.setText(formatCountdown(rem));
       vis.badge.setStyle({ backgroundColor: 'rgba(92, 166, 116, 0.9)' });
       vis.badge.setVisible(true);
     } else {
-      this.tweens.killTweensOf(vis.crop);
-      vis.crop.setAngle(0).setTexture('crop_growing').setScale(0.94);
+      vis.crop.setTexture('crop_growing').setScale(0.94);
+      if (!this.tweens.isTweening(vis.crop) && !this.lowPerfMode) {
+        this.tweens.add({
+          targets: vis.crop,
+          angle: { from: -1.7, to: 1.7 },
+          duration: 1650 + (plot.plot_index % 4) * 190,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
       vis.badge.setText(formatCountdown(rem));
       vis.badge.setStyle({ backgroundColor: 'rgba(78, 156, 100, 0.94)' });
       vis.badge.setVisible(true);
@@ -3583,6 +4222,7 @@ export class YardScene extends Phaser.Scene {
 
   private executeImmediateObjectAction(_def: WorldObjectDef, actionId: string): void {
     if (actionId === 'open_mailbox') engineEvents.emit('modal:open', { modal: 'mailbox' });
+    else if (actionId === 'invite_tea_date') this.startTeaDateInvite();
     else if (actionId === 'open_orders') engineEvents.emit('orders:open', undefined);
     else if (actionId === 'open_seeds') engineEvents.emit('farmShop:open', { tab: 'seeds' });
     else if (actionId === 'open_sell') engineEvents.emit('farmShop:open', { tab: 'sell' });
@@ -4163,10 +4803,14 @@ export class YardScene extends Phaser.Scene {
         const step = (24 * delta) / 1000;
         const nx = av.sprite.x + (dx / dist) * step;
         const ny = av.sprite.y + (dy / dist) * step;
-        av.sprite.setPosition(nx, ny).setDepth(ny).setFlipX(dx < 0);
-        av.shadow.setPosition(nx, ny + 2).setDepth(ny - 2);
+        const waddle = Math.sin(time * 0.011 + ny * 0.05) * 1.4;
+        av.sprite.setPosition(nx, ny - Math.abs(waddle)).setAngle(waddle * 1.8).setDepth(ny).setFlipX(dx < 0);
+        av.shadow.setPosition(nx, ny + 2).setScale(1 - Math.abs(waddle) * 0.03, 1).setDepth(ny - 2);
         av.badge.setPosition(nx, ny - this.getAnimalBadgeOffset(av.species)).setDepth(ny + 20);
       } else {
+        // Gentle idle breathing & occasional pecking/head-bob
+        const breath = Math.sin(time * 0.003 + av.targetX * 0.02);
+        av.sprite.setAngle(breath * 1.6);
         av.waitMs -= delta;
         if (av.waitMs <= 0) {
           av.waitMs = 2800 + Math.random() * 3400;
@@ -4251,11 +4895,52 @@ export class YardScene extends Phaser.Scene {
         }
       }
 
-      // Drifting sunlit cloud shadows across meadow
+      // Drifting sunlit cloud shadows across meadow (modulated by WorldTimeCycle!)
+      const lightingNow = computeWorldLighting();
       for (const cs of this.cloudShadows) {
-        cs.sprite.setVisible(true);
-        cs.sprite.x += (cs.speed * delta) / 1000;
-        if (cs.sprite.x > YARD_WIDTH + 480) cs.sprite.x = -480;
+        if (lightingNow.sunCloudAlpha < 0.01) {
+          cs.sprite.setVisible(false);
+        } else {
+          cs.sprite.setVisible(true).setAlpha(lightingNow.sunCloudAlpha);
+          cs.sprite.x += (cs.speed * delta) / 1000;
+          if (cs.sprite.x > YARD_WIDTH + 480) cs.sprite.x = -480;
+        }
+      }
+
+      // Night fireflies & gentle stars (emerge automatically in Sunset / Night!)
+      if (lightingNow.nightLifeIntensity > 0.02) {
+        for (const ff of this.nightFireflies) {
+          const a = time * ff.speed + ff.phase;
+          const twinkle = 0.25 + Math.abs(Math.sin(time * 0.0028 + ff.phase)) * 0.75;
+          ff.sprite
+            .setVisible(true)
+            .setPosition(ff.homeX + Math.cos(a) * ff.rx, ff.homeY + Math.sin(a * 1.6) * ff.ry)
+            .setAlpha(twinkle * lightingNow.nightLifeIntensity * 0.9);
+        }
+        for (const st of this.nightStars) {
+          const tw = 0.2 + Math.abs(Math.sin(time * st.speed + st.phase)) * 0.7;
+          st.sprite.setVisible(true).setAlpha(tw * lightingNow.nightLifeIntensity * 0.75);
+        }
+      }
+
+      // Subtle flora rustle when either avatar walks past wildflowers or bushes
+      const walkerAvatars = [this.myAvatar, this.partnerAvatar].filter(
+        (av): av is CoupleAvatarEntity => Boolean(av && av.visible && av.isWalking())
+      );
+      if (walkerAvatars.length > 0) {
+        for (const def of YARD_OBJECTS) {
+          if (def.texture !== 'nature_flower_cluster' && def.texture !== 'nature_bush') continue;
+          const lastAt = this.lastFloraRustleAt.get(def.id) ?? 0;
+          if (time - lastAt < 2200) continue;
+          const near = walkerAvatars.some((av) => Math.hypot(av.x - def.x, av.y - def.y) < 52);
+          if (!near) continue;
+          this.lastFloraRustleAt.set(def.id, time);
+          const sp = this.objectSprites.get(def.id);
+          if (sp) {
+            this.pulseSprite(sp);
+            this.spawnSakuraBurst(def.x, def.y - 18, 1);
+          }
+        }
       }
 
       this.ambientMoteTimer += delta;
@@ -4279,7 +4964,7 @@ export class YardScene extends Phaser.Scene {
     // Update Chibi Couple Avatars, demo strolling & proximity heart glow
     this.myAvatar?.tick(time, delta);
     this.partnerAvatar?.tick(time, delta);
-    if (this.latestSnapshot?.isDemoMode && this.partnerAvatar?.visible) {
+    if (this.latestSnapshot?.isDemoMode && this.partnerAvatar?.visible && this.teaDate.phase === 'idle') {
       this.demoPartnerTimer += delta;
       if (this.demoPartnerTimer > 5500 && !this.partnerAvatar.isWalking()) {
         this.demoPartnerTimer = 0;
@@ -4292,6 +4977,47 @@ export class YardScene extends Phaser.Scene {
         const [tx, ty] = spots[Math.floor(Math.random() * spots.length)]!;
         this.partnerAvatar.walkTo(tx, ty);
       }
+    }
+
+    // Co-op Tea Date lifecycle timer, steam & gentle aura pulse
+    if (this.teaDate.phase === 'inviting' || this.teaDate.phase === 'invited') {
+      this.teaDate.inviteTimeoutMs -= delta;
+      if (this.teaDate.inviteTimeoutMs <= 0) {
+        this.resetTeaDateState();
+        engineEvents.emit('toast', {
+          kind: 'info',
+          replaceKey: 'tea_date',
+          text: '☕ Lời mời uống trà đôi đã hết hạn.',
+        });
+      }
+    } else if (this.teaDate.phase === 'active') {
+      if (this.teaDate.auraRing) {
+        const pulse = 0.2 + Math.sin(time * 0.004) * 0.08;
+        this.teaDate.auraRing.setAlpha(pulse).setScale(1 + Math.sin(time * 0.003) * 0.04);
+      }
+      this.teaDate.steamTimer += delta;
+      if (this.teaDate.steamTimer >= 1650 && !this.lowPerfMode) {
+        this.teaDate.steamTimer = 0;
+        const seats = this.getTeaSeats();
+        this.spawnTeaSteamPuff(seats.tableX, seats.tableY - 36, Math.random() > 0.45);
+      }
+      this.teaDate.countdownAccumMs += delta;
+      if (this.teaDate.countdownAccumMs >= 1000) {
+        this.teaDate.countdownAccumMs -= 1000;
+        this.teaDate.remainingSec -= 1;
+        if (this.teaDate.remainingSec <= 0) {
+          this.completeTeaDate();
+        } else {
+          this.emitTeaDateState();
+        }
+      }
+    }
+
+    // Smooth periodic world day/night lighting update (zero DB writes!)
+    this.worldTimeRefreshTimer += delta;
+    if (this.worldTimeRefreshTimer >= 500) {
+      this.worldTimeRefreshTimer = 0;
+      this.applyWorldLighting(false);
     }
     if (this.proximityHeartGfx && this.proximityHeartIcon) {
       this.proximityHeartGfx.clear();
@@ -4402,6 +5128,20 @@ export class YardScene extends Phaser.Scene {
     this.animalVisuals.clear();
     this.buildingVisuals.clear();
     this.dropVisuals.clear();
+    this.teaDate.partnerReplyTimer?.remove(false);
+    this.teaDate.partnerReplyTimer = null;
+    this.teaDate.auraRing?.destroy();
+    this.teaDate.auraRing = null;
+    for (const g of this.twilightGlows) g.destroy();
+    this.twilightGlows = [];
+    for (const g of this.buildingGlows) g.destroy();
+    this.buildingGlows = [];
+    for (const f of this.nightFireflies) f.sprite.destroy();
+    this.nightFireflies = [];
+    for (const s of this.nightStars) s.sprite.destroy();
+    this.nightStars = [];
+    this.pondMoonGlow?.destroy();
+    this.pondMoonGlow = null;
     for (const bf of this.ambientButterflies) bf.sprite.destroy();
     this.ambientButterflies = [];
     this.ambientBird?.destroy();

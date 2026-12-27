@@ -2,7 +2,16 @@
 
 Mọi thay đổi quan trọng của dự án đều được ghi nhận tại đây.
 
-## [Unreleased] - 2026-12-27 — Storybook UI Overhaul, Phase 2–3 Couple World & Playtest Polish
+## [Unreleased] - 2026-12-27 — Couple World Immersive Upgrade, Storybook UI Overhaul & Playtest Polish
+
+### Couple World Immersive Upgrade (Phases 0–6)
+- **Audit & Tài liệu**: thêm [docs/COUPLE_WORLD_UPGRADE_AUDIT.md](docs/COUPLE_WORLD_UPGRADE_AUDIT.md) và [docs/COUPLE_WORLD_IMPLEMENTATION.md](docs/COUPLE_WORLD_IMPLEMENTATION.md); cập nhật `PROJECT_STATUS.md` và `ASSET_MANIFEST.md`.
+- **Phase 1 — Avatar A* & Visual Polish (`CoupleAvatarEntity.ts`)**: tích hợp `NavigationGrid` A* (không đi xuyên nhà/hồ/hàng rào/nhà máy), chớp mắt tự nhiên, highlight NW & viền sepia `#5a3b2c`, bóng contact AO, tư thế ngồi cầm tách trà (`setSeated`), hào quang đèn lồng đêm mềm, throttle `presence:update` `450ms` kèm `seq` chống gói tin cũ và snap `> 420px`.
+- **Phase 2 — Dynamic Day/Night World (`WorldTimeCycle.ts`)**: chu kỳ 4 buổi `MORNING` / `DAY` / `SUNSET` / `NIGHT` đồng bộ theo `getServerNowMs()` (24 phút/vòng, 0 ghi DB, tách biệt hoàn toàn khỏi Dark Mode giao diện). Thay vòng sáng cứng bằng texture radial gradient `tg_soft_glow`, sửa tọa độ glow cũ sang `2560×1760`, gắn glow động theo nhà máy đã xây & đèn lồng sân vườn, thêm đom đóm đêm, phản chiếu trăng hồ sen, tia sáng cửa sổ & glow đèn phòng khách trong `HouseScene`, pill thời gian trên HUD (`world-time-badge`) và `?worldTime=` override dev/QA.
+- **Phase 3 — Co-op Tea Date (`coop_activity`)**: hoạt động **Tiệc Trà Đôi** tại `picnic_table` mở rộng trên kênh Realtime `couple-world:<coupleId>` hiện có (0 migration): mời → chấp nhận/từ chối (expire 25s) → A* ngồi đối diện cầm tách trà 12s với hơi nước/tim bay → hủy/disconnect/chống lặp `sessionId`.
+- **Phase 4 & 5 — Living World & QA Polish**: gió lay nhẹ cây đang lớn, phản ứng bụi hoa/bụi cỏ khi avatar đi qua (`lastFloraRustleAt`), chuyển động thở/waddle cho vật nuôi, hơi nước bếp trong `HouseScene`, và badge `Đã có`/`Đã đặt` trong modal bài trí `HouseScreen.tsx`.
+- **Trạm công cụ (`d78bad2`)**: hiển thị toàn bộ hạt giống trong lưới cuộn tại khay trạm công cụ nông trại.
+- **Kiểm thử**: thêm `tests/unit/coupleWorldImmersive.test.ts` (10 tests) và `tests/e2e/couple-world-immersive.spec.ts` (2 browser contexts + 4 pha ngày/đêm + Tiệc Trà Đôi + mobile 390px + Dark UI ban ngày); cập nhật assertion `phase2DepthHud.test.ts` và selector `Dạo thử khu vườn` trong 4 E2E spec. `verify` PASS (`17/17 files, 127/127 tests, 38/38 RLS, 22 migrations, 116 precache`), `test:e2e --workers=3` PASS (`19 passed, 8 skipped, 0 failed`).
 
 ### Giao diện Storybook Watercolor & xử lý lỗi Playtest (`0dc16af`, `8875fd7`, `c9e5c7c`, `97d74b1`)
 - **Đại tu UI/UX màu nước & giấy da (`StorybookUI.tsx`, `index.css`)**: đồng bộ lại toàn bộ màn đăng nhập/ghép đôi/hướng dẫn cài đặt (`AuthScreen`, `CoupleLinkScreen`, `SetupGuideScreen`), thanh điều hướng/cài đặt (`AppChrome`, `SettingsModal`), các màn `HomeDashboard`, `PetsScreen`, `FarmScreen`, `HouseScreen`, `CoupleScreen` và HUD thế giới 2D (`GameWorldScreen`).

@@ -53,7 +53,7 @@ test.describe('Together Garden PWA Smoke & Responsive Checks', () => {
     });
 
     await page.goto('/');
-    const demoBtn = page.getByRole('button', { name: /Chơi thử|Demo|2D/i }).first();
+    const demoBtn = page.getByRole('button', { name: /Dạo thử|Chơi thử|Demo|2D/i }).first();
     await expect(demoBtn).toBeVisible();
     await demoBtn.click();
 

@@ -19,7 +19,7 @@ test.describe('Together Garden v0.6.0 — Hay Day Overhaul E2E', () => {
     });
 
     await page.goto('/');
-    const demoBtn = page.getByRole('button', { name: /Chơi thử|Demo|2D/i }).first();
+    const demoBtn = page.getByRole('button', { name: /Dạo thử|Chơi thử|Demo|2D/i }).first();
     await expect(demoBtn).toBeVisible();
     await demoBtn.click();
 
@@ -132,7 +132,7 @@ test.describe('Together Garden v0.6.0 — Hay Day Overhaul E2E', () => {
 
     // 5. Reload page -> enter Demo -> verify persisted state loads cleanly without errors!
     await page.reload();
-    const demoBtn2 = page.getByRole('button', { name: /Chơi thử|Demo|2D/i }).first();
+    const demoBtn2 = page.getByRole('button', { name: /Dạo thử|Chơi thử|Demo|2D/i }).first();
     await expect(demoBtn2).toBeVisible();
     await demoBtn2.click();
     await expect(canvas).toBeVisible({ timeout: 15000 });

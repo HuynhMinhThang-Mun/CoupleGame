@@ -202,6 +202,7 @@ export const HouseScreen: React.FC = () => {
         >
           {decoItems.map((it) => {
             const owned = inventories[it.id] ?? 0;
+            const placedCount = decorations.filter((d) => d.item_id === it.id).length;
             return (
               <div
                 key={it.id}
@@ -210,8 +211,18 @@ export const HouseScreen: React.FC = () => {
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="text-2xl shrink-0">{ITEM_EMOJI[it.id] ?? '🪑'}</span>
                   <div className="min-w-0">
-                    <p className="text-xs font-extrabold truncate">
-                      {it.name_vi} <span className="text-[var(--accent-pink)] tabular-nums">x{owned}</span>
+                    <p className="text-xs font-extrabold flex flex-wrap items-center gap-1">
+                      <span className="truncate">{it.name_vi}</span>
+                      {owned > 0 && (
+                        <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-[var(--accent-mint-soft)] text-[var(--accent-mint)] tabular-nums">
+                          Đã có x{owned}
+                        </span>
+                      )}
+                      {placedCount > 0 && (
+                        <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-[var(--accent-pink-soft)] text-[var(--accent-pink)] tabular-nums">
+                          Đã đặt ({placedCount})
+                        </span>
+                      )}
                     </p>
                     <p className="text-[10px] text-[var(--text-muted)] line-clamp-1">{it.description_vi}</p>
                   </div>

@@ -1,8 +1,24 @@
 # PROJECT STATUS — TOGETHER GARDEN
 
-Cập nhật lần cuối: `2026-12-26` (Hoàn thiện nâng cấp thuần 2D **Together Garden — Pure 2D Polish** trên branch `main`)
+Cập nhật lần cuối: `2026-12-27` (Hoàn thiện **Couple World Immersive Upgrade** + Storybook UI & Playtest fixes trên branch `main`)
 
 > **Định hướng cố định:** Giữ vững **100% Pure 2D** (Phaser 4.3.0, React 19, TypeScript) — không dùng 2.5D, 3D hay Isometric. Không thay đổi database/Supabase production.
+
+## 0.1. Đã hoàn thành trong Couple World Immersive Upgrade (2026-12-27)
+
+- **Audit & Đồng bộ tài liệu**: Thêm [docs/COUPLE_WORLD_UPGRADE_AUDIT.md](docs/COUPLE_WORLD_UPGRADE_AUDIT.md) và [docs/COUPLE_WORLD_IMPLEMENTATION.md](docs/COUPLE_WORLD_IMPLEMENTATION.md), đối chiếu chính xác HEAD `d78bad2` + báo cáo playtest Production.
+- **Phase 1 — Avatar & A* Movement (`CoupleAvatarEntity.ts`)**: tích hợp `NavigationGrid` A* (không đi xuyên nhà/hồ/rào/nhà máy), chớp mắt tự nhiên, shading NW/sepia, tư thế ngồi cầm tách trà, hào quang đèn lồng đêm mềm, throttle `presence:update` `450ms` kèm `seq` chống gói cũ & snap `> 420px`.
+- **Phase 2 — Dynamic Day/Night World (`WorldTimeCycle.ts`)**: chu kỳ 4 buổi `MORNING` / `DAY` / `SUNSET` / `NIGHT` đồng bộ theo `getServerNowMs()` (24 phút/vòng, 0 ghi DB, **tách biệt hoàn toàn khỏi UI Dark Mode**); thay quầng sáng cứng bằng **`tg_soft_glow` radial gradient**, sửa tọa độ glow lỗi thời, gắn glow động theo nhà máy đã xây & đèn sân vườn, thêm đom đóm đêm, phản chiếu trăng hồ sen, tia sáng cửa sổ & glow đèn phòng khách trong `HouseScene`.
+- **Phase 3 — Co-op Tea Date (`coop_activity`)**: hoạt động **Tiệc Trà Đôi** tại `picnic_table` trên kênh Realtime `couple-world:<coupleId>` hiện có (0 migration): mời → chấp nhận/từ chối → A* ngồi đối diện 12s với hơi nước/tim bay → rời bàn / xử lý disconnect / chống trùng lặp `sessionId`.
+- **Phase 4 & 5 — Living World & QA Polish**: gió lay nhẹ cây đang lớn, phản ứng bụi hoa/bụi cỏ khi avatar đi qua, waddle/thở nhẹ cho vật nuôi, hơi nước bếp `HouseScene`, và badge `Đã có`/`Đã đặt` trong `HouseScreen.tsx` (BUG-13).
+- **Kiểm thử**: `npm run verify` PASS (0 lỗi typecheck, `38/38 RLS`, `22 migrations`, `17 files / 127/127 unit tests`, `116 precache`), `npm run test:e2e -- --workers=3` PASS (`19 passed, 8 skipped, 0 failed`), kèm 8 ảnh nghiệm thu tại `reports/couple-world/`.
+
+## 0.2. Đã hoàn thành trong Storybook UI, Playtest Fixes & Phases 2–3 (2026-12-27)
+
+- Đại tu giao diện Storybook Watercolor (`c9e5c7c`, `97d74b1`), hợp nhất `UnifiedFarmShop.tsx`, xử lý BUG-01 → BUG-11 (`tests/unit/playtestFixes.test.ts`).
+- Mobile HUD, modal `max-h-[85vh]`, lưới sắp xếp, trạm công cụ bật/tắt & lưới cuộn toàn bộ hạt giống (`7f977f7`, `11d94a8`, `c3f96b1`, `afdcb9b`, `d78bad2`).
+- Nền tảng `CoupleAvatarEntity`, 6 emote, proximity heart, duo burst & chuyển đổi điều khiển Chibi/Pet (`49f5a96`, `6f31fe1`, `986ce50`, `b30eeef`).
+- Chống treo Service Worker cũ bằng boot watchdog (`1382529`) và báo cáo live playtest (`a4f15ac`).
 
 ## 0. Đã hoàn thành trong Pure 2D Polish (2026-12-26)
 

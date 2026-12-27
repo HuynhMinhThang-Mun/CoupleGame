@@ -80,6 +80,22 @@ export interface WorldObjectDef {
 
 export type CoupleEmoteType = 'wave' | 'heart' | 'hug' | 'kiss' | 'blossom' | 'cheer';
 
+export type WorldTimePhase = 'morning' | 'day' | 'sunset' | 'night';
+
+export type CoopActivityType = 'tea_date';
+
+export interface CoopActivityEvent {
+  sessionId: string;
+  type: CoopActivityType;
+  action: 'invite' | 'accept' | 'decline' | 'leave' | 'complete';
+  actorId: string;
+  actorName: string;
+  targetUserId?: string;
+  scene: 'yard' | 'house';
+  spotId: string;
+  ts: number;
+}
+
 export interface CoupleEmoteEvent {
   actorId: string;
   actorName: string;
@@ -99,6 +115,9 @@ export interface RemotePresenceState {
   y: number;
   facing?: FacingDir;
   activePetId?: string;
+  isMoving?: boolean;
+  sittingAt?: string | null;
+  seq?: number;
   updatedAt: number;
 }
 
@@ -208,10 +227,33 @@ export interface EngineToUIEvents {
   'station:open': { kind: 'farm' | 'pen'; penId?: string };
   'storage:open': undefined;
   'coop:open': undefined;
-  'presence:update': { scene: 'yard' | 'house'; x: number; y: number };
+  'presence:update': {
+    scene: 'yard' | 'house';
+    x: number;
+    y: number;
+    facing?: FacingDir;
+    isMoving?: boolean;
+    sittingAt?: string | null;
+    seq?: number;
+  };
   'bath:started': { petId: string };
   'couple:emoteLocal': CoupleEmoteEvent;
   'couple:duoBurst': { scene: 'yard' | 'house'; emote: CoupleEmoteType; partnerName: string };
+  'coop:activityLocal': CoopActivityEvent;
+  'coop:activityState': {
+    phase: 'idle' | 'inviting' | 'invited' | 'active' | 'completed';
+    sessionId: string | null;
+    spotId: string;
+    partnerName: string;
+    remainingSec: number;
+    isHost: boolean;
+  };
+  'world:timeChanged': {
+    phase: WorldTimePhase;
+    labelVi: string;
+    emoji: string;
+    progress: number;
+  };
 }
 
 export interface UIToEngineEvents {
@@ -252,4 +294,9 @@ export interface UIToEngineEvents {
   'remote:presence': { partners: RemotePresenceState[] };
   'remote:coupleEmote': CoupleEmoteEvent;
   'couple:sendEmote': { emote: CoupleEmoteType };
+  'remote:coopActivity': CoopActivityEvent;
+  'coop:startTeaDate': undefined;
+  'coop:respondTeaDate': { accept: boolean };
+  'coop:leaveTeaDate': undefined;
+  'world:setTimeOverride': { phase: WorldTimePhase | null };
 }
