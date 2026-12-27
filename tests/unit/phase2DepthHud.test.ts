@@ -68,5 +68,7 @@ describe('Phase 2: Mobile HUD, Modals, Camera, Drag-Drop, Sprites & Depth', () =
     expect(yard).toContain("if (this.activeTool !== 'select' && def.id !== 'farm_tool_station') return;");
     expect(yard).toContain("engineEvents.emit('station:open', { kind: 'pen', penId: penDef.id });");
     expect(yard).toContain("engineEvents.emit('station:open', { kind: 'farm' });");
+    expect(yard).toContain("obj.getData('__isPulsing')");
+    expect(yard).toContain('this.tweens.killTweensOf(obj);');
   });
 });

@@ -3950,15 +3950,27 @@ export class YardScene extends Phaser.Scene {
   }
 
   private pulseSprite(obj: Phaser.GameObjects.Image): void {
-    const sx = obj.scaleX;
-    const sy = obj.scaleY;
+    // Cache baseline scale while idle so spam-clicking never compounds squash/stretch distortion.
+    if (!obj.getData('__isPulsing')) {
+      obj.setData('__baseScaleX', obj.scaleX);
+      obj.setData('__baseScaleY', obj.scaleY);
+    }
+    const baseX = (obj.getData('__baseScaleX') as number) ?? obj.scaleX;
+    const baseY = (obj.getData('__baseScaleY') as number) ?? obj.scaleY;
+    obj.setData('__isPulsing', true);
+    this.tweens.killTweensOf(obj);
+    obj.setScale(baseX, baseY);
     this.tweens.add({
       targets: obj,
-      scaleX: sx * 1.07,
-      scaleY: sy * 0.94,
+      scaleX: baseX * 1.07,
+      scaleY: baseY * 0.94,
       duration: 100,
       yoyo: true,
       ease: 'Sine.easeOut',
+      onComplete: () => {
+        obj.setData('__isPulsing', false);
+        if (obj.active) obj.setScale(baseX, baseY);
+      },
     });
   }
 
