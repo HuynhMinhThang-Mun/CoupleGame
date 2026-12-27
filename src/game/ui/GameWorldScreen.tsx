@@ -291,14 +291,32 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   });
   const [stationTray, setStationTray] = useState<{ kind: 'farm' | 'pen'; penId?: PenId } | null>(null);
   const prevStationTrayRef = useRef<{ kind: 'farm' | 'pen'; penId?: PenId } | null>(null);
+  const lastStationTrayRef = useRef<{ kind: 'farm' | 'pen'; penId?: PenId } | null>(null);
+  const keepToolOnCloseRef = useRef(false);
   const farmToolRef = useRef<FarmToolMode>(farmTool);
   farmToolRef.current = farmTool;
+  const isPhoneLayout = viewport.isNarrow || viewport.isCompactLandscape || viewport.width < 640;
 
-  // Automatically disable active farm/pen drag-brush tool whenever the tool station tray closes
+  // On phone viewports, hide the tool tray right after choosing a seed/tool so plots & pens stay visible.
+  const minimizeStationTrayForTool = () => {
+    if (!isPhoneLayout) return;
+    if (stationTray) lastStationTrayRef.current = stationTray;
+    keepToolOnCloseRef.current = true;
+    setStationTray(null);
+  };
+
+  // Automatically disable active farm/pen drag-brush tool whenever the tool station tray closes manually
   useEffect(() => {
     const hadTray = prevStationTrayRef.current !== null;
+    if (stationTray !== null) {
+      lastStationTrayRef.current = stationTray;
+    }
     prevStationTrayRef.current = stationTray;
     if (hadTray && stationTray === null) {
+      if (keepToolOnCloseRef.current) {
+        keepToolOnCloseRef.current = false;
+        return;
+      }
       const cur = farmToolRef.current;
       if (cur !== 'select' && cur !== 'build_edit') {
         setFarmTool('select');
@@ -1735,6 +1753,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                     setActiveSeedCropId(crop.id);
                     setFarmTool('seed');
                     uiEvents.emit('farm:setTool', { tool: 'seed', cropId: crop.id });
+                    minimizeStationTrayForTool();
                   }}
                   className={`shrink-0 min-w-[44px] min-h-[44px] px-1.5 py-1 rounded-xl text-[10px] font-black flex flex-col items-center justify-center border-2 transition-all tabular-nums ${
                     active
@@ -1754,6 +1773,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
               onClick={() => {
                 setFarmTool('harvest');
                 uiEvents.emit('farm:setTool', { tool: 'harvest' });
+                minimizeStationTrayForTool();
               }}
               className={`flex-1 min-h-[38px] px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 border-2 transition-all ${
                 farmTool === 'harvest'
@@ -1767,6 +1787,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
               onClick={() => {
                 setFarmTool('water');
                 uiEvents.emit('farm:setTool', { tool: 'water' });
+                minimizeStationTrayForTool();
               }}
               className={`flex-1 min-h-[38px] px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 border-2 transition-all ${
                 farmTool === 'water'
@@ -1824,6 +1845,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
               onClick={() => {
                 setFarmTool(pen.feedItemId);
                 uiEvents.emit('farm:setTool', { tool: pen.feedItemId });
+                minimizeStationTrayForTool();
               }}
               className={`min-h-[46px] px-2 py-1.5 rounded-xl text-[10px] font-extrabold border-2 flex flex-col items-center justify-center gap-0.5 tabular-nums transition-all ${
                 farmTool === pen.feedItemId
@@ -1840,6 +1862,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
               onClick={() => {
                 setFarmTool(pen.collectTool);
                 uiEvents.emit('farm:setTool', { tool: pen.collectTool });
+                minimizeStationTrayForTool();
               }}
               className={`min-h-[46px] px-2 py-1.5 rounded-xl text-[10px] font-extrabold border-2 flex flex-col items-center justify-center gap-0.5 transition-all ${
                 farmTool === pen.collectTool
@@ -2439,11 +2462,26 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                                   : 'Kéo khay qua thịt heo'}
                 </span>
                 <button
+                  type="button"
+                  onClick={() => {
+                    const target =
+                      lastStationTrayRef.current ??
+                      (farmTool === 'seed' || farmTool === 'harvest' || farmTool === 'water'
+                        ? { kind: 'farm' as const }
+                        : null);
+                    if (target) setStationTray(target);
+                  }}
+                  className="shrink-0 px-2 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-[10px]"
+                >
+                  Đổi
+                </button>
+                <button
+                  type="button"
                   onClick={() => {
                     setFarmTool('select');
                     uiEvents.emit('farm:setTool', { tool: 'select' });
                   }}
-                  className="shrink-0 px-2 py-0.5 rounded-full bg-white/25 hover:bg-white/35 text-[10px]"
+                  className="shrink-0 px-2 py-0.5 rounded-full bg-white/30 hover:bg-white/40 text-[10px]"
                 >
                   Xong
                 </button>

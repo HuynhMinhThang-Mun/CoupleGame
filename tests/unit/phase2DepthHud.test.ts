@@ -72,5 +72,7 @@ describe('Phase 2: Mobile HUD, Modals, Camera, Drag-Drop, Sprites & Depth', () =
     expect(yard).toContain('this.tweens.killTweensOf(obj);');
     expect(world).toContain('grid grid-cols-5 sm:grid-cols-6 gap-1.5');
     expect(world).toContain("touchAction: compact ? 'pan-x' : 'pan-y'");
+    expect(world).toContain('minimizeStationTrayForTool()');
+    expect(world).toContain('keepToolOnCloseRef');
   });
 });
