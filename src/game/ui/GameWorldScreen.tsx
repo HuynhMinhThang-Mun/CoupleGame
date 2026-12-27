@@ -266,6 +266,22 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const [showShopModal, setShowShopModal] = useState(false);
   const [showStorageModal, setShowStorageModal] = useState(false);
   const [stationTray, setStationTray] = useState<{ kind: 'farm' | 'pen'; penId?: PenId } | null>(null);
+  const prevStationTrayRef = useRef<{ kind: 'farm' | 'pen'; penId?: PenId } | null>(null);
+  const farmToolRef = useRef<FarmToolMode>(farmTool);
+  farmToolRef.current = farmTool;
+
+  // Automatically disable active farm/pen drag-brush tool whenever the tool station tray closes
+  useEffect(() => {
+    const hadTray = prevStationTrayRef.current !== null;
+    prevStationTrayRef.current = stationTray;
+    if (hadTray && stationTray === null) {
+      const cur = farmToolRef.current;
+      if (cur !== 'select' && cur !== 'build_edit') {
+        setFarmTool('select');
+        uiEvents.emit('farm:setTool', { tool: 'select' });
+      }
+    }
+  }, [stationTray]);
   const [shopTab, setShopTab] = useState<UnifiedShopTab>('seeds');
   const [selectedDecorSlot, setSelectedDecorSlot] = useState<number>(0);
   const [newAnimalName, setNewAnimalName] = useState('Bé Ú');

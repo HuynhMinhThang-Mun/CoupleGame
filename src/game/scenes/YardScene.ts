@@ -2189,6 +2189,11 @@ export class YardScene extends Phaser.Scene {
       }),
       uiEvents.on('farm:setTool', ({ tool, cropId }) => {
         this.activeTool = tool;
+        if (tool === 'select' || tool === 'build_edit') {
+          this.isPainting = false;
+          this.paintedIds.clear();
+          this.paintedCount = 0;
+        }
         if (cropId) this.selectedSeedCropId = cropId;
         this.brushCursor?.setVisible(tool !== 'select' && tool !== 'build_edit');
         const getCropCenter = () => {

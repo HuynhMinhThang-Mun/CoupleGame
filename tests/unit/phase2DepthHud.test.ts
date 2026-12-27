@@ -61,6 +61,8 @@ describe('Phase 2: Mobile HUD, Modals, Camera, Drag-Drop, Sprites & Depth', () =
     const world = read('src/game/ui/GameWorldScreen.tsx');
     expect(world).toContain('prev && prev.kind === kind && prev.penId === nextPenId');
     expect(world).toContain("setStationTray((prev) => (prev?.kind === 'farm' ? null : { kind: 'farm' }))");
+    expect(world).toContain('if (hadTray && stationTray === null)');
+    expect(world).toContain("uiEvents.emit('farm:setTool', { tool: 'select' })");
 
     const yard = read('src/game/scenes/YardScene.ts');
     expect(yard).toContain("if (this.activeTool !== 'select' && def.id !== 'farm_tool_station') return;");
