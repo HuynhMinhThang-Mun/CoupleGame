@@ -79,6 +79,8 @@ interface AnimalVisual {
   sprite: Phaser.GameObjects.Image;
   shadow: Phaser.GameObjects.Image;
   badge: Phaser.GameObjects.Text;
+  groundX: number;
+  groundY: number;
   targetX: number;
   targetY: number;
   waitMs: number;
@@ -1330,11 +1332,13 @@ export class YardScene extends Phaser.Scene {
       for (const av of this.animalVisuals.values()) {
         if (av.penId !== item.buildingKey) continue;
         const clamped = this.randomPointInPen(item.buildingKey as PenId);
+        av.groundX = clamped.x;
+        av.groundY = clamped.y;
         av.targetX = clamped.x;
         av.targetY = clamped.y;
         av.sprite.setPosition(clamped.x, clamped.y).setDepth(clamped.y);
         av.shadow.setPosition(clamped.x, clamped.y + 2).setDepth(clamped.y - 2);
-        av.badge.setPosition(clamped.x, clamped.y - 58).setDepth(clamped.y + 20);
+        av.badge.setPosition(clamped.x, clamped.y - this.getAnimalBadgeOffset(av.species)).setDepth(clamped.y + 20);
       }
       // Refresh ground drops so they follow the moved pen deterministically
       if (this.latestSnapshot) this.syncGroundDrops(this.latestSnapshot.farmAnimals);
@@ -3571,6 +3575,8 @@ export class YardScene extends Phaser.Scene {
         sprite,
         shadow,
         badge,
+        groundX: pt.x,
+        groundY: pt.y,
         targetX: pt.x,
         targetY: pt.y,
         waitMs: 1500 + Math.random() * 2500,
@@ -4795,22 +4801,27 @@ export class YardScene extends Phaser.Scene {
     }
 
     // Gentle wandering of farm animals strictly inside their OWN species pen!
+    // IMPORTANT: Keep true ground anchor (groundX/groundY) strictly separate from visual waddle offset
+    // so animals NEVER drift upward frame-by-frame!
     for (const av of this.animalVisuals.values()) {
-      const dx = av.targetX - av.sprite.x;
-      const dy = av.targetY - av.sprite.y;
+      const dx = av.targetX - av.groundX;
+      const dy = av.targetY - av.groundY;
       const dist = Math.hypot(dx, dy);
       if (dist > 4) {
-        const step = (24 * delta) / 1000;
-        const nx = av.sprite.x + (dx / dist) * step;
-        const ny = av.sprite.y + (dy / dist) * step;
-        const waddle = Math.sin(time * 0.011 + ny * 0.05) * 1.4;
-        av.sprite.setPosition(nx, ny - Math.abs(waddle)).setAngle(waddle * 1.8).setDepth(ny).setFlipX(dx < 0);
-        av.shadow.setPosition(nx, ny + 2).setScale(1 - Math.abs(waddle) * 0.03, 1).setDepth(ny - 2);
-        av.badge.setPosition(nx, ny - this.getAnimalBadgeOffset(av.species)).setDepth(ny + 20);
+        const step = Math.min(dist, (24 * delta) / 1000);
+        av.groundX += (dx / dist) * step;
+        av.groundY += (dy / dist) * step;
+        const waddle = Math.sin(time * 0.011 + av.groundY * 0.05) * 1.4;
+        const hopY = Math.abs(waddle);
+        av.sprite.setPosition(av.groundX, av.groundY - hopY).setAngle(waddle * 1.8).setDepth(av.groundY).setFlipX(dx < 0);
+        av.shadow.setPosition(av.groundX, av.groundY + 2).setScale(1 - hopY * 0.03, 1).setDepth(av.groundY - 2);
+        av.badge.setPosition(av.groundX, av.groundY - this.getAnimalBadgeOffset(av.species)).setDepth(av.groundY + 20);
       } else {
-        // Gentle idle breathing & occasional pecking/head-bob
+        // Firmly grounded idle breathing & occasional pecking/head-bob
         const breath = Math.sin(time * 0.003 + av.targetX * 0.02);
-        av.sprite.setAngle(breath * 1.6);
+        av.sprite.setPosition(av.groundX, av.groundY).setAngle(breath * 1.6).setDepth(av.groundY);
+        av.shadow.setPosition(av.groundX, av.groundY + 2).setScale(1, 1).setDepth(av.groundY - 2);
+        av.badge.setPosition(av.groundX, av.groundY - this.getAnimalBadgeOffset(av.species)).setDepth(av.groundY + 20);
         av.waitMs -= delta;
         if (av.waitMs <= 0) {
           av.waitMs = 2800 + Math.random() * 3400;

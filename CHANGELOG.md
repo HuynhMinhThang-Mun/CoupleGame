@@ -4,6 +4,11 @@ Mọi thay đổi quan trọng của dự án đều được ghi nhận tại �
 
 ## [Unreleased] - 2026-12-27 — Couple World Immersive Upgrade, Storybook UI Overhaul & Playtest Polish
 
+### Hotfix — Vật nuôi bay lên trời & Đồng bộ giờ thực Việt Nam (`UTC+7`)
+- **Sửa lỗi vật nuôi bay lên khỏi màn hình (`YardScene.ts`)**: tách riêng tọa độ mặt đất **`groundX` / `groundY`** trong `AnimalVisual` khỏi offset hoạt ảnh nảy `hopY`, chấm dứt hoàn toàn lỗi cộng dồn `sprite.y -= Math.abs(waddle)` mỗi frame khiến bò/heo/cừu/dê/gà/vịt trôi lên trời; đồng thời cập nhật đúng `groundX`/`groundY` và offset badge khi di chuyển chuồng.
+- **Đồng bộ Chu kỳ Ngày/Đêm theo giờ thực Việt Nam (`WorldTimeCycle.ts`)**: thay chu kỳ xoay vòng 24 phút bằng **24 giờ thực Việt Nam (`UTC+7` / `Asia/Ho_Chi_Minh`)** tính xác định từ `getServerNowMs()` (`05:00–08:00` Buổi sáng, `08:00–16:30` Ban ngày, `16:30–18:30` Hoàng hôn, `18:30–05:00` Ban đêm; giữ nguyên `?worldTime=` override và `setWorldTimeSpeedForDev()`). Thêm keyframe `14:30` để ban ngày trong trẻo hoàn toàn (`warm: 0`).
+- **Kiểm thử hồi quy**: cập nhật `tests/unit/coupleWorldImmersive.test.ts` khóa chặt mốc `19:07 VN` → `night` và cấm cộng dồn `av.sprite.y`.
+
 ### Couple World Immersive Upgrade (Phases 0–6)
 - **Audit & Tài liệu**: thêm [docs/COUPLE_WORLD_UPGRADE_AUDIT.md](docs/COUPLE_WORLD_UPGRADE_AUDIT.md) và [docs/COUPLE_WORLD_IMPLEMENTATION.md](docs/COUPLE_WORLD_IMPLEMENTATION.md); cập nhật `PROJECT_STATUS.md` và `ASSET_MANIFEST.md`.
 - **Phase 1 — Avatar A* & Visual Polish (`CoupleAvatarEntity.ts`)**: tích hợp `NavigationGrid` A* (không đi xuyên nhà/hồ/hàng rào/nhà máy), chớp mắt tự nhiên, highlight NW & viền sepia `#5a3b2c`, bóng contact AO, tư thế ngồi cầm tách trà (`setSeated`), hào quang đèn lồng đêm mềm, throttle `presence:update` `450ms` kèm `seq` chống gói tin cũ và snap `> 420px`.

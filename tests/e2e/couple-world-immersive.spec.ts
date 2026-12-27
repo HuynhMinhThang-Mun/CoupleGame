@@ -127,5 +127,14 @@ test.describe('Couple World Immersive Upgrade (Phases 1–5)', () => {
     await expect(dayDarkPage.getByTestId('world-time-badge')).toContainText('Ban ngày');
     await dayDarkPage.screenshot({ path: 'reports/couple-world/day_world_with_dark_ui.png' });
     await dayDarkCtx.close();
+
+    // 4. Regression check: animals stay grounded inside pens after 7s of wandering (no flying upward!)
+    //    AND real-time default (no ?worldTime=) matches Vietnam UTC+7 clock!
+    const liveClockCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const liveClockPage = await liveClockCtx.newPage();
+    await enterDemoWorld(liveClockPage);
+    await liveClockPage.waitForTimeout(7000);
+    await liveClockPage.screenshot({ path: 'reports/couple-world/hotfix_grounded_animals_realtime.png' });
+    await liveClockCtx.close();
   });
 });

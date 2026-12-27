@@ -2,26 +2,27 @@ import type { WorldTimePhase } from '../core/types';
 import { getServerNowMs } from '@/lib/serverTime';
 
 /**
- * Deterministic Synchronized Day/Night World Cycle for Together Garden.
+ * Real-Time Synchronized Day/Night World Cycle (Vietnam UTC+7 / Asia/Ho_Chi_Minh).
  *
- * - Computed purely from synchronized server UTC time (`getServerNowMs()`)
- *   so BOTH partners always experience the EXACT same morning/day/sunset/night
- *   without ANY database writes, polling, or drift!
+ * - Computed purely from synchronized server UTC time (`getServerNowMs()`) + UTC+7 offset
+ *   so BOTH partners always see the exact real-world morning/day/sunset/night in Vietnam
+ *   without ANY database writes, polling, or device clock spoofing!
  * - STRICTLY independent from UI Light/Dark Mode.
  * - STRICTLY independent from crop growth, factory timers, pet energy, or economy.
- * - Full cozy day cycle = 24 real-world minutes:
- *     0.00 – 0.18 (~4.3 min): MORNING  (soft peach-gold dawn)
- *     0.18 – 0.60 (~10.1 min): DAY     (bright natural daylight)
- *     0.60 – 0.78 (~4.3 min): SUNSET   (warm golden-amber dusk)
- *     0.78 – 1.00 (~5.3 min): NIGHT    (gentle cozy indigo night with warm lanterns & fireflies)
+ * - Real 24-hour Vietnam schedule:
+ *     05:00 – 08:00 (0.208 – 0.333): MORNING  (soft peach-gold dawn)
+ *     08:00 – 16:30 (0.333 – 0.688): DAY      (bright natural daylight)
+ *     16:30 – 18:30 (0.688 – 0.771): SUNSET   (warm golden-amber dusk)
+ *     18:30 – 05:00 (0.771 – 0.208): NIGHT    (cozy indigo night with warm lanterns & fireflies)
  */
-export const WORLD_CYCLE_DURATION_MS = 24 * 60 * 1000;
+export const WORLD_TIMEZONE_OFFSET_MS = 7 * 60 * 60 * 1000; // Vietnam UTC+7 (no DST)
+export const WORLD_CYCLE_DURATION_MS = 24 * 60 * 60 * 1000; // Full 24h day
 
 export interface WorldLightingState {
   phase: WorldTimePhase;
   labelVi: string;
   emoji: string;
-  /** 0..1 position inside the 24-minute cycle */
+  /** 0..1 position inside the 24-hour Vietnam day (0 = 00:00, 0.5 = 12:00, 0.79 = ~19:00) */
   progress: number;
   /** Ambient tint RGB hex for world overlay */
   ambientColor: number;
@@ -42,7 +43,7 @@ export interface WorldLightingState {
 }
 
 interface PhaseKeyframe {
-  t: number;
+  t: number; // fraction of 24h Vietnam day (hour / 24)
   rgb: readonly [number, number, number];
   alpha: number;
   warm: number;
@@ -54,81 +55,9 @@ interface PhaseKeyframe {
 }
 
 const KEYFRAMES: ReadonlyArray<PhaseKeyframe> = [
-  // Dawn transition (entering Morning)
+  // 00:00 Midnight (cozy indigo night)
   {
     t: 0.0,
-    rgb: [68, 52, 92],
-    alpha: 0.22,
-    warm: 0.65,
-    nightLife: 0.35,
-    moon: 0.25,
-    cloud: 0.03,
-    winRgb: [255, 204, 152],
-    winAlpha: 0.14,
-  },
-  // Peak Morning (soft peach-golden sunrise)
-  {
-    t: 0.09,
-    rgb: [255, 212, 168],
-    alpha: 0.14,
-    warm: 0.26,
-    nightLife: 0.0,
-    moon: 0.0,
-    cloud: 0.09,
-    winRgb: [255, 232, 186],
-    winAlpha: 0.26,
-  },
-  // Entering Day
-  {
-    t: 0.18,
-    rgb: [255, 248, 235],
-    alpha: 0.0,
-    warm: 0.0,
-    nightLife: 0.0,
-    moon: 0.0,
-    cloud: 0.14,
-    winRgb: [255, 246, 216],
-    winAlpha: 0.18,
-  },
-  // Peak Day
-  {
-    t: 0.56,
-    rgb: [255, 246, 224],
-    alpha: 0.0,
-    warm: 0.0,
-    nightLife: 0.0,
-    moon: 0.0,
-    cloud: 0.14,
-    winRgb: [255, 240, 200],
-    winAlpha: 0.18,
-  },
-  // Early Sunset (warm golden hour)
-  {
-    t: 0.64,
-    rgb: [248, 138, 68],
-    alpha: 0.20,
-    warm: 0.62,
-    nightLife: 0.18,
-    moon: 0.08,
-    cloud: 0.07,
-    winRgb: [255, 178, 96],
-    winAlpha: 0.28,
-  },
-  // Deep Sunset (amber-rose dusk)
-  {
-    t: 0.74,
-    rgb: [176, 78, 108],
-    alpha: 0.27,
-    warm: 0.92,
-    nightLife: 0.55,
-    moon: 0.28,
-    cloud: 0.02,
-    winRgb: [255, 138, 102],
-    winAlpha: 0.22,
-  },
-  // Cozy Night (deep twilight indigo — sprites stay vivid & legible while lanterns glow warmly!)
-  {
-    t: 0.82,
     rgb: [18, 26, 68],
     alpha: 0.40,
     warm: 1.0,
@@ -138,29 +67,125 @@ const KEYFRAMES: ReadonlyArray<PhaseKeyframe> = [
     winRgb: [152, 188, 248],
     winAlpha: 0.15,
   },
-  // Late Night
+  // 04:30 Late Night (right before dawn)
   {
-    t: 0.94,
+    t: 4.5 / 24,
+    rgb: [28, 34, 78],
+    alpha: 0.36,
+    warm: 0.92,
+    nightLife: 0.85,
+    moon: 0.7,
+    cloud: 0.0,
+    winRgb: [164, 194, 248],
+    winAlpha: 0.14,
+  },
+  // 05:30 Early Dawn (entering Morning)
+  {
+    t: 5.5 / 24,
+    rgb: [255, 200, 162],
+    alpha: 0.16,
+    warm: 0.42,
+    nightLife: 0.18,
+    moon: 0.1,
+    cloud: 0.06,
+    winRgb: [255, 224, 178],
+    winAlpha: 0.24,
+  },
+  // 06:45 Golden Morning
+  {
+    t: 6.75 / 24,
+    rgb: [255, 214, 172],
+    alpha: 0.12,
+    warm: 0.18,
+    nightLife: 0.0,
+    moon: 0.0,
+    cloud: 0.10,
+    winRgb: [255, 234, 188],
+    winAlpha: 0.26,
+  },
+  // 08:00 Bright Day begins
+  {
+    t: 8.0 / 24,
+    rgb: [255, 248, 235],
+    alpha: 0.0,
+    warm: 0.0,
+    nightLife: 0.0,
+    moon: 0.0,
+    cloud: 0.14,
+    winRgb: [255, 246, 216],
+    winAlpha: 0.18,
+  },
+  // 14:30 Peak Midday (strictly clear daylight, zero lamp glow)
+  {
+    t: 14.5 / 24,
+    rgb: [255, 248, 232],
+    alpha: 0.0,
+    warm: 0.0,
+    nightLife: 0.0,
+    moon: 0.0,
+    cloud: 0.14,
+    winRgb: [255, 244, 212],
+    winAlpha: 0.18,
+  },
+  // 16:15 Late Afternoon (still bright day)
+  {
+    t: 16.25 / 24,
+    rgb: [255, 244, 218],
+    alpha: 0.02,
+    warm: 0.06,
+    nightLife: 0.0,
+    moon: 0.0,
+    cloud: 0.13,
+    winRgb: [255, 232, 186],
+    winAlpha: 0.20,
+  },
+  // 17:15 Sunset Golden Hour
+  {
+    t: 17.25 / 24,
+    rgb: [248, 138, 68],
+    alpha: 0.20,
+    warm: 0.65,
+    nightLife: 0.20,
+    moon: 0.08,
+    cloud: 0.06,
+    winRgb: [255, 178, 96],
+    winAlpha: 0.28,
+  },
+  // 18:10 Deep Amber-Rose Dusk
+  {
+    t: 18.17 / 24,
+    rgb: [168, 76, 112],
+    alpha: 0.28,
+    warm: 0.94,
+    nightLife: 0.62,
+    moon: 0.36,
+    cloud: 0.02,
+    winRgb: [255, 138, 102],
+    winAlpha: 0.20,
+  },
+  // 18:45 Cozy Night (settled indigo — 19:00 Vietnam is unmistakably Night!)
+  {
+    t: 18.75 / 24,
     rgb: [18, 26, 68],
-    alpha: 0.39,
-    warm: 0.98,
-    nightLife: 0.96,
-    moon: 0.84,
+    alpha: 0.40,
+    warm: 1.0,
+    nightLife: 1.0,
+    moon: 0.88,
     cloud: 0.0,
     winRgb: [152, 188, 248],
     winAlpha: 0.15,
   },
-  // Wrap to t = 1.0 (matches t = 0.0 seamlessly!)
+  // 24:00 Wrap seamlessly back to 00:00
   {
     t: 1.0,
-    rgb: [68, 52, 92],
-    alpha: 0.22,
-    warm: 0.65,
-    nightLife: 0.35,
-    moon: 0.25,
-    cloud: 0.03,
-    winRgb: [255, 204, 152],
-    winAlpha: 0.14,
+    rgb: [18, 26, 68],
+    alpha: 0.40,
+    warm: 1.0,
+    nightLife: 1.0,
+    moon: 0.88,
+    cloud: 0.0,
+    winRgb: [152, 188, 248],
+    winAlpha: 0.15,
   },
 ];
 
@@ -172,10 +197,10 @@ export const WORLD_PHASE_META: Record<WorldTimePhase, { labelVi: string; emoji: 
 };
 
 const PHASE_SAMPLE_PROGRESS: Record<WorldTimePhase, number> = {
-  morning: 0.09,
-  day: 0.38,
-  sunset: 0.68,
-  night: 0.87,
+  morning: 6.75 / 24,
+  day: 12.0 / 24,
+  sunset: 17.5 / 24,
+  night: 20.0 / 24,
 };
 
 let overridePhase: WorldTimePhase | null = null;
@@ -212,7 +237,7 @@ export function getWorldTimeOverride(): WorldTimePhase | null {
  * Development helper to speed up the cycle without affecting gameplay timers.
  */
 export function setWorldTimeSpeedForDev(multiplier: number): void {
-  const safe = Math.max(1, Math.min(240, multiplier));
+  const safe = Math.max(1, Math.min(3600, multiplier));
   devOriginRealMs = Date.now();
   devOriginWorldMs = getServerNowMs();
   devTimeScale = safe;
@@ -220,9 +245,10 @@ export function setWorldTimeSpeedForDev(multiplier: number): void {
 
 export function getPhaseFromProgress(progress: number): WorldTimePhase {
   const p = ((progress % 1) + 1) % 1;
-  if (p < 0.18) return 'morning';
-  if (p < 0.60) return 'day';
-  if (p < 0.78) return 'sunset';
+  const hour = p * 24;
+  if (hour >= 5 && hour < 8) return 'morning';
+  if (hour >= 8 && hour < 16.5) return 'day';
+  if (hour >= 16.5 && hour < 18.5) return 'sunset';
   return 'night';
 }
 
@@ -240,7 +266,8 @@ export function getWorldCycleProgress(nowMs = getServerNowMs()): number {
     devTimeScale > 1
       ? devOriginWorldMs + (Date.now() - devOriginRealMs) * devTimeScale
       : nowMs;
-  return (((effectiveMs % WORLD_CYCLE_DURATION_MS) + WORLD_CYCLE_DURATION_MS) % WORLD_CYCLE_DURATION_MS) /
+  const vietnamMs = effectiveMs + WORLD_TIMEZONE_OFFSET_MS;
+  return (((vietnamMs % WORLD_CYCLE_DURATION_MS) + WORLD_CYCLE_DURATION_MS) % WORLD_CYCLE_DURATION_MS) /
     WORLD_CYCLE_DURATION_MS;
 }
 
@@ -262,7 +289,6 @@ export function computeWorldLighting(nowMs = getServerNowMs()): WorldLightingSta
   }
 
   const span = Math.max(0.0001, next.t - prev.t);
-  // Smoothstep easing for buttery sky/ambient transitions (zero abrupt jumps!)
   const rawT = Math.max(0, Math.min(1, (progress - prev.t) / span));
   const t = rawT * rawT * (3 - 2 * rawT);
 

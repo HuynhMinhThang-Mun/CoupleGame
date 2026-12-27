@@ -77,22 +77,24 @@ describe('Couple World Immersive Upgrade (Phases 1–5)', () => {
   });
 
   describe('Phase 2: Dynamic Day/Night World Cycle', () => {
-    it('deterministically computes all 4 phases (morning, day, sunset, night) from synchronized timestamp', () => {
-      expect(getPhaseFromProgress(0.05)).toBe('morning');
-      expect(getPhaseFromProgress(0.35)).toBe('day');
-      expect(getPhaseFromProgress(0.68)).toBe('sunset');
-      expect(getPhaseFromProgress(0.88)).toBe('night');
+    it('deterministically computes all 4 phases (morning, day, sunset, night) synced to real Vietnam UTC+7 time', () => {
+      // Progress = hour / 24 in Vietnam (UTC+7)
+      expect(getPhaseFromProgress(6.5 / 24)).toBe('morning');
+      expect(getPhaseFromProgress(12.0 / 24)).toBe('day');
+      expect(getPhaseFromProgress(17.5 / 24)).toBe('sunset');
+      expect(getPhaseFromProgress(19.1 / 24)).toBe('night');
+      expect(getPhaseFromProgress(2.0 / 24)).toBe('night');
 
-      const base = Date.UTC(2026, 11, 27, 0, 0, 0);
-      const morning = computeWorldLighting(base + WORLD_CYCLE_DURATION_MS * 0.09);
-      const day = computeWorldLighting(base + WORLD_CYCLE_DURATION_MS * 0.35);
-      const sunset = computeWorldLighting(base + WORLD_CYCLE_DURATION_MS * 0.68);
-      const night = computeWorldLighting(base + WORLD_CYCLE_DURATION_MS * 0.88);
+      // Exact UTC timestamps corresponding to Vietnam UTC+7 hours
+      const morning = computeWorldLighting(Date.UTC(2026, 11, 26, 23, 30, 0)); // 06:30 VN
+      const day = computeWorldLighting(Date.UTC(2026, 11, 27, 5, 0, 0));      // 12:00 VN
+      const sunset = computeWorldLighting(Date.UTC(2026, 11, 27, 10, 30, 0)); // 17:30 VN
+      const night1907 = computeWorldLighting(Date.UTC(2026, 11, 27, 12, 7, 0)); // 19:07 VN!
 
       expect(morning.phase).toBe('morning');
       expect(day.phase).toBe('day');
       expect(sunset.phase).toBe('sunset');
-      expect(night.phase).toBe('night');
+      expect(night1907.phase).toBe('night');
 
       // Day is clear with zero artificial night darkness
       expect(day.ambientAlpha).toBeLessThan(0.02);
@@ -103,14 +105,16 @@ describe('Couple World Immersive Upgrade (Phases 1–5)', () => {
       expect(sunset.ambientAlpha).toBeGreaterThan(0.1);
 
       // Night keeps sprites vivid (capped alpha <= 0.40) while lighting lamps, moon & fireflies
-      expect(night.ambientAlpha).toBeGreaterThan(0.25);
-      expect(night.ambientAlpha).toBeLessThanOrEqual(0.40);
-      expect(night.warmLightIntensity).toBeGreaterThan(0.85);
-      expect(night.nightLifeIntensity).toBeGreaterThan(0.85);
-      expect(night.moonReflectionAlpha).toBeGreaterThan(0.6);
+      expect(night1907.ambientAlpha).toBeGreaterThan(0.25);
+      expect(night1907.ambientAlpha).toBeLessThanOrEqual(0.40);
+      expect(night1907.warmLightIntensity).toBeGreaterThan(0.85);
+      expect(night1907.nightLifeIntensity).toBeGreaterThan(0.85);
+      expect(night1907.moonReflectionAlpha).toBeGreaterThan(0.6);
 
       // Determinism: two clients with same UTC timestamp always get identical lighting
-      expect(computeWorldLighting(base + 123456)).toEqual(computeWorldLighting(base + 123456));
+      const sample = Date.UTC(2026, 11, 27, 12, 7, 0);
+      expect(computeWorldLighting(sample)).toEqual(computeWorldLighting(sample));
+      expect(WORLD_CYCLE_DURATION_MS).toBe(24 * 60 * 60 * 1000);
     });
 
     it('supports phase override helper cleanly for dev/QA inspection', () => {
@@ -167,11 +171,14 @@ describe('Couple World Immersive Upgrade (Phases 1–5)', () => {
   });
 
   describe('Phase 4 & 5: Living World & Remaining QA Polish', () => {
-    it('adds gentle breeze sway to growing crops, flora rustle on avatar proximity, and animal idle motion', () => {
+    it('adds gentle breeze sway to growing crops, flora rustle on avatar proximity, and grounded animal waddle motion', () => {
       const yard = read('src/game/scenes/YardScene.ts');
       expect(yard).toContain('lastFloraRustleAt');
       expect(yard).toContain("vis.crop.setTexture('crop_growing')");
       expect(yard).toContain('waddle = Math.sin(');
+      // Regression guard: animal groundX/groundY MUST stay separate from visual waddle offset!
+      expect(yard).toContain('av.groundY - hopY');
+      expect(yard).not.toContain('const ny = av.sprite.y +');
       const house = read('src/game/scenes/HouseScene.ts');
       expect(house).toContain('kitchenSteamTimer');
     });
