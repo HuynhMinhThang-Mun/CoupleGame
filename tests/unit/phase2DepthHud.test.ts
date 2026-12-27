@@ -51,6 +51,8 @@ describe('Phase 2: Mobile HUD, Modals, Camera, Drag-Drop, Sprites & Depth', () =
     expect(yard).toContain('buildTwilightGlows');
     expect(yard).toContain("uiEvents.on('settings:theme'");
     expect(yard).toContain('b.setPosition(ax - offX, ay - offY);');
+    expect(yard).toContain('rectangle(0, 0, YARD_WIDTH, YARD_HEIGHT, 0x1e2144');
+    expect(yard).not.toContain('setScrollFactor(0)');
     expect(yard).toContain('avatarBg = this.add.circle');
     expect(yard).toContain("fontSize: '11.5px'");
   });

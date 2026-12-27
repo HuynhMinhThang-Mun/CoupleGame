@@ -335,12 +335,11 @@ export class YardScene extends Phaser.Scene {
       cam.fadeIn(320, 255, 248, 242);
     }
 
-    // 8b. Cozy twilight atmosphere layer (active when Dark Mode is enabled — zero map bloat!)
+    // 8b. Cozy twilight atmosphere layer (world-space covering full yard — zero seam at any zoom!)
     const isDark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
     this.twilightOverlay = this.add
-      .rectangle(0, 0, this.scale.width + 64, this.scale.height + 64, 0x1e2144, isDark ? 0.24 : 0)
+      .rectangle(0, 0, YARD_WIDTH, YARD_HEIGHT, 0x1e2144, isDark ? 0.24 : 0)
       .setOrigin(0, 0)
-      .setScrollFactor(0)
       .setDepth(1920);
     this.buildTwilightGlows(isDark);
 
@@ -431,7 +430,7 @@ export class YardScene extends Phaser.Scene {
     for (const [gx, gy, r, col] of glowSpots) {
       const halo = this.add
         .circle(gx, gy, r, col, 0.16)
-        .setDepth(1860)
+        .setDepth(1925)
         .setBlendMode(Phaser.BlendModes.ADD)
         .setAlpha(visible ? 0.22 : 0)
         .setVisible(visible);
@@ -3897,9 +3896,6 @@ export class YardScene extends Phaser.Scene {
 
     const cam = this.cameras.main;
     this.updateResponsiveZoomBounds();
-    if (this.twilightOverlay) {
-      this.twilightOverlay.setSize(w + 64, h + 64);
-    }
     const clampedZoom = Phaser.Math.Clamp(cam.zoom, this.minZoom, this.maxZoom);
     if (Math.abs(clampedZoom - cam.zoom) > 0.001) {
       cam.setZoom(clampedZoom);
