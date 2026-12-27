@@ -56,4 +56,15 @@ describe('Phase 2: Mobile HUD, Modals, Camera, Drag-Drop, Sprites & Depth', () =
     expect(yard).toContain('avatarBg = this.add.circle');
     expect(yard).toContain("fontSize: '11.5px'");
   });
+
+  it('toggles tool stations open and closed on click across farm and all animal pens', () => {
+    const world = read('src/game/ui/GameWorldScreen.tsx');
+    expect(world).toContain('prev && prev.kind === kind && prev.penId === nextPenId');
+    expect(world).toContain("setStationTray((prev) => (prev?.kind === 'farm' ? null : { kind: 'farm' }))");
+
+    const yard = read('src/game/scenes/YardScene.ts');
+    expect(yard).toContain("if (this.activeTool !== 'select' && def.id !== 'farm_tool_station') return;");
+    expect(yard).toContain("engineEvents.emit('station:open', { kind: 'pen', penId: penDef.id });");
+    expect(yard).toContain("engineEvents.emit('station:open', { kind: 'farm' });");
+  });
 });

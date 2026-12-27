@@ -257,7 +257,7 @@ export const YARD_OBJECTS: WorldObjectDef[] = [
     interactOffset: { x: -46, y: 16 },
     shadow: { rx: 42, ry: 12, oy: -1, alpha: 0.2 },
     actions: [
-      { id: 'open_farm_station', label: 'Mở khay hạt giống & dụng cụ', requiresPetMove: false },
+      { id: 'open_farm_station', label: 'Bật/tắt khay hạt giống & dụng cụ', requiresPetMove: false },
     ],
   },
   {

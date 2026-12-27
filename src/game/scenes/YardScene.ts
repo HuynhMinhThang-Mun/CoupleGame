@@ -659,7 +659,8 @@ export class YardScene extends Phaser.Scene {
 
     img.setInteractive({ useHandCursor: true });
     img.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OVER, () => {
-      if (this.placement || this.buildEditMode || this.activeTool !== 'select') return;
+      if (this.placement || this.buildEditMode) return;
+      if (this.activeTool !== 'select' && def.id !== 'farm_tool_station') return;
       img.setTint(0xfff4df);
     });
     img.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, () => {
@@ -669,7 +670,8 @@ export class YardScene extends Phaser.Scene {
       Phaser.Input.Events.GAMEOBJECT_POINTER_UP,
       (pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
         if (this.isPointerOverHud(pointer) || pointer.getDistance() > 14) return;
-        if (this.placement || this.buildEditMode || this.activeTool !== 'select') return;
+        if (this.placement || this.buildEditMode) return;
+        if (this.activeTool !== 'select' && def.id !== 'farm_tool_station') return;
         event.stopPropagation();
         soundEngine.unlock();
         soundEngine.playTap();

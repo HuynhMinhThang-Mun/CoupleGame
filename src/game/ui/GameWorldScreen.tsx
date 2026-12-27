@@ -729,7 +729,12 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       engineEvents.on('factory:collect', ({ factoryId }) => handleCollectFactory(factoryId)),
       engineEvents.on('orders:open', () => setShowOrdersModal(true)),
       engineEvents.on('station:open', ({ kind, penId }) => {
-        setStationTray({ kind, penId: penId as PenId | undefined });
+        const nextPenId = penId as PenId | undefined;
+        setStationTray((prev) =>
+          prev && prev.kind === kind && prev.penId === nextPenId
+            ? null
+            : { kind, penId: nextPenId }
+        );
       }),
       engineEvents.on('storage:open', () => setShowStorageModal(true)),
       engineEvents.on('coop:open', () => setShowCoopModal(true)),
@@ -1553,7 +1558,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
     } else if (actionId === 'open_storage') {
       setShowStorageModal(true);
     } else if (actionId === 'open_farm_station') {
-      setStationTray({ kind: 'farm' });
+      setStationTray((prev) => (prev?.kind === 'farm' ? null : { kind: 'farm' }));
     } else if (actionId === 'open_decor_shop') {
       setShopTab('decor');
       setShowShopModal(true);
