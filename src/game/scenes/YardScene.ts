@@ -115,6 +115,7 @@ interface PlacementState {
   reason?: string;
   ghostContainer: Phaser.GameObjects.Container;
   ghostBox: Phaser.GameObjects.Rectangle;
+  ghostHandles: Phaser.GameObjects.Graphics;
   ghostSprite: Phaser.GameObjects.Image;
   origX: number;
   origY: number;
@@ -185,6 +186,8 @@ export class YardScene extends Phaser.Scene {
   private partnerMarker: Phaser.GameObjects.Container | null = null;
   private partnerLabel: Phaser.GameObjects.Text | null = null;
   private partnerTarget: { x: number; y: number } | null = null;
+  private twilightOverlay: Phaser.GameObjects.Rectangle | null = null;
+  private twilightGlows: Phaser.GameObjects.Arc[] = [];
   private lastPresenceEmitAt = 0;
   private lastCheckpointSigs = new Map<string, string>();
   private ambientMoteTimer = 0;
@@ -317,20 +320,29 @@ export class YardScene extends Phaser.Scene {
     // 7. Build initial navigation colliders (updated dynamically when worldBuildings hydrate/move!)
     this.rebuildFencesAndColliders();
 
-    // 8. Setup camera bounds & harmonious cozy initial framing (shows cottage, pets, fountain, pens & pond!)
+    // 8. Setup camera bounds & harmonious cozy initial framing (shows cottage, pets, fountain, pens & factories!)
     const cam = this.cameras.main;
     cam.setBounds(0, 0, YARD_WIDTH, YARD_HEIGHT);
     this.updateResponsiveZoomBounds();
     cam.setZoom(this.getIdealZoom());
     const isPortrait = this.scale.height > this.scale.width;
-    const initMidX = isPortrait ? 780 : 1120;
-    const initMidY = isPortrait ? 720 : 715;
+    const initMidX = isPortrait ? 820 : 1220;
+    const initMidY = isPortrait ? 650 : 720;
     cam.centerOn(initMidX, initMidY);
     this.lastCamMid = { x: initMidX, y: initMidY };
     this.lastViewportSize = { width: this.scale.width, height: this.scale.height };
     if (data?.fromHouse) {
       cam.fadeIn(320, 255, 248, 242);
     }
+
+    // 8b. Cozy twilight atmosphere layer (active when Dark Mode is enabled — zero map bloat!)
+    const isDark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+    this.twilightOverlay = this.add
+      .rectangle(0, 0, this.scale.width + 64, this.scale.height + 64, 0x1e2144, isDark ? 0.24 : 0)
+      .setOrigin(0, 0)
+      .setScrollFactor(0)
+      .setDepth(1920);
+    this.buildTwilightGlows(isDark);
 
     // 9. Partner live presence marker & subtle brush cursor
     this.buildPartnerMarker();
@@ -366,18 +378,64 @@ export class YardScene extends Phaser.Scene {
     const g = this.gridOverlayGfx;
     if (!g) return;
     g.clear();
-    g.lineStyle(1, 0xffffff, 0.24);
-    for (let x = 0; x <= YARD_WIDTH; x += PLACEMENT_GRID_SIZE * 2) {
+    const minorStep = PLACEMENT_GRID_SIZE;
+    const majorStep = PLACEMENT_GRID_SIZE * 4;
+    // Soft minor drafting cells
+    g.lineStyle(1, 0xfff8eb, 0.16);
+    for (let x = 0; x <= YARD_WIDTH; x += minorStep * 2) {
       g.beginPath();
       g.moveTo(x, 0);
       g.lineTo(x, YARD_HEIGHT);
       g.strokePath();
     }
-    for (let y = 0; y <= YARD_HEIGHT; y += PLACEMENT_GRID_SIZE * 2) {
+    for (let y = 0; y <= YARD_HEIGHT; y += minorStep * 2) {
       g.beginPath();
       g.moveTo(0, y);
       g.lineTo(YARD_WIDTH, y);
       g.strokePath();
+    }
+    // Crisp major blueprint grid lines + warm golden intersection pins
+    g.lineStyle(1.5, 0xfff3d4, 0.34);
+    for (let x = 0; x <= YARD_WIDTH; x += majorStep) {
+      g.beginPath();
+      g.moveTo(x, 0);
+      g.lineTo(x, YARD_HEIGHT);
+      g.strokePath();
+    }
+    for (let y = 0; y <= YARD_HEIGHT; y += majorStep) {
+      g.beginPath();
+      g.moveTo(0, y);
+      g.lineTo(YARD_WIDTH, y);
+      g.strokePath();
+    }
+    g.fillStyle(0xffefc4, 0.5);
+    for (let x = majorStep; x < YARD_WIDTH; x += majorStep) {
+      for (let y = majorStep; y < YARD_HEIGHT; y += majorStep) {
+        g.fillCircle(x, y, 2.5);
+      }
+    }
+  }
+
+  private buildTwilightGlows(visible: boolean): void {
+    this.twilightGlows = [];
+    // Soft warm pools of light around cottage, heart fountain, bath & main gate
+    const glowSpots: ReadonlyArray<[number, number, number, number]> = [
+      [588, 392, 165, 0xffd27d], // cottage windows & porch
+      [960, 818, 125, 0xffcfe0], // heart fountain glow
+      [1216, 725, 92, 0xffdf99], // feed mill lantern
+      [1440, 725, 96, 0xffcfa0], // bakery warm oven glow
+      [1632, 725, 92, 0xfff0c4], // dairy glow
+      [1824, 725, 92, 0xffcfe0], // jam workshop glow
+      [960, 1480, 110, 0xffe09c], // main gate lanterns
+    ];
+    for (const [gx, gy, r, col] of glowSpots) {
+      const halo = this.add
+        .circle(gx, gy, r, col, 0.16)
+        .setDepth(1860)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setAlpha(visible ? 0.22 : 0)
+        .setVisible(visible);
+      this.twilightGlows.push(halo);
     }
   }
 
@@ -732,11 +790,11 @@ export class YardScene extends Phaser.Scene {
     const label = this.add
       .text(0, labelOffsetY, `${def?.emoji ?? ''} ${item.nameVi}`.trim(), {
         fontFamily: 'Nunito, sans-serif',
-        fontSize: '10px',
+        fontSize: '11.5px',
         fontStyle: 'bold',
-        color: '#52362a',
-        backgroundColor: 'rgba(255, 250, 242, 0.82)',
-        padding: { x: 6, y: 2 },
+        color: '#462d22',
+        backgroundColor: 'rgba(255, 250, 242, 0.9)',
+        padding: { x: 8, y: 2.5 },
       })
       .setOrigin(0.5, 0.5);
     children.push(label);
@@ -1063,15 +1121,16 @@ export class YardScene extends Phaser.Scene {
     const ghostBox = this.add
       .rectangle(0, 0, fp.w, fp.h, 0x45c46f, 0.28)
       .setStrokeStyle(3, 0x2f9e55, 0.95);
+    const ghostHandles = this.add.graphics();
     const ghostSprite = this.add
       .image(0, 0, item.texture)
       .setOrigin(0.5, 0.5)
-      .setScale(item.category === 'pen' ? (item.buildingKey === 'sheep_pasture' ? 0.72 : scale * 0.78) : scale)
+      .setScale((item.category === 'pen' ? (item.buildingKey === 'sheep_pasture' ? 0.72 : scale * 0.78) : scale) * 1.035)
       .setFlipX(item.flipped)
       .setAngle(item.rotation)
-      .setAlpha(0.78);
+      .setAlpha(0.84);
     ghostSprite.setY(this.getBuildingSpriteOffsetY(item, ghostSprite.displayHeight));
-    const ghostContainer = this.add.container(startX, startY, [ghostBox, ghostSprite]).setDepth(2600);
+    const ghostContainer = this.add.container(startX, startY, [ghostBox, ghostHandles, ghostSprite]).setDepth(2600);
 
     // Hide original visual while dragging it
     const existingVis = this.buildingVisuals.get(item.id);
@@ -1094,6 +1153,7 @@ export class YardScene extends Phaser.Scene {
       valid: false,
       ghostContainer,
       ghostBox,
+      ghostHandles,
       ghostSprite,
       origX: item.worldX,
       origY: item.worldY,
@@ -1131,8 +1191,40 @@ export class YardScene extends Phaser.Scene {
     pl.ghostContainer.setPosition(check.snappedX, check.snappedY);
     pl.ghostBox
       .setSize(fp.w, fp.h)
-      .setFillStyle(check.valid ? 0x45c46f : 0xe55e6a, 0.28)
+      .setFillStyle(check.valid ? 0x45c46f : 0xe55e6a, 0.26)
       .setStrokeStyle(3, check.valid ? 0x2f9e55 : 0xc93b4b, 0.95);
+    const hg = pl.ghostHandles;
+    hg.clear();
+    const hColor = check.valid ? 0x248244 : 0xb82b3a;
+    const hw = fp.w / 2;
+    const hh = fp.h / 2;
+    const arm = Math.min(18, fp.w * 0.22, fp.h * 0.22);
+    hg.lineStyle(4, 0xffffff, 0.95);
+    const signs: ReadonlyArray<readonly [number, number]> = [
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1],
+    ];
+    for (const [sx, sy] of signs) {
+      hg.beginPath();
+      hg.moveTo(sx * hw, sy * (hh - arm));
+      hg.lineTo(sx * hw, sy * hh);
+      hg.lineTo(sx * (hw - arm), sy * hh);
+      hg.strokePath();
+    }
+    hg.fillStyle(0xffffff, 1);
+    hg.lineStyle(2.5, hColor, 1);
+    const cornerPts: ReadonlyArray<readonly [number, number]> = [
+      [-hw, -hh],
+      [hw, -hh],
+      [-hw, hh],
+      [hw, hh],
+    ];
+    for (const [cx, cy] of cornerPts) {
+      hg.fillCircle(cx, cy, 5.5);
+      hg.strokeCircle(cx, cy, 5.5);
+    }
     pl.ghostSprite.setY(spriteY).setFlipX(pl.flipped).setAngle(pl.rotation);
   }
 
@@ -1834,28 +1926,38 @@ export class YardScene extends Phaser.Scene {
   }
 
   private buildPartnerMarker(): void {
-    const ring = this.add.circle(0, 0, 14, 0xf27c9c, 0.28).setStrokeStyle(2.5, 0xe55e82);
-    const dot = this.add.circle(0, 0, 5, 0xe55e82);
+    const shadow = this.add.ellipse(0, 14, 24, 9, 0x3b241d, 0.25);
+    const ring = this.add.circle(0, 0, 18, 0xf27c9c, 0.24).setStrokeStyle(2.5, 0xe55e82, 0.92);
+    const avatarBg = this.add.circle(0, -2, 14, 0xfff4f8, 0.98).setStrokeStyle(2.5, 0xe55e82);
+    const avatarIcon = this.add.text(0, -2, '💕', { fontSize: '15px' }).setOrigin(0.5, 0.5);
     this.partnerLabel = this.add
-      .text(0, -24, 'Người yêu', {
+      .text(0, -28, 'Người yêu', {
         fontFamily: 'Nunito, sans-serif',
         fontSize: '11px',
         fontStyle: 'bold',
-        color: '#b83c63',
-        backgroundColor: 'rgba(255,245,248,0.92)',
-        padding: { x: 6, y: 2 },
+        color: '#9e2e52',
+        backgroundColor: 'rgba(255,248,250,0.95)',
+        padding: { x: 7, y: 2 },
       })
       .setOrigin(0.5, 0.5);
 
-    this.partnerMarker = this.add.container(665, 575, [ring, dot, this.partnerLabel]);
+    this.partnerMarker = this.add.container(665, 575, [shadow, ring, avatarBg, avatarIcon, this.partnerLabel]);
     this.partnerMarker.setDepth(2200).setVisible(false);
     this.tweens.add({
       targets: ring,
-      scale: 1.4,
-      alpha: 0.08,
-      duration: 1200,
+      scale: 1.42,
+      alpha: 0.06,
+      duration: 1250,
       repeat: -1,
       ease: 'Sine.easeOut',
+    });
+    this.tweens.add({
+      targets: [avatarBg, avatarIcon],
+      y: '-=3',
+      duration: 1100,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
     });
   }
 
@@ -2182,6 +2284,29 @@ export class YardScene extends Phaser.Scene {
             this.cameras.main.pan(bv.item.worldX, bv.item.worldY - 20, 380, 'Sine.easeOut', true);
             this.spawnSparkleAt(bv.item.worldX, bv.item.worldY - 40);
             return;
+          }
+        }
+      }),
+      uiEvents.on('settings:theme', ({ dark }) => {
+        if (this.twilightOverlay) {
+          this.tweens.add({
+            targets: this.twilightOverlay,
+            fillAlpha: dark ? 0.24 : 0,
+            duration: 380,
+            ease: 'Sine.easeOut',
+          });
+        }
+        for (const halo of this.twilightGlows) {
+          halo.setVisible(dark);
+          if (dark) {
+            this.tweens.add({
+              targets: halo,
+              alpha: 0.24,
+              duration: 420,
+              ease: 'Sine.easeOut',
+            });
+          } else {
+            halo.setAlpha(0);
           }
         }
       }),
@@ -3742,8 +3867,15 @@ export class YardScene extends Phaser.Scene {
   }
 
   private getIdealZoom(): number {
-    const isPortrait = this.scale.height > this.scale.width;
-    return Phaser.Math.Clamp(isPortrait ? 0.54 : 0.58, this.minZoom, this.maxZoom);
+    const w = this.scale.width;
+    const h = this.scale.height;
+    const isPortrait = h > w;
+    if (isPortrait) {
+      return Phaser.Math.Clamp(0.49, this.minZoom, this.maxZoom);
+    }
+    // Frame cottage, heart courtyard, pens & all 4 factories comfortably on desktop 1280x800+
+    const targetDesktopZoom = w < 1360 ? 0.52 : 0.58;
+    return Phaser.Math.Clamp(targetDesktopZoom, this.minZoom, this.maxZoom);
   }
 
   private onResize(): void {
@@ -3765,6 +3897,9 @@ export class YardScene extends Phaser.Scene {
 
     const cam = this.cameras.main;
     this.updateResponsiveZoomBounds();
+    if (this.twilightOverlay) {
+      this.twilightOverlay.setSize(w + 64, h + 64);
+    }
     const clampedZoom = Phaser.Math.Clamp(cam.zoom, this.minZoom, this.maxZoom);
     if (Math.abs(clampedZoom - cam.zoom) > 0.001) {
       cam.setZoom(clampedZoom);
@@ -4018,6 +4153,24 @@ export class YardScene extends Phaser.Scene {
       const lerp = Math.min(1, delta / 180);
       this.partnerMarker.x += (this.partnerTarget.x - this.partnerMarker.x) * lerp;
       this.partnerMarker.y += (this.partnerTarget.y - this.partnerMarker.y) * lerp;
+    }
+
+    // Subtle multi-plane parallax drift on foreground leafy boughs (depth without enlarging map)
+    if (this.foregroundBoughs.length > 0 && this.cameras?.main) {
+      const mid = this.cameras.main.midPoint;
+      const offX = ((mid.x - YARD_WIDTH * 0.5) / (YARD_WIDTH * 0.5)) * 18;
+      const offY = ((mid.y - YARD_HEIGHT * 0.5) / (YARD_HEIGHT * 0.5)) * 12;
+      const anchors: ReadonlyArray<[number, number]> = [
+        [0, 0],
+        [YARD_WIDTH, 0],
+        [0, YARD_HEIGHT],
+        [YARD_WIDTH, YARD_HEIGHT],
+      ];
+      for (let i = 0; i < this.foregroundBoughs.length && i < anchors.length; i++) {
+        const b = this.foregroundBoughs[i]!;
+        const [ax, ay] = anchors[i]!;
+        b.setPosition(ax - offX, ay - offY);
+      }
     }
 
     this.cropRefreshTimer += delta;

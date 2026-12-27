@@ -35,6 +35,8 @@ interface FurnitureVisual {
   sprite: Phaser.GameObjects.Image;
   shadow?: Phaser.GameObjects.Ellipse;
   selectionRing?: Phaser.GameObjects.Rectangle;
+  selectionHandles?: Phaser.GameObjects.Graphics;
+  baseScale: number;
   rotation: number;
   pendingSave?: {
     requestId: string;
@@ -56,7 +58,10 @@ export class HouseScene extends Phaser.Scene {
   private isDraggingFurniture = false;
   private lampWarm = true;
   private warmOverlay: Phaser.GameObjects.Rectangle | null = null;
+  private floorGridGfx: Phaser.GameObjects.Graphics | null = null;
+  private isDarkTheme = false;
   private partnerMarker: Phaser.GameObjects.Container | null = null;
+  private partnerLabel: Phaser.GameObjects.Text | null = null;
   private unsubs: Array<() => void> = [];
   private isTransitioning = false;
   private isShuttingDown = false;
@@ -97,9 +102,14 @@ export class HouseScene extends Phaser.Scene {
     const bgKey = buildHouseInteriorTexture(this);
     this.add.image(0, 0, bgKey).setOrigin(0, 0).setDepth(-100);
 
-    // Ambient warm lamp lighting layer
+    // 1b. Subtle floor placement grid overlay (visible only in Bài trí / Decorate mode)
+    this.floorGridGfx = this.add.graphics().setDepth(-80).setVisible(false);
+    this.drawFloorGrid();
+
+    // Ambient warm lamp lighting / twilight layer
+    this.isDarkTheme = typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
     this.warmOverlay = this.add
-      .rectangle(HOUSE_WIDTH / 2, HOUSE_HEIGHT / 2, HOUSE_WIDTH, HOUSE_HEIGHT, 0x1c1428, 0)
+      .rectangle(HOUSE_WIDTH / 2, HOUSE_HEIGHT / 2, HOUSE_WIDTH, HOUSE_HEIGHT, 0x1e162e, this.isDarkTheme ? 0.16 : 0)
       .setDepth(1500);
 
     // 2. Spawn interactive furniture (clone defs so we never mutate shared module constants!)
@@ -107,15 +117,15 @@ export class HouseScene extends Phaser.Scene {
       this.spawnFurniture({ ...rawDef });
     }
 
-    // 3. Exit hint label on mat
+    // 3. Exit hint label cleanly above doorway mat
     this.add
-      .text(520, 646, 'Ra sân vườn', {
+      .text(520, 636, '↓ Ra sân vườn', {
         fontFamily: 'Nunito, sans-serif',
         fontSize: '11px',
         fontStyle: 'bold',
         color: '#5a3642',
-        backgroundColor: 'rgba(255,248,240,0.92)',
-        padding: { x: 8, y: 2 },
+        backgroundColor: 'rgba(255,249,242,0.94)',
+        padding: { x: 9, y: 3 },
       })
       .setOrigin(0.5, 0.5)
       .setDepth(900);
@@ -137,9 +147,32 @@ export class HouseScene extends Phaser.Scene {
     this.lastViewportSize = { width: this.scale.width, height: this.scale.height };
     cam.fadeIn(320, 255, 248, 242);
 
-    // 5. Partner cursor
-    const ring = this.add.circle(0, 0, 12, 0xf27c9c, 0.3).setStrokeStyle(2, 0xe55e82);
-    this.partnerMarker = this.add.container(520, 400, [ring]).setDepth(1800).setVisible(false);
+    // 5. Charming Partner Avatar Marker
+    const pRing = this.add.circle(0, 0, 20, 0xf27c9c, 0.25).setStrokeStyle(2.5, 0xe55e82, 0.9);
+    const pBadge = this.add.circle(0, 0, 14, 0xfff3f7, 0.98).setStrokeStyle(2.5, 0xe55e82);
+    const pIcon = this.add.text(0, 0, '💕', { fontSize: '14px' }).setOrigin(0.5, 0.5);
+    this.partnerLabel = this.add
+      .text(0, -28, 'Người yêu', {
+        fontFamily: 'Nunito, sans-serif',
+        fontSize: '10.5px',
+        fontStyle: 'bold',
+        color: '#9e2e52',
+        backgroundColor: 'rgba(255,248,250,0.95)',
+        padding: { x: 6, y: 2 },
+      })
+      .setOrigin(0.5, 0.5);
+    this.partnerMarker = this.add
+      .container(520, 400, [pRing, pBadge, pIcon, this.partnerLabel])
+      .setDepth(1800)
+      .setVisible(false);
+    this.tweens.add({
+      targets: pRing,
+      scale: 1.32,
+      alpha: 0.06,
+      duration: 1350,
+      repeat: -1,
+      ease: 'Sine.easeOut',
+    });
 
     // 6. Input & Drag-and-Drop setup
     this.setupInput();
@@ -197,11 +230,16 @@ export class HouseScene extends Phaser.Scene {
     const selectionRing =
       def.category !== 'door'
         ? this.add
-            .rectangle(def.x, def.y - centerOffsetY, sprite.displayWidth + 10, sprite.displayHeight + 10)
-            .setFillStyle(0xffe49e, 0.12)
-            .setStrokeStyle(3, 0xe55e82, 0.95)
+            .rectangle(def.x, def.y - centerOffsetY, sprite.displayWidth + 12, sprite.displayHeight + 12)
+            .setFillStyle(0xffe49e, 0.14)
+            .setStrokeStyle(2.5, 0xe55e82, 0.92)
             .setDepth(def.y + 1)
             .setVisible(false)
+        : undefined;
+
+    const selectionHandles =
+      def.category !== 'door'
+        ? this.add.graphics().setDepth(def.y + 2).setVisible(false)
         : undefined;
 
     const fv: FurnitureVisual = {
@@ -214,6 +252,8 @@ export class HouseScene extends Phaser.Scene {
       sprite,
       shadow,
       selectionRing,
+      selectionHandles,
+      baseScale: def.scale ?? 1,
       rotation: 0,
     };
 
@@ -249,6 +289,13 @@ export class HouseScene extends Phaser.Scene {
       this.isDraggingFurniture = true;
       this.isDraggingCam = false;
       this.selectFurniture(def.id);
+      this.tweens.add({
+        targets: sprite,
+        scale: fv.baseScale * 1.055,
+        duration: 110,
+        ease: 'Sine.easeOut',
+      });
+      if (fv.shadow) fv.shadow.setAlpha((fv.def.shadow?.alpha ?? 0.18) * 1.45);
       if (!fv.pendingSave) {
         fv.pendingSave = {
           requestId: '',
@@ -271,6 +318,13 @@ export class HouseScene extends Phaser.Scene {
     sprite.on(Phaser.Input.Events.GAMEOBJECT_DRAG_END, () => {
       if (!this.editMode || def.category === 'door') return;
       this.isDraggingFurniture = false;
+      this.tweens.add({
+        targets: sprite,
+        scale: fv.baseScale,
+        duration: 160,
+        ease: 'Back.easeOut',
+      });
+      if (fv.shadow) fv.shadow.setAlpha(fv.def.shadow?.alpha ?? 0.18);
       const nextX = Math.round(Phaser.Math.Clamp(sprite.x, HOUSE_FURNITURE_BOUNDS.minX, HOUSE_FURNITURE_BOUNDS.maxX));
       const nextY = Math.round(Phaser.Math.Clamp(sprite.y + fv.centerOffsetY, HOUSE_FURNITURE_BOUNDS.minY, HOUSE_FURNITURE_BOUNDS.maxY));
       const prev = fv.pendingSave ?? {
@@ -309,13 +363,57 @@ export class HouseScene extends Phaser.Scene {
         .setDepth(anchorY - 2);
     }
     if (fv.selectionRing) {
-      const rw = (swap ? fv.sprite.displayHeight : fv.sprite.displayWidth) + 10;
-      const rh = (swap ? fv.sprite.displayWidth : fv.sprite.displayHeight) + 10;
+      const rw = (swap ? fv.sprite.displayHeight : fv.sprite.displayWidth) + 12;
+      const rh = (swap ? fv.sprite.displayWidth : fv.sprite.displayHeight) + 12;
       fv.selectionRing
         .setPosition(anchorX, visualY)
         .setSize(rw, rh)
         .setDepth(anchorY + 1);
+      if (fv.selectionHandles) {
+        const g = fv.selectionHandles;
+        g.clear();
+        const lx = anchorX - rw / 2;
+        const rx = anchorX + rw / 2;
+        const ty = visualY - rh / 2;
+        const by = visualY + rh / 2;
+        g.fillStyle(0xffffff, 1);
+        g.lineStyle(2.5, 0xe55e82, 1);
+        const corners: ReadonlyArray<readonly [number, number]> = [
+          [lx, ty],
+          [rx, ty],
+          [lx, by],
+          [rx, by],
+        ];
+        for (const [cx, cy] of corners) {
+          g.fillCircle(cx, cy, 5.5);
+          g.strokeCircle(cx, cy, 5.5);
+        }
+        g.setDepth(anchorY + 2);
+      }
     }
+  }
+
+  private drawFloorGrid(): void {
+    const g = this.floorGridGfx;
+    if (!g) return;
+    g.clear();
+    const { minX, maxX, minY, maxY } = HOUSE_FURNITURE_BOUNDS;
+    const step = 48;
+    g.lineStyle(1, 0xfff8eb, 0.34);
+    for (let x = minX; x <= maxX; x += step) {
+      g.beginPath();
+      g.moveTo(x, minY - 40);
+      g.lineTo(x, maxY + 12);
+      g.strokePath();
+    }
+    for (let y = minY - 40; y <= maxY + 12; y += step) {
+      g.beginPath();
+      g.moveTo(minX, y);
+      g.lineTo(maxX, y);
+      g.strokePath();
+    }
+    g.lineStyle(2, 0xe55e82, 0.35);
+    g.strokeRoundedRect(minX, minY - 40, maxX - minX, maxY - minY + 52, 12);
   }
 
   private selectFurniture(furnId: string | null): void {
@@ -325,12 +423,16 @@ export class HouseScene extends Phaser.Scene {
       if (!this.editMode) {
         fv.sprite.clearTint();
         fv.selectionRing?.setVisible(false);
+        fv.selectionHandles?.setVisible(false);
       } else if (id === furnId) {
         fv.sprite.setTint(0xffe6ad);
         fv.selectionRing?.setVisible(true);
+        fv.selectionHandles?.setVisible(true);
+        this.applyFurnitureVisualTransform(fv, fv.def.x, fv.def.y, fv.sprite.flipX, fv.rotation);
       } else {
         fv.sprite.setTint(0xfff7e6);
         fv.selectionRing?.setVisible(false);
+        fv.selectionHandles?.setVisible(false);
       }
     }
     if (furnId && this.editMode) {
@@ -571,6 +673,7 @@ export class HouseScene extends Phaser.Scene {
       }),
       uiEvents.on('house:toggleEditMode', ({ enabled }) => {
         this.editMode = enabled;
+        this.floorGridGfx?.setVisible(enabled);
         if (!enabled) {
           this.selectFurniture(null);
         } else {
@@ -583,6 +686,17 @@ export class HouseScene extends Phaser.Scene {
             ? 'Chế độ bài trí: kéo thả, lật hoặc xoay mọi nội thất!'
             : 'Đã khóa bố cục phòng.',
         });
+      }),
+      uiEvents.on('settings:theme', ({ dark }) => {
+        this.isDarkTheme = dark;
+        if (this.warmOverlay) {
+          this.tweens.add({
+            targets: this.warmOverlay,
+            fillAlpha: dark ? 0.2 : 0,
+            duration: 380,
+            ease: 'Sine.easeOut',
+          });
+        }
       }),
       uiEvents.on('house:transformSelected', ({ flip, rotateDelta, reset }) => {
         if (!this.editMode || !this.selectedFurnId) return;

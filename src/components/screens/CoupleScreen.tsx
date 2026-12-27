@@ -279,20 +279,20 @@ export const CoupleScreen: React.FC = () => {
               placeholder="Ghi chú ngắn (tùy chọn)..."
               className="tg-input w-full px-3.5 py-2 text-xs font-semibold"
             />
-            <div className="grid grid-cols-4 gap-1.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
               {(Object.keys(MOOD_META) as MoodKey[]).map((mk) => (
                 <button
                   type="button"
                   key={mk}
                   onClick={() => void setMood(mk, moodNote)}
-                  className={`p-2 rounded-2xl border-2 text-[11px] font-extrabold flex flex-col items-center gap-0.5 transition-all active:scale-95 ${
+                  className={`p-2 rounded-2xl border-2 text-[11px] font-extrabold flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 min-h-[58px] ${
                     myMood?.mood_key === mk
                       ? 'bg-[var(--accent-pink-soft)] border-[var(--accent-pink)] shadow-[0_2px_0_rgba(217,79,117,0.28)]'
                       : 'bg-[var(--bg-surface-soft)] border-[var(--border-soft)]/70'
                   }`}
                 >
                   <span className="text-lg">{MOOD_META[mk].emoji}</span>
-                  <span className="truncate w-full text-center">{MOOD_META[mk].label}</span>
+                  <span className="w-full text-center leading-tight">{MOOD_META[mk].label}</span>
                 </button>
               ))}
             </div>

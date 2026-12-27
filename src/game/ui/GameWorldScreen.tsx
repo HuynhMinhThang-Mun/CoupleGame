@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  BatteryCharging,
   Check,
   Coins,
   Compass,
@@ -9,6 +8,7 @@ import {
   Hammer,
   Heart,
   Home,
+  Leaf,
   Mail,
   Maximize2,
   Minus,
@@ -171,6 +171,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const notificationNavRequest = useGameStore((s) => s.notificationNavRequest);
   const clearNotificationNavRequest = useGameStore((s) => s.clearNotificationNavRequest);
   const pendingKeys = useGameStore((s) => s.pendingKeys);
+  const themeMode = useGameStore((s) => s.themeMode);
   const pushToast = useGameStore((s) => s.pushToast);
   const clearToasts = useGameStore((s) => s.clearToasts);
 
@@ -391,6 +392,17 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       pushToast(kind, text, replaceKey);
     }
   };
+
+  // Push resolved light/dark theme to Phaser scenes for cozy twilight night lighting
+  useEffect(() => {
+    const emitTheme = () => {
+      const dark = document.documentElement.classList.contains('dark');
+      uiEvents.emit('settings:theme', { dark });
+    };
+    emitTheme();
+    const id = window.setTimeout(emitTheme, 80);
+    return () => window.clearTimeout(id);
+  }, [themeMode, ready, activeScene]);
 
   const mutateDemo = (fn: (prev: DemoWorldState) => DemoWorldState) => {
     setDemoState((prev) => {
@@ -2217,9 +2229,10 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
                 className={`hidden md:grid shrink-0 w-9 h-9 rounded-full border shadow-sm place-items-center ${
                   lowPerf ? 'bg-[var(--accent-mint-soft)] border-[var(--accent-mint)] text-[var(--accent-mint)]' : 'hud-pill'
                 }`}
+                title={lowPerf ? 'Đang tiết kiệm pin (bấm để bật hiệu ứng đầy đủ)' : 'Bật chế độ tiết kiệm pin'}
                 aria-label="Chế độ tiết kiệm pin"
               >
-                <BatteryCharging className="w-4 h-4" />
+                <Leaf className="w-4 h-4" />
               </button>
 
               {!demoOnly && (

@@ -824,9 +824,9 @@ export const HOUSE_DEFAULT_FURNITURE: WorldObjectDef[] = [
     label: 'Cửa ra sân vườn',
     category: 'door',
     x: 520,
-    y: 678,
+    y: 704,
     scale: 1.0,
-    interactOffset: { x: 0, y: -34 },
+    interactOffset: { x: 0, y: -40 },
     actions: [{ id: 'exit_house', label: 'Ra ngoài sân vườn', requiresPetMove: true, petAnim: 'happy' }],
   },
   {

@@ -266,7 +266,7 @@ export const ITEM_EMOJI: Record<string, string> = {
   deco_lamp_moon: '🌙',
   deco_bed_cozy: '🛏️',
   deco_wardrobe_wood: '🚪',
-  deco_kitchen_mini: '🍳',
+  deco_kitchen_mini: '🧁',
   deco_food_bowl: '🥣',
   deco_pet_ball: '⚽',
   deco_rug_heart: '💗',

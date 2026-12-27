@@ -439,8 +439,8 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
-  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+  padding-top: max(1.25rem, env(safe-area-inset-top, 0px));
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
   padding-left: max(0.625rem, env(safe-area-inset-left, 0px));
   padding-right: max(0.625rem, env(safe-area-inset-right, 0px));
 }
@@ -448,14 +448,15 @@
 @media (min-width: 640px), (orientation: landscape) {
   .tg-modal-backdrop {
     align-items: center;
-    padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+    padding-top: max(1.75rem, env(safe-area-inset-top, 0px));
+    padding-bottom: max(1.75rem, env(safe-area-inset-bottom, 0px));
   }
 }
 
 .tg-modal-panel {
-  max-height: calc(100vh - var(--safe-top) - var(--safe-bottom) - 1.5rem);
-  max-height: calc(100svh - var(--safe-top) - var(--safe-bottom) - 1.5rem);
-  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 1.5rem);
+  max-height: min(85vh, calc(100vh - var(--safe-top) - var(--safe-bottom) - 3.5rem));
+  max-height: min(85svh, calc(100svh - var(--safe-top) - var(--safe-bottom) - 3.5rem));
+  max-height: min(85dvh, calc(100dvh - var(--safe-top) - var(--safe-bottom) - 3.5rem));
   display: flex;
   flex-direction: column;
   overflow: hidden;

@@ -230,6 +230,7 @@ export interface UIToEngineEvents {
   'world:storeActive': { buildingId?: string };
   'settings:audio': { enabled: boolean };
   'settings:perf': { lowPerfMode: boolean };
+  'settings:theme': { dark: boolean };
   'remote:petEvent': RemotePetEvent;
   'remote:presence': { partners: RemotePresenceState[] };
 }

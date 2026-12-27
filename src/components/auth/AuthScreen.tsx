@@ -75,14 +75,18 @@ export const AuthScreen: React.FC<{ onEnterDemo?: () => void }> = ({ onEnterDemo
   };
 
   return (
-    <div className="relative min-h-dvh px-4 py-8 flex flex-col items-center justify-center overflow-hidden bg-[var(--bg-page)]">
+    <div
+      className="relative min-h-dvh w-full px-4 py-6 sm:py-8 flex flex-col items-center justify-center overflow-x-clip bg-[var(--bg-page)]"
+      style={{
+        backgroundImage:
+          'radial-gradient(ellipse 90% 80% at 15% 15%, rgba(252, 224, 232, 0.72) 0%, transparent 65%), radial-gradient(ellipse 90% 80% at 85% 85%, rgba(215, 240, 218, 0.72) 0%, transparent 65%)',
+      }}
+    >
       {/* Subtle watercolor meadow accents */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 overflow-hidden opacity-75 dark:opacity-35"
+        className="pointer-events-none absolute inset-0 overflow-hidden opacity-60 dark:opacity-25"
       >
-        <div className="absolute -top-24 -left-24 w-80 h-80 rounded-full bg-[#fce0e8] blur-3xl" />
-        <div className="absolute -bottom-24 -right-24 w-96 h-96 rounded-full bg-[#d7f0da] blur-3xl" />
         <div className="absolute top-1/3 right-10 text-4xl opacity-25 anim-float hidden sm:block">🌸</div>
         <div className="absolute bottom-1/4 left-12 text-4xl opacity-25 anim-sway hidden sm:block">🌿</div>
         <div className="absolute top-16 right-1/4 text-2xl opacity-25 anim-twinkle hidden md:block">✨</div>

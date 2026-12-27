@@ -2135,12 +2135,23 @@ export function buildHouseInteriorTexture(scene: Phaser.Scene): string {
   roundRect(ctx, rX, rY, rW, rH, 20);
   ctx.stroke();
 
-  // Door threshold step at bottom center
-  ctx.fillStyle = '#e8be92';
-  ctx.fillRect(468, rY + rH - 12, 104, 24);
+  // Door threshold step at bottom center (aligned flush under door_exit mat at x=520)
+  const doorStepX = 460;
+  const doorStepW = 120;
+  const doorStepY = rY + rH - 8;
+  ctx.fillStyle = 'rgba(42, 24, 18, 0.28)';
+  roundRect(ctx, doorStepX - 3, doorStepY + 5, doorStepW + 6, 22, 8);
+  ctx.fill();
+  ctx.fillStyle = '#e3b384';
+  roundRect(ctx, doorStepX, doorStepY, doorStepW, 20, 7);
+  ctx.fill();
+  ctx.fillStyle = '#f2cfa8';
+  roundRect(ctx, doorStepX + 4, doorStepY + 3, doorStepW - 8, 5, 3);
+  ctx.fill();
   ctx.strokeStyle = '#684430';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(468, rY + rH - 12, 104, 24);
+  ctx.lineWidth = 3.5;
+  roundRect(ctx, doorStepX, doorStepY, doorStepW, 20, 7);
+  ctx.stroke();
 
   tex.refresh();
   return key;
