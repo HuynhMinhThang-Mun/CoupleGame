@@ -47,4 +47,13 @@ describe('Phase 3: Couple Experience (2D Chibi Avatars, Walking, Sync Emotes & L
     expect(world).toContain("uiEvents.emit('couple:sendEmote'");
     expect(world).toContain('💕 Đôi');
   });
+
+  it('initializes CoupleAvatarEntity nameplate before redrawCharacter to prevent null setStyle crash', () => {
+    const avatar = read('src/game/avatars/CoupleAvatarEntity.ts');
+    const nameplateIdx = avatar.indexOf('this.nameplate = this.scene.add');
+    const redrawCallIdx = avatar.indexOf('this.redrawCharacter();');
+    expect(nameplateIdx).toBeGreaterThan(-1);
+    expect(redrawCallIdx).toBeGreaterThan(nameplateIdx);
+    expect(avatar).toContain('this.nameplate?.setStyle');
+  });
 });

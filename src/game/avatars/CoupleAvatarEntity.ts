@@ -99,7 +99,6 @@ export class CoupleAvatarEntity extends Phaser.GameObjects.Container {
     this.bodyGroup.add([this.eyesNormal, this.eyesHappy]);
 
     this.add(this.bodyGroup);
-    this.redrawCharacter();
 
     // Nameplate pill with soft warm tone
     this.nameplate = this.scene.add
@@ -113,6 +112,8 @@ export class CoupleAvatarEntity extends Phaser.GameObjects.Container {
       })
       .setOrigin(0.5, 0.5);
     this.add(this.nameplate);
+
+    this.redrawCharacter();
 
     // Floating emote bubble (hidden unless emoting)
     const bubbleBg = this.scene.add.circle(0, 0, 16, 0xffffff, 0.96).setStrokeStyle(2.2, pal.accent, 0.95);
@@ -240,7 +241,7 @@ export class CoupleAvatarEntity extends Phaser.GameObjects.Container {
     // Update arm tint
     this.leftArm.setFillStyle(pal.outfit, 1);
     this.rightArm.setFillStyle(pal.outfit, 1);
-    this.nameplate.setStyle({ backgroundColor: pal.labelBg });
+    this.nameplate?.setStyle({ backgroundColor: pal.labelBg });
   }
 
   public setProfile(displayName: string, avatarKey?: string | null): void {
