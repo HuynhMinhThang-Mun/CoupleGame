@@ -337,6 +337,7 @@ let presenceTrackTimer: ReturnType<typeof setTimeout> | null = null;
 let lastPresenceTrackAt = 0;
 let lastPresenceTrackSig = '';
 let lastPosBroadcastAt = 0;
+let channelSubscribed = false;
 const PRESENCE_MIN_INTERVAL_MS = 2600;
 const POS_BROADCAST_MIN_INTERVAL_MS = 160;
 let lastKnownPresence: {
@@ -416,14 +417,14 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
   broadcastPetMove: (evt) => {
     const ch = get()._channel;
-    if (!ch || get().demoMode) return;
+    if (!ch || !channelSubscribed || get().demoMode) return;
     void ch.send({ type: 'broadcast', event: 'pet_move', payload: evt });
   },
 
   broadcastCoupleEmote: (emote, scene, x, y) => {
     const ch = get()._channel;
     const u = get().user;
-    if (!ch || !u || get().demoMode) return;
+    if (!ch || !channelSubscribed || !u || get().demoMode) return;
     const payload: CoupleEmoteEvent = {
       actorId: u.id,
       actorName: get().profile?.display_name ?? 'Người yêu',
@@ -438,7 +439,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
   broadcastCoopActivity: (evt) => {
     const ch = get()._channel;
-    if (!ch || get().demoMode) return;
+    if (!ch || !channelSubscribed || get().demoMode) return;
     void ch.send({ type: 'broadcast', event: 'coop_activity', payload: evt });
   },
 
@@ -455,7 +456,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     };
     const ch = get()._channel;
     const u = get().user;
-    if (!ch || !u || get().demoMode) return;
+    if (!ch || !channelSubscribed || !u || get().demoMode) return;
 
     const payload: RemotePresenceState = {
       userId: u.id,
@@ -1693,6 +1694,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       })
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
+          channelSubscribed = true;
           set({ syncStatus: 'live' });
           // Immediately announce presence using last known coordinates without resetting cursor!
           get().broadcastPresence(lastKnownPresence.scene, lastKnownPresence.x, lastKnownPresence.y, {
@@ -1700,8 +1702,9 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
             isMoving: lastKnownPresence.isMoving,
             sittingAt: lastKnownPresence.sittingAt,
           });
-        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          set({ syncStatus: isOnline() ? 'error' : 'offline' });
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          channelSubscribed = false;
+          if (status !== 'CLOSED') set({ syncStatus: isOnline() ? 'error' : 'offline' });
         }
       });
 
@@ -1719,6 +1722,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }
     lastPresenceTrackAt = 0;
     lastPresenceTrackSig = '';
+    channelSubscribed = false;
     const sb = getSupabase();
     const ch = get()._channel;
     if (sb && ch) sb.removeChannel(ch);

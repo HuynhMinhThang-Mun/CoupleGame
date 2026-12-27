@@ -378,6 +378,13 @@ test.describe('Production Deep Live Gameplay QA (ALL FEATURES)', () => {
       await expect(canvas).toBeVisible({ timeout: 20_000 });
       await p1.waitForTimeout(2400);
       expect(await canvas.count()).toBe(1);
+      // If pet's saved world_scene was 'house', step back out into the yard cleanly first
+      const exitHouseBtn = p1.getByRole('button', { name: /Ra vườn/i }).first();
+      if (await exitHouseBtn.isVisible().catch(() => false)) {
+        await exitHouseBtn.click();
+        await expect(p1.getByRole('button', { name: /Vào nhà/i })).toBeVisible({ timeout: 10_000 });
+        await p1.waitForTimeout(700);
+      }
       await p1.screenshot({ path: path.join(OUT_DIR, '07-yard-2d-desktop.png') });
       record('Phaser 4 YardScene boot', 'PASS', '1 canvas active, 0 asset 404');
 
