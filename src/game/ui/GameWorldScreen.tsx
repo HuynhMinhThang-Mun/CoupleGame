@@ -1655,8 +1655,8 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
         <div
           className={`p-3 rounded-2xl bg-[var(--bg-glass)] border-2 border-[#a4d4ab] shadow-[var(--shadow-float)] backdrop-blur-md space-y-2 anim-pop overflow-y-auto ${
             compact
-              ? 'w-[228px] max-w-[40vw] max-h-full'
-              : 'w-full sm:w-auto sm:max-w-[348px] max-h-[38dvh] ml-auto'
+              ? 'w-[244px] max-w-[44vw] max-h-full'
+              : 'w-full sm:w-auto sm:max-w-[368px] max-h-[44dvh] ml-auto'
           }`}
         >
           <div className="flex items-center justify-between gap-2">
@@ -1671,20 +1671,36 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
               <X className="w-4 h-4 text-[var(--text-primary)]" />
             </button>
           </div>
-          {/* Seed Shelf */}
-          <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          {/* Seed Shelf — full grid on desktop/portrait so zero seeds clip off-edge; pan-x + wheel scroll on compact landscape */}
+          <div
+            style={{ touchAction: compact ? 'pan-x' : 'pan-y' }}
+            onWheel={(e) => {
+              if (!compact) return;
+              if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                e.currentTarget.scrollLeft += e.deltaY;
+              }
+            }}
+            className={
+              compact
+                ? 'flex gap-1.5 overflow-x-auto pb-1'
+                : 'grid grid-cols-5 sm:grid-cols-6 gap-1.5 max-h-[156px] overflow-y-auto pr-0.5 pb-0.5'
+            }
+          >
             {activeWorld.crops.map((crop) => {
               const qty = activeInventories[crop.seed_item_id] ?? 0;
               const active = farmTool === 'seed' && activeSeedCropId === crop.id;
               return (
                 <button
                   key={crop.id}
+                  type="button"
+                  title={`${crop.name_vi} (${qty})`}
+                  aria-label={`${crop.name_vi} còn ${qty} hạt`}
                   onClick={() => {
                     setActiveSeedCropId(crop.id);
                     setFarmTool('seed');
                     uiEvents.emit('farm:setTool', { tool: 'seed', cropId: crop.id });
                   }}
-                  className={`shrink-0 min-w-[44px] min-h-[44px] px-2 py-1 rounded-xl text-[10px] font-black flex flex-col items-center justify-center border-2 transition-all tabular-nums ${
+                  className={`shrink-0 min-w-[44px] min-h-[44px] px-1.5 py-1 rounded-xl text-[10px] font-black flex flex-col items-center justify-center border-2 transition-all tabular-nums ${
                     active
                       ? 'bg-[var(--accent-pink)] border-[var(--accent-pink-dark)] text-white shadow-[0_2px_0_var(--accent-pink-dark)]'
                       : 'bg-[var(--bg-surface)] border-[var(--border-soft)] text-[var(--text-primary)]'
