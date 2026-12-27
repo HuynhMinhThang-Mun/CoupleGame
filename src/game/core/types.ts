@@ -78,6 +78,18 @@ export interface WorldObjectDef {
   room?: Decoration['room'];
 }
 
+export type CoupleEmoteType = 'wave' | 'heart' | 'hug' | 'kiss' | 'blossom' | 'cheer';
+
+export interface CoupleEmoteEvent {
+  actorId: string;
+  actorName: string;
+  emote: CoupleEmoteType;
+  scene: 'yard' | 'house';
+  x: number;
+  y: number;
+  ts: number;
+}
+
 export interface RemotePresenceState {
   userId: string;
   displayName: string;
@@ -85,6 +97,7 @@ export interface RemotePresenceState {
   scene: 'yard' | 'house';
   x: number;
   y: number;
+  facing?: FacingDir;
   activePetId?: string;
   updatedAt: number;
 }
@@ -122,7 +135,9 @@ export interface WorldSnapshotForEngine {
   isDemoMode: boolean;
   userId: string;
   displayName: string;
+  avatarKey?: string;
   partnerName: string | null;
+  partnerAvatarKey?: string | null;
   couple: Couple | null;
   pets: Pet[];
   farmPlots: FarmPlot[];
@@ -195,6 +210,8 @@ export interface EngineToUIEvents {
   'coop:open': undefined;
   'presence:update': { scene: 'yard' | 'house'; x: number; y: number };
   'bath:started': { petId: string };
+  'couple:emoteLocal': CoupleEmoteEvent;
+  'couple:duoBurst': { scene: 'yard' | 'house'; emote: CoupleEmoteType; partnerName: string };
 }
 
 export interface UIToEngineEvents {
@@ -233,4 +250,6 @@ export interface UIToEngineEvents {
   'settings:theme': { dark: boolean };
   'remote:petEvent': RemotePetEvent;
   'remote:presence': { partners: RemotePresenceState[] };
+  'remote:coupleEmote': CoupleEmoteEvent;
+  'couple:sendEmote': { emote: CoupleEmoteType };
 }

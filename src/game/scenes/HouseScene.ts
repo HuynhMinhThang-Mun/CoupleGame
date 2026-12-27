@@ -15,6 +15,8 @@ import {
 } from '../core/worldConfig';
 import { NavigationGrid, type WorldCollider } from '../pathfinding/NavigationGrid';
 import { PetEntity } from '../pets/PetEntity';
+import { CoupleAvatarEntity, COUPLE_EMOTE_META } from '../avatars/CoupleAvatarEntity';
+import type { CoupleEmoteType } from '../core/types';
 import { buildHouseInteriorTexture } from '../world/TerrainGenerator';
 import { soundEngine } from '../audio/SoundEngine';
 import { computeDisplayPetStats } from '@/lib/serverTime';
@@ -60,8 +62,12 @@ export class HouseScene extends Phaser.Scene {
   private warmOverlay: Phaser.GameObjects.Rectangle | null = null;
   private floorGridGfx: Phaser.GameObjects.Graphics | null = null;
   private isDarkTheme = false;
-  private partnerMarker: Phaser.GameObjects.Container | null = null;
-  private partnerLabel: Phaser.GameObjects.Text | null = null;
+  private myAvatar: CoupleAvatarEntity | null = null;
+  private partnerAvatar: CoupleAvatarEntity | null = null;
+  private proximityHeartGfx: Phaser.GameObjects.Graphics | null = null;
+  private proximityHeartIcon: Phaser.GameObjects.Text | null = null;
+  private lastLocalEmoteAt = 0;
+  private lastPartnerEmoteAt = 0;
   private unsubs: Array<() => void> = [];
   private isTransitioning = false;
   private isShuttingDown = false;
@@ -147,32 +153,37 @@ export class HouseScene extends Phaser.Scene {
     this.lastViewportSize = { width: this.scale.width, height: this.scale.height };
     cam.fadeIn(320, 255, 248, 242);
 
-    // 5. Charming Partner Avatar Marker
-    const pRing = this.add.circle(0, 0, 20, 0xf27c9c, 0.25).setStrokeStyle(2.5, 0xe55e82, 0.9);
-    const pBadge = this.add.circle(0, 0, 14, 0xfff3f7, 0.98).setStrokeStyle(2.5, 0xe55e82);
-    const pIcon = this.add.text(0, 0, '💕', { fontSize: '14px' }).setOrigin(0.5, 0.5);
-    this.partnerLabel = this.add
-      .text(0, -28, 'Người yêu', {
-        fontFamily: 'Nunito, sans-serif',
-        fontSize: '10.5px',
-        fontStyle: 'bold',
-        color: '#9e2e52',
-        backgroundColor: 'rgba(255,248,250,0.95)',
-        padding: { x: 6, y: 2 },
-      })
-      .setOrigin(0.5, 0.5);
-    this.partnerMarker = this.add
-      .container(520, 400, [pRing, pBadge, pIcon, this.partnerLabel])
-      .setDepth(1800)
-      .setVisible(false);
-    this.tweens.add({
-      targets: pRing,
-      scale: 1.32,
-      alpha: 0.06,
-      duration: 1350,
-      repeat: -1,
-      ease: 'Sine.easeOut',
+    // 5. Charming Chibi Couple Avatars inside the House
+    const snap = this.latestSnapshot;
+    this.myAvatar = new CoupleAvatarEntity(this, {
+      x: 470,
+      y: 590,
+      avatarKey: snap?.avatarKey ?? 'bunny_peach',
+      displayName: snap?.displayName || 'Bạn',
+      isPartner: false,
+      onTap: () => {
+        soundEngine.unlock();
+        this.triggerLocalEmote('wave');
+      },
     });
+    this.partnerAvatar = new CoupleAvatarEntity(this, {
+      x: 575,
+      y: 590,
+      avatarKey: snap?.partnerAvatarKey ?? 'bear_honey',
+      displayName: snap?.partnerName || 'Người yêu',
+      isPartner: true,
+      onTap: () => {
+        soundEngine.unlock();
+        this.triggerLocalEmote('hug');
+      },
+    });
+    this.partnerAvatar.setVisible(Boolean(snap?.isDemoMode));
+    this.proximityHeartGfx = this.add.graphics().setDepth(1480);
+    this.proximityHeartIcon = this.add
+      .text(0, 0, '💞', { fontSize: '18px' })
+      .setOrigin(0.5, 0.5)
+      .setDepth(1820)
+      .setVisible(false);
 
     // 6. Input & Drag-and-Drop setup
     this.setupInput();
@@ -643,6 +654,12 @@ export class HouseScene extends Phaser.Scene {
         const worldPt = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
         const pet = this.getActivePet();
         if (pet) pet.walkTo(worldPt.x, worldPt.y, { playerControlled: true });
+        if (this.myAvatar) {
+          const ax = Phaser.Math.Clamp(worldPt.x - 28, HOUSE_FURNITURE_BOUNDS.minX, HOUSE_FURNITURE_BOUNDS.maxX);
+          const ay = Phaser.Math.Clamp(worldPt.y + 8, HOUSE_FURNITURE_BOUNDS.minY, HOUSE_FURNITURE_BOUNDS.maxY);
+          this.myAvatar.walkTo(ax, ay);
+          engineEvents.emit('presence:update', { scene: 'house', x: Math.round(ax), y: Math.round(ay) });
+        }
       }
     );
 
@@ -782,14 +799,94 @@ export class HouseScene extends Phaser.Scene {
       }),
       uiEvents.on('remote:presence', ({ partners }: { partners: RemotePresenceState[] }) => {
         const p = partners.find((x) => x.scene === 'house');
-        if (!this.partnerMarker) return;
+        if (!this.partnerAvatar) return;
         if (p) {
-          this.partnerMarker.setVisible(true).setPosition(p.x, p.y);
-        } else {
-          this.partnerMarker.setVisible(false);
+          this.partnerAvatar.setProfile(p.displayName || 'Người yêu', p.avatarKey);
+          if (!this.partnerAvatar.visible) {
+            this.partnerAvatar.setVisible(true).walkTo(p.x, p.y, true);
+          } else {
+            this.partnerAvatar.walkTo(p.x, p.y);
+          }
+        } else if (!this.latestSnapshot?.isDemoMode) {
+          this.partnerAvatar.setVisible(false);
+        }
+      }),
+      uiEvents.on('couple:sendEmote', ({ emote }) => {
+        this.triggerLocalEmote(emote);
+      }),
+      uiEvents.on('remote:coupleEmote', (evt) => {
+        if (evt.scene !== 'house' || !this.partnerAvatar) return;
+        this.partnerAvatar.setVisible(true);
+        this.partnerAvatar.playEmote(evt.emote);
+        const now = Date.now();
+        this.lastPartnerEmoteAt = now;
+        const meta = COUPLE_EMOTE_META[evt.emote];
+        soundEngine.playHeart();
+        engineEvents.emit('toast', {
+          kind: 'info',
+          replaceKey: 'partner_emote',
+          text: `${meta.emoji} ${evt.actorName || 'Người yêu'} vừa ${meta.label.toLowerCase()} với bạn!`,
+        });
+        if (now - this.lastLocalEmoteAt < 5000) {
+          this.triggerCoupleDuoBurst(evt.emote);
         }
       })
     );
+  }
+
+  private triggerLocalEmote(emote: CoupleEmoteType): void {
+    if (!this.myAvatar) return;
+    soundEngine.unlock();
+    soundEngine.playHeart();
+    this.myAvatar.playEmote(emote);
+    const now = Date.now();
+    this.lastLocalEmoteAt = now;
+    engineEvents.emit('couple:emoteLocal', {
+      actorId: this.latestSnapshot?.userId ?? 'me',
+      actorName: this.latestSnapshot?.displayName ?? 'Bạn',
+      emote,
+      scene: 'house',
+      x: Math.round(this.myAvatar.x),
+      y: Math.round(this.myAvatar.y),
+      ts: now,
+    });
+    if (this.latestSnapshot?.isDemoMode && this.partnerAvatar?.visible) {
+      this.time.delayedCall(420, () => {
+        if (!this.partnerAvatar || this.isShuttingDown) return;
+        this.partnerAvatar.playEmote(emote === 'hug' ? 'hug' : 'heart');
+        this.triggerCoupleDuoBurst(emote);
+      });
+      return;
+    }
+    if (this.partnerAvatar?.visible && now - this.lastPartnerEmoteAt < 5000) {
+      this.triggerCoupleDuoBurst(emote);
+    }
+  }
+
+  private triggerCoupleDuoBurst(emote: CoupleEmoteType): void {
+    if (!this.myAvatar || !this.partnerAvatar) return;
+    const midX = (this.myAvatar.x + this.partnerAvatar.x) * 0.5;
+    const midY = (this.myAvatar.y + this.partnerAvatar.y) * 0.5 - 38;
+    for (let i = 0; i < 12; i++) {
+      const p = this.add
+        .text(midX + (Math.random() - 0.5) * 56, midY, i % 2 === 0 ? '💞' : '✨', { fontSize: '18px' })
+        .setOrigin(0.5, 0.5)
+        .setDepth(1900);
+      this.tweens.add({
+        targets: p,
+        x: p.x + (Math.random() - 0.5) * 76,
+        y: p.y - 64 - Math.random() * 32,
+        alpha: { from: 1, to: 0 },
+        duration: 1200,
+        ease: 'Cubic.easeOut',
+        onComplete: () => p.destroy(),
+      });
+    }
+    engineEvents.emit('couple:duoBurst', {
+      scene: 'house',
+      emote,
+      partnerName: this.latestSnapshot?.partnerName ?? 'Người yêu',
+    });
   }
 
   private hydrateFurniturePositions(snap: WorldSnapshotForEngine): void {
@@ -833,6 +930,11 @@ export class HouseScene extends Phaser.Scene {
   private applySnapshot(snap: WorldSnapshotForEngine): void {
     if (!this.scene || this.isShuttingDown || this.isTransitioning) return;
     soundEngine.setEnabled(snap.soundEnabled);
+    this.myAvatar?.setProfile(snap.displayName || 'Bạn', snap.avatarKey);
+    if (this.partnerAvatar) {
+      this.partnerAvatar.setProfile(snap.partnerName || 'Người yêu', snap.partnerAvatarKey);
+      if (snap.isDemoMode) this.partnerAvatar.setVisible(true);
+    }
     this.hydrateFurniturePositions(snap);
 
     const spawns: ReadonlyArray<[number, number]> = [
@@ -1171,6 +1273,35 @@ export class HouseScene extends Phaser.Scene {
     }
     for (const pet of this.pets.values()) {
       pet.update(time, delta);
+    }
+    this.myAvatar?.tick(time, delta);
+    this.partnerAvatar?.tick(time, delta);
+    if (this.proximityHeartGfx && this.proximityHeartIcon) {
+      this.proximityHeartGfx.clear();
+      if (this.myAvatar && this.partnerAvatar?.visible) {
+        const dist = Phaser.Math.Distance.Between(
+          this.myAvatar.x,
+          this.myAvatar.y,
+          this.partnerAvatar.x,
+          this.partnerAvatar.y
+        );
+        if (dist < 120) {
+          const mx = (this.myAvatar.x + this.partnerAvatar.x) * 0.5;
+          const my = (this.myAvatar.y + this.partnerAvatar.y) * 0.5 - 64 - Math.sin(time * 0.005) * 4;
+          this.proximityHeartGfx.lineStyle(3, 0xf27c9c, 0.55);
+          this.proximityHeartGfx.lineBetween(
+            this.myAvatar.x,
+            this.myAvatar.y - 26,
+            this.partnerAvatar.x,
+            this.partnerAvatar.y - 26
+          );
+          this.proximityHeartIcon.setVisible(true).setPosition(mx, my);
+        } else {
+          this.proximityHeartIcon.setVisible(false);
+        }
+      } else {
+        this.proximityHeartIcon.setVisible(false);
+      }
     }
 
     // Periodic pet position checkpoint while inside the house (fixes reload bug!)

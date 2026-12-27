@@ -84,7 +84,8 @@ import {
   type UnifiedShopTab,
 } from '@/components/common/UnifiedFarmShop';
 import type { AnimalSpecies, OrderItem } from '@/types/game';
-import type { FarmToolMode, InteractionWheelState, WorldSnapshotForEngine } from '@/game/core/types';
+import type { FarmToolMode, InteractionWheelState, WorldSnapshotForEngine, CoupleEmoteType } from '@/game/core/types';
+import { COUPLE_EMOTE_META } from '@/game/avatars/coupleAvatarCatalog';
 import { useGameStore } from '@/stores/useGameStore';
 import { soundEngine } from '@/game/audio/SoundEngine';
 import { computeDisplayPetStats, formatCountdown, getRemainingSeconds } from '@/lib/serverTime';
@@ -130,6 +131,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const claimMission = useGameStore((s) => s.claimMission);
   const partnerOnline = useGameStore((s) => s.partnerOnline);
   const broadcastPresence = useGameStore((s) => s.broadcastPresence);
+  const broadcastCoupleEmote = useGameStore((s) => s.broadcastCoupleEmote);
   const orders = useGameStore((s) => s.orders);
   const inventories = useGameStore((s) => s.inventories);
   const decorations = useGameStore((s) => s.decorations);
@@ -265,6 +267,7 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const [coopTab, setCoopTab] = useState<'activity' | 'missions' | 'memories'>('activity');
   const [showShopModal, setShowShopModal] = useState(false);
   const [showStorageModal, setShowStorageModal] = useState(false);
+  const [showEmoteBar, setShowEmoteBar] = useState(false);
   const [stationTray, setStationTray] = useState<{ kind: 'farm' | 'pen'; penId?: PenId } | null>(null);
   const prevStationTrayRef = useRef<{ kind: 'farm' | 'pen'; penId?: PenId } | null>(null);
   const farmToolRef = useRef<FarmToolMode>(farmTool);
@@ -459,7 +462,9 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
         isDemoMode: true,
         userId: 'demo-user-a',
         displayName: 'Bạn',
-        partnerName: 'Người yêu (Demo)',
+        avatarKey: 'bunny_peach',
+        partnerName: 'Người yêu',
+        partnerAvatarKey: 'bear_honey',
         couple: demoState.couple,
         pets: demoState.pets,
         farmPlots: demoState.farmPlots,
@@ -485,7 +490,9 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       isDemoMode: false,
       userId: user?.id ?? 'guest',
       displayName: profile?.display_name ?? 'Bạn',
+      avatarKey: profile?.avatar_key ?? 'bunny_peach',
       partnerName: partner?.profile?.display_name ?? null,
+      partnerAvatarKey: partner?.profile?.avatar_key ?? 'bear_honey',
       couple,
       pets,
       farmPlots,
@@ -757,6 +764,14 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
       engineEvents.on('presence:update', ({ scene, x, y }) => {
         lastPresenceRef.current = { scene, x, y };
         if (!demoOnly) broadcastPresence(scene, x, y);
+      }),
+      engineEvents.on('couple:emoteLocal', (evt) => {
+        if (!demoOnly) broadcastCoupleEmote(evt.emote, evt.scene, evt.x, evt.y);
+      }),
+      engineEvents.on('couple:duoBurst', ({ emote, partnerName }) => {
+        const meta = COUPLE_EMOTE_META[emote];
+        soundEngine.playHeart();
+        notify('success', `💞 Bạn và ${partnerName || 'người yêu'} vừa đồng điệu ${meta.emoji} ${meta.label.toLowerCase()}!`, 'duo_burst');
       }),
       engineEvents.on('farmShop:open', ({ tab }) => {
         setShopTab(tab ?? 'seeds');
@@ -1908,6 +1923,18 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
         >
           {isNarrow ? '💤 Ngủ' : 'Ngủ'}
         </button>
+        <button
+          onClick={() => setShowEmoteBar((v) => !v)}
+          aria-label="Cảm xúc cặp đôi"
+          title="Gửi hành động & cảm xúc tới người yêu"
+          className={`${baseBtn} ${
+            showEmoteBar
+              ? 'bg-[var(--accent-pink)] text-white border-[var(--accent-pink-dark)]'
+              : 'bg-[var(--bg-surface-blush)]/95 border-[#e8bcc9] text-[var(--accent-pink)]'
+          }`}
+        >
+          {isNarrow ? '💕' : '💕 Đôi'}
+        </button>
       </>
     );
   };
@@ -2488,6 +2515,31 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
             {activeScene === 'yard' && !buildEditYard && stationTray && (
               <div {...stopCanvasEvent} className="pointer-events-auto">
                 {renderStationTrayPanel(false)}
+              </div>
+            )}
+
+            {showEmoteBar && (
+              <div
+                {...stopCanvasEvent}
+                className="pointer-events-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar p-1.5 rounded-2xl bg-[var(--bg-glass)] border-2 border-[#e8bcc9] shadow-[var(--shadow-float)] backdrop-blur-md w-fit max-w-full anim-pop"
+              >
+                {(Object.keys(COUPLE_EMOTE_META) as CoupleEmoteType[]).map((key) => {
+                  const meta = COUPLE_EMOTE_META[key];
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => {
+                        uiEvents.emit('couple:sendEmote', { emote: key });
+                        setShowEmoteBar(false);
+                      }}
+                      className="btn-soft shrink-0 px-2.5 py-1.5 text-[11px] flex items-center gap-1 whitespace-nowrap"
+                    >
+                      <span className="text-sm">{meta.emoji}</span>
+                      <span>{meta.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             )}
 

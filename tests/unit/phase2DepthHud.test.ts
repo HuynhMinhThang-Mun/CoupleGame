@@ -41,7 +41,7 @@ describe('Phase 2: Mobile HUD, Modals, Camera, Drag-Drop, Sprites & Depth', () =
     expect(house).toContain('selectionHandles');
     expect(house).toContain("uiEvents.on('settings:theme'");
     expect(house).toContain('↓ Ra sân vườn');
-    expect(house).toContain('pBadge = this.add.circle');
+    expect(house).toContain('new CoupleAvatarEntity');
   });
 
   it('enhances YardScene framing, blueprint grid, corner handles, partner avatar, twilight glows & bough parallax', () => {
@@ -53,7 +53,7 @@ describe('Phase 2: Mobile HUD, Modals, Camera, Drag-Drop, Sprites & Depth', () =
     expect(yard).toContain('b.setPosition(ax - offX, ay - offY);');
     expect(yard).toContain('rectangle(0, 0, YARD_WIDTH, YARD_HEIGHT, 0x1e2144');
     expect(yard).not.toContain('setScrollFactor(0)');
-    expect(yard).toContain('avatarBg = this.add.circle');
+    expect(yard).toContain('new CoupleAvatarEntity');
     expect(yard).toContain("fontSize: '11.5px'");
   });
 

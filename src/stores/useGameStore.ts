@@ -58,7 +58,7 @@ import type {
 } from '@/types/game';
 import { uiEvents } from '@/game/core/eventBus';
 import { FISH_CATALOG, type RolledCatch } from '@/game/core/catalogV3';
-import type { RemotePetEvent, RemotePresenceState } from '@/game/core/types';
+import type { CoupleEmoteEvent, CoupleEmoteType, RemotePetEvent, RemotePresenceState } from '@/game/core/types';
 
 export type SyncStatus = 'idle' | 'syncing' | 'live' | 'offline' | 'error';
 export type ThemeMode = 'system' | 'light' | 'dark';
@@ -128,6 +128,7 @@ interface GameStoreState {
   setActiveTab: (tab: AppTab) => void;
   setDemoMode: (val: boolean) => void;
   broadcastPetMove: (evt: RemotePetEvent) => void;
+  broadcastCoupleEmote: (emote: CoupleEmoteType, scene: 'yard' | 'house', x: number, y: number) => void;
   broadcastPresence: (scene: 'yard' | 'house', x: number, y: number) => void;
   savePetWorldPosition: (petId: string, scene: 'yard' | 'house', x: number, y: number, facing: string, action: string) => Promise<{ ok: boolean; error?: string }>;
   saveDecorationLayout: (room: Decoration['room'], itemId: string, slotIndex: number, x: number, y: number, flipped: boolean, rotation?: number) => Promise<{ ok: boolean; decoration?: Decoration; error?: string }>;
@@ -387,6 +388,22 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const ch = get()._channel;
     if (!ch || get().demoMode) return;
     void ch.send({ type: 'broadcast', event: 'pet_move', payload: evt });
+  },
+
+  broadcastCoupleEmote: (emote, scene, x, y) => {
+    const ch = get()._channel;
+    const u = get().user;
+    if (!ch || !u || get().demoMode) return;
+    const payload: CoupleEmoteEvent = {
+      actorId: u.id,
+      actorName: get().profile?.display_name ?? 'Người yêu',
+      emote,
+      scene,
+      x: Math.round(x),
+      y: Math.round(y),
+      ts: Date.now(),
+    };
+    void ch.send({ type: 'broadcast', event: 'couple_emote', payload });
   },
 
   broadcastPresence: (scene, x, y) => {
@@ -1510,6 +1527,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         const payload = msg.payload as RemotePetEvent | undefined;
         if (!payload?.petId || payload.actorId === get().user?.id) return;
         uiEvents.emit('remote:petEvent', payload);
+      })
+      .on('broadcast', { event: 'couple_emote' }, (msg) => {
+        const payload = msg.payload as CoupleEmoteEvent | undefined;
+        if (!payload?.emote || payload.actorId === get().user?.id) return;
+        uiEvents.emit('remote:coupleEmote', payload);
       })
       .on('presence', { event: 'sync' }, () => {
         const state = channel.presenceState<RemotePresenceState>();

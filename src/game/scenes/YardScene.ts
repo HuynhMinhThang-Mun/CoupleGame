@@ -45,6 +45,8 @@ import {
 } from '../core/placementGrid';
 import { NavigationGrid, type WorldCollider } from '../pathfinding/NavigationGrid';
 import { PetEntity } from '../pets/PetEntity';
+import { CoupleAvatarEntity, COUPLE_EMOTE_META } from '../avatars/CoupleAvatarEntity';
+import type { CoupleEmoteType } from '../core/types';
 import { buildYardTerrainTexture } from '../world/TerrainGenerator';
 import { createDirectionalShadow, registerShadowTextures } from '../world/ShadowSystem';
 import { registerEnvironmentTextures } from '../world/FarmTextures';
@@ -183,9 +185,13 @@ export class YardScene extends Phaser.Scene {
   private paintedCount = 0;
   private brushCursor: Phaser.GameObjects.Arc | null = null;
 
-  private partnerMarker: Phaser.GameObjects.Container | null = null;
-  private partnerLabel: Phaser.GameObjects.Text | null = null;
-  private partnerTarget: { x: number; y: number } | null = null;
+  private myAvatar: CoupleAvatarEntity | null = null;
+  private partnerAvatar: CoupleAvatarEntity | null = null;
+  private proximityHeartGfx: Phaser.GameObjects.Graphics | null = null;
+  private proximityHeartIcon: Phaser.GameObjects.Text | null = null;
+  private demoPartnerTimer = 0;
+  private lastLocalEmoteAt = 0;
+  private lastPartnerEmoteAt = 0;
   private twilightOverlay: Phaser.GameObjects.Rectangle | null = null;
   private twilightGlows: Phaser.GameObjects.Arc[] = [];
   private lastPresenceEmitAt = 0;
@@ -343,8 +349,8 @@ export class YardScene extends Phaser.Scene {
       .setDepth(1920);
     this.buildTwilightGlows(isDark);
 
-    // 9. Partner live presence marker & subtle brush cursor
-    this.buildPartnerMarker();
+    // 9. Chibi Couple Avatars (you + partner) with proximity glow & subtle brush cursor
+    this.buildCoupleAvatars();
     this.brushCursor = this.add
       .circle(0, 0, 22, 0xf27c9c, 0.16)
       .setStrokeStyle(2.5, 0xe55e82, 0.85)
@@ -1926,39 +1932,111 @@ export class YardScene extends Phaser.Scene {
     }
   }
 
-  private buildPartnerMarker(): void {
-    const shadow = this.add.ellipse(0, 14, 24, 9, 0x3b241d, 0.25);
-    const ring = this.add.circle(0, 0, 18, 0xf27c9c, 0.24).setStrokeStyle(2.5, 0xe55e82, 0.92);
-    const avatarBg = this.add.circle(0, -2, 14, 0xfff4f8, 0.98).setStrokeStyle(2.5, 0xe55e82);
-    const avatarIcon = this.add.text(0, -2, '💕', { fontSize: '15px' }).setOrigin(0.5, 0.5);
-    this.partnerLabel = this.add
-      .text(0, -28, 'Người yêu', {
-        fontFamily: 'Nunito, sans-serif',
-        fontSize: '11px',
-        fontStyle: 'bold',
-        color: '#9e2e52',
-        backgroundColor: 'rgba(255,248,250,0.95)',
-        padding: { x: 7, y: 2 },
-      })
-      .setOrigin(0.5, 0.5);
-
-    this.partnerMarker = this.add.container(665, 575, [shadow, ring, avatarBg, avatarIcon, this.partnerLabel]);
-    this.partnerMarker.setDepth(2200).setVisible(false);
-    this.tweens.add({
-      targets: ring,
-      scale: 1.42,
-      alpha: 0.06,
-      duration: 1250,
-      repeat: -1,
-      ease: 'Sine.easeOut',
+  private buildCoupleAvatars(): void {
+    const snap = this.latestSnapshot;
+    this.myAvatar = new CoupleAvatarEntity(this, {
+      x: 690,
+      y: 565,
+      avatarKey: snap?.avatarKey ?? 'bunny_peach',
+      displayName: snap?.displayName || 'Bạn',
+      isPartner: false,
+      onTap: () => {
+        soundEngine.unlock();
+        this.triggerLocalEmote('wave');
+      },
     });
-    this.tweens.add({
-      targets: [avatarBg, avatarIcon],
-      y: '-=3',
-      duration: 1100,
-      yoyo: true,
-      repeat: -1,
-      ease: 'Sine.easeInOut',
+    this.partnerAvatar = new CoupleAvatarEntity(this, {
+      x: 865,
+      y: 660,
+      avatarKey: snap?.partnerAvatarKey ?? 'bear_honey',
+      displayName: snap?.partnerName || 'Người yêu',
+      isPartner: true,
+      onTap: () => {
+        soundEngine.unlock();
+        const close =
+          this.myAvatar &&
+          this.partnerAvatar &&
+          Phaser.Math.Distance.Between(this.myAvatar.x, this.myAvatar.y, this.partnerAvatar.x, this.partnerAvatar.y) < 130;
+        if (!close && this.myAvatar && this.partnerAvatar) {
+          this.myAvatar.walkTo(this.partnerAvatar.x - 52, this.partnerAvatar.y + 4);
+        }
+        this.triggerLocalEmote(close ? 'hug' : 'heart');
+      },
+    });
+    this.partnerAvatar.setVisible(Boolean(snap?.isDemoMode));
+
+    this.proximityHeartGfx = this.add.graphics().setDepth(1810);
+    this.proximityHeartIcon = this.add
+      .text(0, 0, '💞', { fontSize: '18px' })
+      .setOrigin(0.5, 0.5)
+      .setDepth(2250)
+      .setVisible(false);
+  }
+
+  private triggerLocalEmote(emote: CoupleEmoteType): void {
+    if (!this.myAvatar) return;
+    soundEngine.unlock();
+    soundEngine.playHeart();
+    this.myAvatar.playEmote(emote);
+    const now = Date.now();
+    this.lastLocalEmoteAt = now;
+
+    engineEvents.emit('couple:emoteLocal', {
+      actorId: this.latestSnapshot?.userId ?? 'me',
+      actorName: this.latestSnapshot?.displayName ?? 'Bạn',
+      emote,
+      scene: 'yard',
+      x: Math.round(this.myAvatar.x),
+      y: Math.round(this.myAvatar.y),
+      ts: now,
+    });
+
+    const isDemo = Boolean(this.latestSnapshot?.isDemoMode);
+    if (isDemo && this.partnerAvatar?.visible) {
+      this.time.delayedCall(420, () => {
+        if (!this.partnerAvatar || this.isShuttingDown) return;
+        const reply: CoupleEmoteType = emote === 'hug' ? 'hug' : emote === 'kiss' ? 'heart' : emote === 'wave' ? 'wave' : 'heart';
+        this.partnerAvatar.playEmote(reply);
+        this.lastPartnerEmoteAt = Date.now();
+        if (emote === 'hug' || emote === 'heart' || emote === 'kiss') {
+          this.triggerCoupleDuoBurst(emote);
+        }
+      });
+      return;
+    }
+
+    if (this.partnerAvatar?.visible && now - this.lastPartnerEmoteAt < 5000) {
+      this.triggerCoupleDuoBurst(emote);
+    }
+  }
+
+  private triggerCoupleDuoBurst(emote: CoupleEmoteType): void {
+    if (!this.myAvatar || !this.partnerAvatar) return;
+    const midX = (this.myAvatar.x + this.partnerAvatar.x) * 0.5;
+    const midY = (this.myAvatar.y + this.partnerAvatar.y) * 0.5 - 38;
+    for (let i = 0; i < 14; i++) {
+      const symbol = i % 3 === 0 ? '🌸' : i % 2 === 0 ? '💞' : '✨';
+      const p = this.add
+        .text(midX + (Math.random() - 0.5) * 64, midY + (Math.random() - 0.5) * 28, symbol, {
+          fontSize: `${16 + Math.floor(Math.random() * 8)}px`,
+        })
+        .setOrigin(0.5, 0.5)
+        .setDepth(2300);
+      this.tweens.add({
+        targets: p,
+        x: p.x + (Math.random() - 0.5) * 90,
+        y: p.y - 72 - Math.random() * 44,
+        alpha: { from: 1, to: 0 },
+        scale: { from: 0.7, to: 1.4 },
+        duration: 1300 + Math.random() * 500,
+        ease: 'Cubic.easeOut',
+        onComplete: () => p.destroy(),
+      });
+    }
+    engineEvents.emit('couple:duoBurst', {
+      scene: 'yard',
+      emote,
+      partnerName: this.latestSnapshot?.partnerName ?? 'Người yêu',
     });
   }
 
@@ -2143,6 +2221,11 @@ export class YardScene extends Phaser.Scene {
           this.cancelFishing();
         }
         this.commandPetMoveTo(worldPt.x, worldPt.y);
+        if (this.myAvatar) {
+          const avX = Phaser.Math.Clamp(worldPt.x - 36, 90, YARD_WIDTH - 90);
+          const avY = Phaser.Math.Clamp(worldPt.y + 12, 150, YARD_SOUTH_FENCE_Y - 30);
+          this.myAvatar.walkTo(avX, avY);
+        }
         const nowTs = Date.now();
         if (nowTs - this.lastPresenceEmitAt > 650) {
           this.lastPresenceEmitAt = nowTs;
@@ -2482,16 +2565,39 @@ export class YardScene extends Phaser.Scene {
       }),
       uiEvents.on('remote:presence', ({ partners }: { partners: RemotePresenceState[] }) => {
         const p = partners.find((x) => x.scene === 'yard');
-        if (!this.partnerMarker) return;
+        if (!this.partnerAvatar) return;
         if (p) {
-          if (!this.partnerMarker.visible) {
-            this.partnerMarker.setVisible(true).setPosition(p.x, p.y);
+          this.partnerAvatar.setProfile(p.displayName || 'Người yêu', p.avatarKey);
+          if (!this.partnerAvatar.visible) {
+            this.partnerAvatar.setVisible(true).walkTo(p.x, p.y, true);
+          } else {
+            this.partnerAvatar.walkTo(p.x, p.y);
           }
-          this.partnerTarget = { x: p.x, y: p.y };
-          this.partnerLabel?.setText(p.displayName || 'Người yêu');
-        } else {
-          this.partnerTarget = null;
-          this.partnerMarker.setVisible(false);
+        } else if (!this.latestSnapshot?.isDemoMode) {
+          this.partnerAvatar.setVisible(false);
+        }
+      }),
+      uiEvents.on('couple:sendEmote', ({ emote }) => {
+        this.triggerLocalEmote(emote);
+      }),
+      uiEvents.on('remote:coupleEmote', (evt) => {
+        if (evt.scene !== 'yard' || !this.partnerAvatar) return;
+        this.partnerAvatar.setVisible(true);
+        if (Math.hypot(this.partnerAvatar.x - evt.x, this.partnerAvatar.y - evt.y) > 40) {
+          this.partnerAvatar.walkTo(evt.x, evt.y);
+        }
+        this.partnerAvatar.playEmote(evt.emote);
+        const now = Date.now();
+        this.lastPartnerEmoteAt = now;
+        const meta = COUPLE_EMOTE_META[evt.emote];
+        soundEngine.playHeart();
+        engineEvents.emit('toast', {
+          kind: 'info',
+          replaceKey: 'partner_emote',
+          text: `${meta.emoji} ${evt.actorName || 'Người yêu'} vừa ${meta.label.toLowerCase()} với bạn!`,
+        });
+        if (now - this.lastLocalEmoteAt < 5000) {
+          this.triggerCoupleDuoBurst(evt.emote);
         }
       })
     );
@@ -2501,6 +2607,11 @@ export class YardScene extends Phaser.Scene {
     if (!this.scene || this.isShuttingDown || this.isTransitioning) return;
     this.lowPerfMode = snap.lowPerfMode;
     soundEngine.setEnabled(snap.soundEnabled);
+    this.myAvatar?.setProfile(snap.displayName || 'Bạn', snap.avatarKey);
+    if (this.partnerAvatar) {
+      this.partnerAvatar.setProfile(snap.partnerName || 'Người yêu', snap.partnerAvatarKey);
+      if (snap.isDemoMode) this.partnerAvatar.setVisible(true);
+    }
 
     // 1. Sync movable world buildings (4 pens, 4 factories, free decor) FIRST so pens exist before animals
     if (snap.worldBuildings) {
@@ -4152,10 +4263,50 @@ export class YardScene extends Phaser.Scene {
       }
     }
 
-    if (this.partnerMarker && this.partnerMarker.visible && this.partnerTarget) {
-      const lerp = Math.min(1, delta / 180);
-      this.partnerMarker.x += (this.partnerTarget.x - this.partnerMarker.x) * lerp;
-      this.partnerMarker.y += (this.partnerTarget.y - this.partnerMarker.y) * lerp;
+    // Update Chibi Couple Avatars, demo strolling & proximity heart glow
+    this.myAvatar?.tick(time, delta);
+    this.partnerAvatar?.tick(time, delta);
+    if (this.latestSnapshot?.isDemoMode && this.partnerAvatar?.visible) {
+      this.demoPartnerTimer += delta;
+      if (this.demoPartnerTimer > 5500 && !this.partnerAvatar.isWalking()) {
+        this.demoPartnerTimer = 0;
+        const spots: ReadonlyArray<readonly [number, number]> = [
+          [860, 665],
+          [780, 610],
+          [945, 765],
+          [735, 745],
+        ];
+        const [tx, ty] = spots[Math.floor(Math.random() * spots.length)]!;
+        this.partnerAvatar.walkTo(tx, ty);
+      }
+    }
+    if (this.proximityHeartGfx && this.proximityHeartIcon) {
+      this.proximityHeartGfx.clear();
+      if (this.myAvatar && this.partnerAvatar?.visible) {
+        const dist = Phaser.Math.Distance.Between(
+          this.myAvatar.x,
+          this.myAvatar.y,
+          this.partnerAvatar.x,
+          this.partnerAvatar.y
+        );
+        if (dist < 125) {
+          const pulse = 0.45 + Math.sin(time * 0.006) * 0.25;
+          this.proximityHeartGfx.lineStyle(3, 0xf27c9c, pulse * 0.75);
+          this.proximityHeartGfx.lineBetween(
+            this.myAvatar.x,
+            this.myAvatar.y - 26,
+            this.partnerAvatar.x,
+            this.partnerAvatar.y - 26
+          );
+          const mx = (this.myAvatar.x + this.partnerAvatar.x) * 0.5;
+          const my = (this.myAvatar.y + this.partnerAvatar.y) * 0.5 - 64 - Math.sin(time * 0.005) * 4;
+          this.proximityHeartIcon.setVisible(true).setPosition(mx, my).setAlpha(0.75 + pulse * 0.25);
+        } else {
+          this.proximityHeartIcon.setVisible(false);
+        }
+      } else {
+        this.proximityHeartIcon.setVisible(false);
+      }
     }
 
     // Subtle multi-plane parallax drift on foreground leafy boughs (depth without enlarging map)
