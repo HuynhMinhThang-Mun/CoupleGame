@@ -6,9 +6,12 @@ import {
   getRemainingSeconds,
   getServerNowMs,
   getServerOffsetMs,
+  parseServerUtcMs,
+  resetServerTimeOffset,
   syncServerTime,
   xpNeededForLevel,
 } from '@/lib/serverTime';
+import { computeWorldLighting } from '@/game/world/WorldTimeCycle';
 import type { Pet } from '@/types/game';
 
 const basePet: Pet = {
@@ -32,6 +35,7 @@ const basePet: Pet = {
 };
 
 afterEach(() => {
+  resetServerTimeOffset();
   vi.useRealTimers();
 });
 
@@ -76,6 +80,32 @@ describe('serverTime & anti-cheat clock offset', () => {
     expect(stats.energy).toBe(100); // 60 + 14 * 4 = 116 -> clamped to 100
     expect(stats.isSleeping).toBe(false); // auto-wake!
     expect(stats.hunger).toBe(74); // 80 - 1.6 * 4 = 73.6 -> 74
+  });
+
+  it('parses timezone-naive PostgreSQL timezone(\'utc\', now()) strings strictly as UTC (no -7h day/night flip!)', () => {
+    vi.useFakeTimers();
+    // 19:20 Vietnam (UTC+7) == 12:20 UTC
+    vi.setSystemTime(new Date('2026-12-27T12:20:00Z'));
+
+    const withZ = parseServerUtcMs('2026-12-27T12:20:00.123456Z');
+    const withoutZ = parseServerUtcMs('2026-12-27T12:20:00.123456');
+    const spaceSeparated = parseServerUtcMs('2026-12-27 12:20:00.123456');
+    const plusOffset = parseServerUtcMs('2026-12-27T12:20:00.123456+00:00');
+    const vnOffset = parseServerUtcMs('2026-12-27T19:20:00.123456+07:00');
+
+    expect(withoutZ).toBe(withZ);
+    expect(spaceSeparated).toBe(withZ);
+    expect(plusOffset).toBe(withZ);
+    expect(vnOffset).toBe(withZ);
+
+    // Alternating RPC responses (no-Z vs +00:00) MUST stay firmly on Night at 19:20 VN!
+    syncServerTime('2026-12-27T12:20:00.123456');
+    expect(Math.abs(getServerOffsetMs())).toBeLessThan(1000);
+    expect(computeWorldLighting().phase).toBe('night');
+
+    syncServerTime('2026-12-27T12:20:02.000000+00:00');
+    expect(Math.abs(getServerOffsetMs())).toBeLessThan(3000);
+    expect(computeWorldLighting().phase).toBe('night');
   });
 
   it('calculates days since love start date & XP curve', () => {

@@ -4,6 +4,14 @@ Mọi thay đổi quan trọng của dự án đều được ghi nhận tại �
 
 ## [Unreleased] - 2026-12-27 — Couple World Immersive Upgrade, Storybook UI Overhaul & Playtest Polish
 
+### Hotfix — Sửa gốc lỗi Ngày/Đêm nhảy qua lại liên tục (`-7 giờ` timezone drift)
+- **Nguyên nhân gốc đã xác minh (`src/lib/serverTime.ts`, `src/stores/useGameStore.ts`)**: PostgreSQL `timezone('utc', now())` trả `timestamp without time zone` (chuỗi JSON **không có `Z`**), khiến JavaScript `Date.parse()` ở Việt Nam (`UTC+7`) hiểu nhầm thành giờ địa phương và làm `serverOffsetMs` bị lệch **`-7 giờ`** — nhảy liên tục giữa `🌙 Ban đêm (19:20)` và `☀️ Ban ngày (12:20)` mỗi khi RPC trả `timezone('utc', now())` xen kẽ với `v_now timestamptz` (`+00:00`) hoặc khi nạp cache IndexedDB cũ.
+- **Đã sửa**:
+  - Thêm `parseServerUtcMs()` trong `src/lib/serverTime.ts` ép chuẩn UTC (`Z`) cho mọi chuỗi timestamp không kèm múi giờ.
+  - Ngừng gọi `syncServerTime()` khi nạp snapshot cache IndexedDB (`applySnapshotToState(payload, false)`).
+  - Khởi tạo `worldTime` trong `GameWorldScreen.tsx` trực tiếp từ `computeWorldLighting()` thay vì hardcode `'day'`.
+  - Thêm regression test trong `tests/unit/serverTime.test.ts` chứng minh luân phiên chuỗi không-`Z` và `+00:00` luôn ổn định ở `night` lúc `19:20 VN`.
+
 ### Hotfix — Vật nuôi bay lên trời & Đồng bộ giờ thực Việt Nam (`UTC+7`)
 - **Sửa lỗi vật nuôi bay lên khỏi màn hình (`YardScene.ts`)**: tách riêng tọa độ mặt đất **`groundX` / `groundY`** trong `AnimalVisual` khỏi offset hoạt ảnh nảy `hopY`, chấm dứt hoàn toàn lỗi cộng dồn `sprite.y -= Math.abs(waddle)` mỗi frame khiến bò/heo/cừu/dê/gà/vịt trôi lên trời; đồng thời cập nhật đúng `groundX`/`groundY` và offset badge khi di chuyển chuồng.
 - **Đồng bộ Chu kỳ Ngày/Đêm theo giờ thực Việt Nam (`WorldTimeCycle.ts`)**: thay chu kỳ xoay vòng 24 phút bằng **24 giờ thực Việt Nam (`UTC+7` / `Asia/Ho_Chi_Minh`)** tính xác định từ `getServerNowMs()` (`05:00–08:00` Buổi sáng, `08:00–16:30` Ban ngày, `16:30–18:30` Hoàng hôn, `18:30–05:00` Ban đêm; giữ nguyên `?worldTime=` override và `setWorldTimeSpeedForDev()`). Thêm keyframe `14:30` để ban ngày trong trẻo hoàn toàn (`warm: 0`).

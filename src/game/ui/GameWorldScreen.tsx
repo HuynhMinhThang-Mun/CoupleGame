@@ -95,6 +95,7 @@ import { COUPLE_EMOTE_META } from '@/game/avatars/coupleAvatarCatalog';
 import { useGameStore } from '@/stores/useGameStore';
 import { soundEngine } from '@/game/audio/SoundEngine';
 import { computeDisplayPetStats, formatCountdown, getRemainingSeconds } from '@/lib/serverTime';
+import { computeWorldLighting } from '@/game/world/WorldTimeCycle';
 
 interface GameWorldScreenProps {
   demoOnly?: boolean;
@@ -275,10 +276,9 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const [showShopModal, setShowShopModal] = useState(false);
   const [showStorageModal, setShowStorageModal] = useState(false);
   const [showEmoteBar, setShowEmoteBar] = useState(false);
-  const [worldTime, setWorldTime] = useState<{ phase: WorldTimePhase; labelVi: string; emoji: string }>({
-    phase: 'day',
-    labelVi: 'Ban ngày',
-    emoji: '☀️',
+  const [worldTime, setWorldTime] = useState<{ phase: WorldTimePhase; labelVi: string; emoji: string }>(() => {
+    const initial = computeWorldLighting();
+    return { phase: initial.phase, labelVi: initial.labelVi, emoji: initial.emoji };
   });
   const [teaDate, setTeaDate] = useState<{
     phase: 'idle' | 'inviting' | 'invited' | 'active' | 'completed';

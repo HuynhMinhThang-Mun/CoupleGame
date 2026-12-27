@@ -285,8 +285,10 @@ function filterObsoleteNotifications(
   );
 }
 
-function applySnapshotToState(payload: BootstrapPayload) {
-  syncServerTime(payload.server_time);
+function applySnapshotToState(payload: BootstrapPayload, syncClock = true) {
+  if (syncClock) {
+    syncServerTime(payload.server_time);
+  }
   const itemsById: Record<string, ItemCatalog> = {};
   for (const item of payload.catalog.items) itemsById[item.id] = item;
   const cropsById: Record<string, CropCatalog> = {};
@@ -787,7 +789,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         const belongsToUser =
           cached?.payload?.members?.some((m) => m.user_id === session.user.id) ?? false;
         if (cached && belongsToUser) {
-          set({ ...applySnapshotToState(cached.payload), initialized: true });
+          // NEVER sync server clock from a stale IndexedDB cache snapshot!
+          set({ ...applySnapshotToState(cached.payload, false), initialized: true });
         }
       }
 

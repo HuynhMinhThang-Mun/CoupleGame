@@ -8,12 +8,39 @@ import type { Pet } from '@/types/game';
  */
 let serverOffsetMs = 0;
 
+/**
+ * Parses a timestamp returned by PostgreSQL/Supabase strictly as UTC.
+ *
+ * CRITICAL BUG FIX:
+ * PostgreSQL's `timezone('utc', now())` returns `timestamp WITHOUT time zone`,
+ * which JSON serializes as `"2026-12-27T12:20:32.123456"` (NO trailing `Z` or `+00:00`).
+ * JavaScript's `Date.parse()` treats timezone-naive ISO strings as **local time** (UTC+7 in Vietnam!),
+ * causing a catastrophic **-7 hour** `serverOffsetMs` swing whenever an RPC returns
+ * `timezone('utc', now())` vs `v_now timestamptz` (`+00:00`) — flipping the Day/Night world
+ * rapidly between Night (19:20) and Day (12:20)!
+ */
+export function parseServerUtcMs(iso: string | null | undefined): number {
+  if (!iso || typeof iso !== 'string') return NaN;
+  const trimmed = iso.trim();
+  if (!trimmed) return NaN;
+  // Date-only string YYYY-MM-DD -> midnight UTC
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return Date.parse(`${trimmed}T00:00:00Z`);
+  }
+  const normalized = trimmed.includes('T') ? trimmed : trimmed.replace(' ', 'T');
+  const hasTimezone = /(?:[zZ]|[+-]\d{2}:?\d{2})$/.test(normalized);
+  return Date.parse(hasTimezone ? normalized : `${normalized}Z`);
+}
+
 export function syncServerTime(serverTimeIso: string | null | undefined): void {
-  if (!serverTimeIso) return;
-  const serverMs = Date.parse(serverTimeIso);
+  const serverMs = parseServerUtcMs(serverTimeIso);
   if (Number.isFinite(serverMs)) {
     serverOffsetMs = serverMs - Date.now();
   }
+}
+
+export function resetServerTimeOffset(): void {
+  serverOffsetMs = 0;
 }
 
 export function getServerOffsetMs(): number {
@@ -25,8 +52,7 @@ export function getServerNowMs(): number {
 }
 
 export function getRemainingSeconds(targetIso: string | null | undefined, nowMs = getServerNowMs()): number {
-  if (!targetIso) return 0;
-  const targetMs = Date.parse(targetIso);
+  const targetMs = parseServerUtcMs(targetIso);
   if (!Number.isFinite(targetMs)) return 0;
   return Math.max(0, Math.ceil((targetMs - nowMs) / 1000));
 }
@@ -53,7 +79,7 @@ export function computeDisplayPetStats(pet: Pet, nowMs = getServerNowMs()): {
   energy: number;
   isSleeping: boolean;
 } {
-  const syncMs = Date.parse(pet.last_stat_sync_at);
+  const syncMs = parseServerUtcMs(pet.last_stat_sync_at);
   if (!Number.isFinite(syncMs)) {
     return {
       hunger: Number(pet.hunger),
@@ -95,7 +121,7 @@ export function computeDisplayPetStats(pet: Pet, nowMs = getServerNowMs()): {
 
 export function daysSinceDate(isoDate: string | null | undefined, nowMs = getServerNowMs()): number {
   if (!isoDate) return 1;
-  const parsed = Date.parse(isoDate.length === 10 ? `${isoDate}T00:00:00Z` : isoDate);
+  const parsed = parseServerUtcMs(isoDate);
   if (!Number.isFinite(parsed)) return 1;
   return Math.max(1, Math.floor((nowMs - parsed) / 86_400_000) + 1);
 }
