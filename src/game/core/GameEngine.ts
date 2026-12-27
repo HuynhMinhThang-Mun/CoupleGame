@@ -99,9 +99,10 @@ export function createTogetherGardenGame(parent: HTMLElement): Phaser.Game {
   activeGame = new Phaser.Game(config);
   activeParent = parent;
 
-  // Guard against transient GPU/tab WebGL context loss
+  // Guard against transient GPU/tab WebGL context loss & lock native browser pinch-zoom immediately on boot!
   const canvas = activeGame.canvas;
   if (canvas) {
+    canvas.style.touchAction = 'none';
     const onLost = (e: Event) => {
       e.preventDefault();
       engineEvents.emit('toast', {

@@ -4,6 +4,11 @@ Mọi thay đổi quan trọng của dự án đều được ghi nhận tại �
 
 ## [Unreleased] - 2026-12-27 — Couple World Immersive Upgrade, Storybook UI Overhaul & Playtest Polish
 
+### Hotfix — Sửa lỗi trượt lia camera trên điện thoại bị biến thành zoom
+- **Nguyên nhân gốc (`GameEngine.ts`, `YardScene.ts`, `HouseScene.ts`)**: dùng trực tiếp `this.input.pointer1.isDown && this.input.pointer2.isDown` khiến (1) một pointer bị kẹt sau `touchcancel`/`pointercancel`/`blur`/mở modal, hoặc (2) một ngón tay chạm/giữ nút HUD ghép với ngón trượt trên canvas biến thành **pinch-zoom** dù chỉ có 1 ngón lia; đồng thời `createTogetherGardenGame()` chưa đặt `canvas.style.touchAction = 'none'` ngay lúc khởi tạo ban đầu.
+- **Đã sửa**: thêm [TouchGestureTracker.ts](src/game/core/TouchGestureTracker.ts) theo dõi chính xác `pointer.id` bắt đầu trên canvas (bỏ qua chạm HUD), lọc xung đột khoảng cách `< 16px` / spike `> 25%`, bàn giao mượt khi nhấc `2 → 1` ngón không giật camera, dọn touch khi `POINTER_UP_OUTSIDE`/`pointercancel`/`touchcancel`/`blur`/`visibilitychange`/resize; đặt `canvas.style.touchAction = 'none'` ngay khi khởi tạo Phaser.
+- **Kiểm thử**: thêm `tests/unit/touchGestureTracker.test.ts` (5 unit tests).
+
 ### Hotfix — Sửa gốc lỗi Ngày/Đêm nhảy qua lại liên tục (`-7 giờ` timezone drift)
 - **Nguyên nhân gốc đã xác minh (`src/lib/serverTime.ts`, `src/stores/useGameStore.ts`)**: PostgreSQL `timezone('utc', now())` trả `timestamp without time zone` (chuỗi JSON **không có `Z`**), khiến JavaScript `Date.parse()` ở Việt Nam (`UTC+7`) hiểu nhầm thành giờ địa phương và làm `serverOffsetMs` bị lệch **`-7 giờ`** — nhảy liên tục giữa `🌙 Ban đêm (19:20)` và `☀️ Ban ngày (12:20)` mỗi khi RPC trả `timezone('utc', now())` xen kẽ với `v_now timestamptz` (`+00:00`) hoặc khi nạp cache IndexedDB cũ.
 - **Đã sửa**:

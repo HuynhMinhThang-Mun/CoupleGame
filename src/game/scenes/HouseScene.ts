@@ -16,6 +16,7 @@ import {
   HOUSE_WIDTH,
 } from '../core/worldConfig';
 import { NavigationGrid, type WorldCollider } from '../pathfinding/NavigationGrid';
+import { TouchGestureTracker } from '../core/TouchGestureTracker';
 import { PetEntity } from '../pets/PetEntity';
 import { CoupleAvatarEntity, COUPLE_EMOTE_META } from '../avatars/CoupleAvatarEntity';
 import { buildHouseInteriorTexture } from '../world/TerrainGenerator';
@@ -87,7 +88,8 @@ export class HouseScene extends Phaser.Scene {
   private dragStartY = 0;
   private camStartScrollX = 0;
   private camStartScrollY = 0;
-  private lastPinchDist: number | null = null;
+  private touchTracker = new TouchGestureTracker();
+  private cleanupTouchListeners: (() => void) | null = null;
   private lastCamMid: { x: number; y: number } = { x: HOUSE_WIDTH / 2, y: HOUSE_HEIGHT / 2 + 8 };
   private lastViewportSize: { width: number; height: number } = { width: 0, height: 0 };
   private checkpointTimer = 0;
@@ -679,19 +681,54 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private setupInput(): void {
+    const resetGestures = () => {
+      this.touchTracker.clear();
+      this.isDraggingCam = false;
+    };
+
+    const canvas = this.game?.canvas;
+    const onVisibility = () => {
+      if (document.visibilityState !== 'visible') resetGestures();
+    };
+    const onPointerCancel = (e: PointerEvent) => {
+      const remaining = this.touchTracker.onUpOrCancel(e.pointerId);
+      if (remaining) {
+        this.dragStartX = remaining.x;
+        this.dragStartY = remaining.y;
+        this.camStartScrollX = this.cameras.main.scrollX;
+        this.camStartScrollY = this.cameras.main.scrollY;
+      } else if (this.touchTracker.getCount() === 0) {
+        resetGestures();
+      }
+    };
+    if (canvas) {
+      canvas.addEventListener('pointercancel', onPointerCancel, { passive: true });
+      canvas.addEventListener('touchcancel', resetGestures, { passive: true });
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('blur', resetGestures);
+      document.addEventListener('visibilitychange', onVisibility);
+    }
+    this.cleanupTouchListeners = () => {
+      if (canvas) {
+        canvas.removeEventListener('pointercancel', onPointerCancel);
+        canvas.removeEventListener('touchcancel', resetGestures);
+      }
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('blur', resetGestures);
+        document.removeEventListener('visibilitychange', onVisibility);
+      }
+    };
+
     this.input.on(
       Phaser.Input.Events.POINTER_DOWN,
       (pointer: Phaser.Input.Pointer, currentlyOver: Phaser.GameObjects.GameObject[]) => {
-        if (this.isPointerOverHud(pointer)) return;
+        const overHud = this.isPointerOverHud(pointer);
+        this.touchTracker.onDown(pointer.id, pointer.x, pointer.y, overHud);
+        if (overHud) return;
         soundEngine.unlock();
-        if (this.input.pointer1.isDown && this.input.pointer2.isDown) {
+        if (this.touchTracker.isPinching()) {
           this.isDraggingCam = false;
-          this.lastPinchDist = Phaser.Math.Distance.Between(
-            this.input.pointer1.x,
-            this.input.pointer1.y,
-            this.input.pointer2.x,
-            this.input.pointer2.y
-          );
           return;
         }
         // In edit mode, allow panning when dragging empty floor (touching furniture drags it instead).
@@ -708,32 +745,48 @@ export class HouseScene extends Phaser.Scene {
 
     this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => {
       const cam = this.cameras.main;
-      if (this.input.pointer1.isDown && this.input.pointer2.isDown) {
-        const dist = Phaser.Math.Distance.Between(
-          this.input.pointer1.x,
-          this.input.pointer1.y,
-          this.input.pointer2.x,
-          this.input.pointer2.y
-        );
-        if (this.lastPinchDist && this.lastPinchDist > 8) {
-          cam.setZoom(Phaser.Math.Clamp(cam.zoom * (dist / this.lastPinchDist), this.minZoom, this.maxZoom));
+      const isTracked = this.touchTracker.onMove(pointer.id, pointer.x, pointer.y);
+      if (this.touchTracker.isPinching()) {
+        const ratio = this.touchTracker.consumePinchRatio();
+        if (ratio !== null) {
+          cam.setZoom(Phaser.Math.Clamp(cam.zoom * ratio, this.minZoom, this.maxZoom));
           this.applyCameraBounds();
         }
-        this.lastPinchDist = dist;
         return;
       }
-      this.lastPinchDist = null;
-      if (this.isDraggingFurniture || !this.isDraggingCam || !pointer.isDown) return;
+      if (this.isDraggingFurniture || !this.isDraggingCam || !pointer.isDown || !isTracked) return;
       const dx = (pointer.x - this.dragStartX) / cam.zoom;
       const dy = (pointer.y - this.dragStartY) / cam.zoom;
       cam.setScroll(this.camStartScrollX - dx, this.camStartScrollY - dy);
     });
 
+    this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, (pointer: Phaser.Input.Pointer) => {
+      const remaining = this.touchTracker.onUpOrCancel(pointer.id);
+      if (remaining) {
+        this.dragStartX = remaining.x;
+        this.dragStartY = remaining.y;
+        this.camStartScrollX = this.cameras.main.scrollX;
+        this.camStartScrollY = this.cameras.main.scrollY;
+        return;
+      }
+      if (this.touchTracker.getCount() === 0) resetGestures();
+    });
+
     this.input.on(
       Phaser.Input.Events.POINTER_UP,
       (pointer: Phaser.Input.Pointer, currentlyOver: Phaser.GameObjects.GameObject[]) => {
+        const wasPinching = this.touchTracker.isPinching();
+        const remaining = this.touchTracker.onUpOrCancel(pointer.id);
+        if (remaining) {
+          this.dragStartX = remaining.x;
+          this.dragStartY = remaining.y;
+          this.camStartScrollX = this.cameras.main.scrollX;
+          this.camStartScrollY = this.cameras.main.scrollY;
+          this.isDraggingCam = !this.isDraggingFurniture;
+          return;
+        }
         this.isDraggingCam = false;
-        this.lastPinchDist = null;
+        if (wasPinching) return;
         if (this.isPointerOverHud(pointer)) return;
         if (currentlyOver.length > 0 || pointer.getDistance() > 14) return;
         if (this.editMode) {
@@ -1259,6 +1312,7 @@ export class HouseScene extends Phaser.Scene {
   private exitToYard(): void {
     if (this.isTransitioning) return;
     this.isTransitioning = true;
+    this.touchTracker.clear();
     engineEvents.emit('house:selectedFurniture', null);
 
     // Persist returning pets to 'yard' right BEFORE leaving HouseScene!
@@ -1343,7 +1397,7 @@ export class HouseScene extends Phaser.Scene {
     const h = this.scale.height;
     if (w <= 0 || h <= 0) return;
 
-    this.lastPinchDist = null;
+    this.touchTracker.clear();
     const prevW = this.lastViewportSize.width || w;
     const prevH = this.lastViewportSize.height || h;
     const sizeChanged = Math.abs(w - prevW) > 1 || Math.abs(h - prevH) > 1;
@@ -1454,6 +1508,9 @@ export class HouseScene extends Phaser.Scene {
       window.removeEventListener('pagehide', this.onPageHideBound);
       this.onPageHideBound = null;
     }
+    this.cleanupTouchListeners?.();
+    this.cleanupTouchListeners = null;
+    this.touchTracker.clear();
     engineEvents.emit('house:selectedFurniture', null);
     this.events.off(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
     this.events.off(Phaser.Scenes.Events.DESTROY, this.onShutdown, this);

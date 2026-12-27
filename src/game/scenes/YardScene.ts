@@ -47,6 +47,7 @@ import {
   type WorldBuildingItem,
 } from '../core/placementGrid';
 import { NavigationGrid, type WorldCollider } from '../pathfinding/NavigationGrid';
+import { TouchGestureTracker } from '../core/TouchGestureTracker';
 import { PetEntity } from '../pets/PetEntity';
 import { CoupleAvatarEntity, COUPLE_EMOTE_META } from '../avatars/CoupleAvatarEntity';
 import { buildYardTerrainTexture } from '../world/TerrainGenerator';
@@ -304,7 +305,8 @@ export class YardScene extends Phaser.Scene {
   private dragStartY = 0;
   private camStartScrollX = 0;
   private camStartScrollY = 0;
-  private lastPinchDist: number | null = null;
+  private touchTracker = new TouchGestureTracker();
+  private cleanupTouchListeners: (() => void) | null = null;
   private lastCamMid: { x: number; y: number } = { x: 1180, y: 820 };
   private lastViewportSize: { width: number; height: number } = { width: 0, height: 0 };
   private minZoom = 0.42;
@@ -2650,18 +2652,60 @@ export class YardScene extends Phaser.Scene {
   }
 
   private setupInput(): void {
+    const resetGestures = () => {
+      this.touchTracker.clear();
+      this.isDraggingCam = false;
+      this.isDraggingGhost = false;
+      this.isPainting = false;
+      this.paintedIds.clear();
+      this.paintedCount = 0;
+      this.placementTapCandidate = null;
+    };
+
+    const canvas = this.game?.canvas;
+    const onVisibility = () => {
+      if (document.visibilityState !== 'visible') resetGestures();
+    };
+    const onPointerCancel = (e: PointerEvent) => {
+      const remaining = this.touchTracker.onUpOrCancel(e.pointerId);
+      if (remaining) {
+        this.dragStartX = remaining.x;
+        this.dragStartY = remaining.y;
+        this.camStartScrollX = this.cameras.main.scrollX;
+        this.camStartScrollY = this.cameras.main.scrollY;
+      } else if (this.touchTracker.getCount() === 0) {
+        resetGestures();
+      }
+    };
+    if (canvas) {
+      canvas.addEventListener('pointercancel', onPointerCancel, { passive: true });
+      canvas.addEventListener('touchcancel', resetGestures, { passive: true });
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('blur', resetGestures);
+      document.addEventListener('visibilitychange', onVisibility);
+    }
+    this.cleanupTouchListeners = () => {
+      if (canvas) {
+        canvas.removeEventListener('pointercancel', onPointerCancel);
+        canvas.removeEventListener('touchcancel', resetGestures);
+      }
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('blur', resetGestures);
+        document.removeEventListener('visibilitychange', onVisibility);
+      }
+    };
+
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
-      if (this.isPointerOverHud(pointer)) return;
+      const overHud = this.isPointerOverHud(pointer);
+      this.touchTracker.onDown(pointer.id, pointer.x, pointer.y, overHud);
+      if (overHud) return;
       soundEngine.unlock();
-      if (this.input.pointer1.isDown && this.input.pointer2.isDown) {
+      if (this.touchTracker.isPinching()) {
         this.isDraggingCam = false;
         this.isPainting = false;
-        this.lastPinchDist = Phaser.Math.Distance.Between(
-          this.input.pointer1.x,
-          this.input.pointer1.y,
-          this.input.pointer2.x,
-          this.input.pointer2.y
-        );
+        this.isDraggingGhost = false;
+        this.placementTapCandidate = null;
         return;
       }
 
@@ -2711,28 +2755,22 @@ export class YardScene extends Phaser.Scene {
 
     this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => {
       const cam = this.cameras.main;
-      if (this.input.pointer1.isDown && this.input.pointer2.isDown) {
-        const dist = Phaser.Math.Distance.Between(
-          this.input.pointer1.x,
-          this.input.pointer1.y,
-          this.input.pointer2.x,
-          this.input.pointer2.y
-        );
-        if (this.lastPinchDist && this.lastPinchDist > 8) {
-          cam.setZoom(Phaser.Math.Clamp(cam.zoom * (dist / this.lastPinchDist), this.minZoom, this.maxZoom));
+      const isTracked = this.touchTracker.onMove(pointer.id, pointer.x, pointer.y);
+      if (this.touchTracker.isPinching()) {
+        const ratio = this.touchTracker.consumePinchRatio();
+        if (ratio !== null) {
+          cam.setZoom(Phaser.Math.Clamp(cam.zoom * ratio, this.minZoom, this.maxZoom));
         }
-        this.lastPinchDist = dist;
         return;
       }
-      this.lastPinchDist = null;
 
       const worldPt = cam.getWorldPoint(pointer.x, pointer.y);
 
-      if (this.placement && pointer.isDown && this.isDraggingGhost) {
+      if (this.placement && pointer.isDown && isTracked && this.isDraggingGhost) {
         this.updatePlacementPreview(worldPt.x, worldPt.y);
         return;
       }
-      if (this.placement && this.placementTapCandidate && pointer.isDown) {
+      if (this.placement && this.placementTapCandidate && pointer.isDown && isTracked) {
         if (Math.hypot(pointer.x - this.placementTapCandidate.sx, pointer.y - this.placementTapCandidate.sy) > 12) {
           this.placementTapCandidate = null;
         } else {
@@ -2742,13 +2780,13 @@ export class YardScene extends Phaser.Scene {
 
       if (this.activeTool !== 'select' && this.activeTool !== 'build_edit') {
         this.brushCursor?.setPosition(worldPt.x, worldPt.y).setVisible(true);
-        if (this.isPainting && pointer.isDown) {
+        if (this.isPainting && pointer.isDown && isTracked) {
           this.applyFarmBrushAt(worldPt.x, worldPt.y);
         }
         return;
       }
 
-      if (this.isDraggingCam && pointer.isDown) {
+      if (this.isDraggingCam && pointer.isDown && isTracked) {
         const dx = (pointer.x - this.dragStartX) / cam.zoom;
         const dy = (pointer.y - this.dragStartY) / cam.zoom;
         if (Math.hypot(pointer.x - this.dragStartX, pointer.y - this.dragStartY) > 10) {
@@ -2758,9 +2796,32 @@ export class YardScene extends Phaser.Scene {
       }
     });
 
+    this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, (pointer: Phaser.Input.Pointer) => {
+      const remaining = this.touchTracker.onUpOrCancel(pointer.id);
+      if (remaining) {
+        this.dragStartX = remaining.x;
+        this.dragStartY = remaining.y;
+        this.camStartScrollX = this.cameras.main.scrollX;
+        this.camStartScrollY = this.cameras.main.scrollY;
+        return;
+      }
+      if (this.touchTracker.getCount() === 0) resetGestures();
+    });
+
     this.input.on(
       Phaser.Input.Events.POINTER_UP,
       (pointer: Phaser.Input.Pointer, currentlyOver: Phaser.GameObjects.GameObject[]) => {
+        const wasPinching = this.touchTracker.isPinching();
+        const remaining = this.touchTracker.onUpOrCancel(pointer.id);
+        if (remaining) {
+          // Smooth 2 -> 1 finger handoff: re-anchor pan without camera jump or accidental tap!
+          this.dragStartX = remaining.x;
+          this.dragStartY = remaining.y;
+          this.camStartScrollX = this.cameras.main.scrollX;
+          this.camStartScrollY = this.cameras.main.scrollY;
+          this.isDraggingCam = this.activeTool === 'select' && !this.placement;
+          return;
+        }
         if (this.isPainting && this.activeTool !== 'select' && this.activeTool !== 'build_edit') {
           const count = this.paintedCount;
           if (count > 0) {
@@ -2784,7 +2845,7 @@ export class YardScene extends Phaser.Scene {
         this.paintedCount = 0;
         this.isDraggingCam = false;
         this.isDraggingGhost = false;
-        this.lastPinchDist = null;
+        if (wasPinching) return;
 
         if (this.placement && this.placementTapCandidate) {
           const tap = this.placementTapCandidate;
@@ -4666,7 +4727,7 @@ export class YardScene extends Phaser.Scene {
     const majorResize = Math.abs(w - prevW) > 32 || Math.abs(h - prevH) > 32;
 
     // Reset active pinch delta so resize never causes a sudden zoom spike
-    this.lastPinchDist = null;
+    this.touchTracker.clear();
     if (majorResize) {
       engineEvents.emit('wheel:close', undefined);
     }
@@ -5123,6 +5184,9 @@ export class YardScene extends Phaser.Scene {
       engineEvents.emit('fishing:cancelRequest', { sessionId: this.fishing.sessionId });
     }
     this.isBathingActive = false;
+    this.cleanupTouchListeners?.();
+    this.cleanupTouchListeners = null;
+    this.touchTracker.clear();
     this.events.off(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
     this.events.off(Phaser.Scenes.Events.DESTROY, this.onShutdown, this);
     this.scale?.off(Phaser.Scale.Events.RESIZE, this.onResize, this);
