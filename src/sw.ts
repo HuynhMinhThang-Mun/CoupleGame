@@ -26,9 +26,9 @@ try {
   // Handled gracefully during dev/test environments
 }
 
-// Cache static images/icons with CacheFirst
+// Cache static same-origin images/icons with CacheFirst (never cache private cross-origin storage URLs)
 registerRoute(
-  ({ request }) => request.destination === 'image',
+  ({ request, url }) => request.destination === 'image' && url.origin === self.location.origin,
   new CacheFirst({
     cacheName: 'tg-images-v1',
     plugins: [new ExpirationPlugin({ maxEntries: 60, maxAgeSeconds: 30 * 24 * 3600 })],

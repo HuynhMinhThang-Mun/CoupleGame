@@ -5,6 +5,8 @@
  *   - Expanded Garden Furniture & Decor Shop + non-overlapping garden slots
  */
 
+import { parseServerUtcMs } from '@/lib/serverTime';
+
 export type FishRarity = 'common' | 'uncommon' | 'rare' | 'legendary';
 
 export interface FishSpeciesDef {
@@ -496,7 +498,7 @@ export function buildFactoryRuntimeStates(
     const row = rows.find((r) => r.factory_id === def.id);
     const fJobs = jobs
       .filter((j) => j.factory_id === def.id && j.status === 'queued')
-      .sort((a, b) => Date.parse(a.ready_at) - Date.parse(b.ready_at))
+      .sort((a, b) => parseServerUtcMs(a.ready_at) - parseServerUtcMs(b.ready_at))
       .map((j) => ({
         id: j.id,
         recipeId: j.recipe_id,

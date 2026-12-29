@@ -1997,6 +1997,8 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
         </button>
         <button
           onClick={() => uiEvents.emit('pet:command', { petId: activePet.id, command: 'bathe' })}
+          aria-label={`Tắm (${activeBathUses})`}
+          title={`Tắm cho bé (còn ${activeBathUses} lượt bông tắm)`}
           className={`${baseBtn} ${
             activeBathUses > 0
               ? 'bg-[var(--bg-surface-sky)]/95 border-[#9ed0ea] text-[var(--accent-sky)]'
@@ -2024,6 +2026,8 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
         {activeScene === 'yard' && (
           <button
             onClick={() => uiEvents.emit('fishing:start', { petId: activePet.id })}
+            aria-label={`Câu cá (${activeRodUses})`}
+            title={`Câu cá (còn ${activeRodUses} lượt cần câu)`}
             className={`${baseBtn} ${
               activeRodUses > 0
                 ? 'bg-[var(--bg-surface-mint)]/95 border-[#9fd4a8] text-[var(--accent-mint)]'

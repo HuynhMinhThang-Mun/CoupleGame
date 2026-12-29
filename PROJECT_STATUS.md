@@ -1,8 +1,27 @@
 # PROJECT STATUS — TOGETHER GARDEN
 
-Cập nhật lần cuối: `2026-12-27` (Hoàn thiện **Couple World Immersive Upgrade** + Storybook UI & Playtest fixes trên branch `main`)
+Cập nhật lần cuối: `2026-12-29` (Hoàn thiện **Phase 1 — Foundation Stabilization** trên nhánh `main`; **KHÔNG** đẩy migration/deploy lên Production)
 
-> **Định hướng cố định:** Giữ vững **100% Pure 2D** (Phaser 4.3.0, React 19, TypeScript) — không dùng 2.5D, 3D hay Isometric. Không thay đổi database/Supabase production.
+> **Định hướng cố định:** Giữ vững **100% Pure 2D** (Phaser 4.3.0, React 19, TypeScript) — không dùng 2.5D, 3D hay Isometric. Mọi migration Production tuân theo quy trình 6 bước có người dùng duyệt.
+
+## 0.0. Đã hoàn thành trong Phase 1 — Foundation Stabilization (2026-12-29)
+
+- **Kiểm toán toàn diện 17 hạng mục & 23 migrations**: Tạo [docs/PHASE_1_AUDIT.md](docs/PHASE_1_AUDIT.md), [docs/PHASE_1_DATABASE_AUDIT.md](docs/PHASE_1_DATABASE_AUDIT.md), [docs/PHASE_1_DEVICE_QA.md](docs/PHASE_1_DEVICE_QA.md), [docs/PHASE_1_CHANGELOG.md](docs/PHASE_1_CHANGELOG.md).
+- **Gia cố Realtime, Presence & cô lập tài khoản**: Guard `channelSubscribed` trong `flushTrack()`, reset `lastKnownPresence` khi unsubscribe, thêm `clearLatestWorldSnapshot()` khi logout/rời/xóa couple, thêm `partnerStaleTimer` (`45s`) chống online giả, lưu kèm `last_user_id` khi tạo/ghép couple.
+- **Gia cố Offline Queue & trạng thái đồng bộ**: Lọc theo `coupleId`, báo toast + set `syncStatus: 'error'` khi thao tác queue thất bại, hiển thị rõ badge `Lỗi đồng bộ` / `X lỗi` trong `TopHeader`.
+- **Chuẩn hóa UTC timestamp & Service Worker & CSP & Tea Date**: Thay toàn bộ `Date.parse()` còn sót trên timestamp server bằng `parseServerUtcMs()` (`notifications.ts`, `SettingsModal.tsx`, `catalogV3.ts`, `useGameStore.ts`); giới hạn `CacheFirst` ảnh trong `src/sw.ts` theo same-origin; tách inline script sang `public/boot-watchdog.js` và siết CSP `script-src 'self'`; gửi `leaveTeaDate(true)` khi `pagehide`/`onShutdown()` trong `YardScene.ts`; bổ sung `aria-label` cho nút `Tắm` / `Câu cá` trên mobile (`GameWorldScreen.tsx`); cập nhật gợi ý thiếu RPC lên `0010 – 0023`.
+- **Cập nhật `AGENTS.md`**: Chuyển sang quy trình an toàn (không tự ý push migration/deploy Production, không ghi đè thay đổi chưa commit, quy trình migration 6 bước).
+- **Kiểm thử thực tế (2026-12-29)**:
+  - `npm run typecheck`: **PASS (0 lỗi)**.
+  - `npm run test:sql`: **PASS (`38 tables, 38 RLS-enabled, 23 migrations, 0 secret leaks`)**.
+  - `npm run test`: **PASS (`19 test files / 142/142 passed`)**.
+  - `npm run test:pg:local`: **PASS (`52/52`)** trên PostgreSQL 17 local.
+  - `node scripts/test-notification-engine-pg.mjs` & `node scripts/test-migration-0016-pg.mjs`: **PASS (ALL)**.
+  - `npm run build`: **PASS (`117 precache entries / 6672.68 KiB`)** + kiểm thử CSP `script-src 'self'` trên Chromium: **`0` violations**.
+  - Playwright E2E (4 specs không ghi đè ảnh người dùng): **17 passed, 4 skipped, 0 failed** (`couple-world-immersive.spec.ts` tạm bỏ qua để giữ nguyên 8 ảnh chưa commit trong `reports/couple-world/`).
+  - **Live Production Web QA (`npm run test:e2e:live`)** với 2 tài khoản test thật: **3/3 suites PASS (`35/35` bước, `0` lỗi console/page/HTTP/asset/realtime)**.
+  - **Kiểm toán chỉ đọc Supabase Production (`ftfdsfxygqdesyfadjib`)**: `23/23` migrations, `38/38` RLS, `0` grant thừa, `21/21` Realtime, `5/5` `REPLICA IDENTITY FULL`, `pg_cron`/`pg_net`/`send-push` ACTIVE (v8), `push_deliveries`: `341` sent / `1185` skipped / `0` failed / `0` dead.
+- **Lưu ý còn lại**: Bật `auth_leaked_password_protection` trên Supabase Dashboard (nếu gói hỗ trợ); kiểm thử 2 điện thoại vật lý Android/iOS (`docs/PHASE_1_DEVICE_QA.md`) thực hiện sau khi người dùng muốn.
 
 ## 0.1. Đã hoàn thành trong Couple World Immersive Upgrade (2026-12-27)
 
@@ -66,19 +85,14 @@ Cập nhật lần cuối: `2026-12-27` (Hoàn thiện **Couple World Immersive 
 
 Xem báo cáo đầy đủ tại [docs/audit-pre-major-update/FULL_AUDIT_REPORT.md](docs/audit-pre-major-update/FULL_AUDIT_REPORT.md).
 
-## 3. SQL cần chạy thủ công (KHÔNG tự chạy trên Production)
+## 3. Lưu ý migration Production (KHÔNG tự chạy)
 
-Hãy backup & test trên Staging trước, sau đó chạy theo thứ tự các migration còn thiếu trên Supabase SQL Editor:
-1. `supabase/migrations/20261223000009_audit_stabilization.sql` (nếu chưa chạy)
-2. `supabase/migrations/20261223000010_audit_security_fixes.sql` (nếu chưa chạy)
-3. `supabase/migrations/20261223000011_hayday_overhaul_freebuild.sql` (nếu chưa chạy)
-4. **`supabase/migrations/20261224000012_v07_gameplay_refinement.sql`** (mới trong v0.7.0 — 100% additive, không DROP/TRUNCATE)
+Danh sách đầy đủ 23 migrations (`0001`–`0023`) và câu lệnh kiểm tra chỉ đọc nằm tại [docs/PHASE_1_DATABASE_AUDIT.md](docs/PHASE_1_DATABASE_AUDIT.md). Chỉ triển khai lên Production (`ftfdsfxygqdesyfadjib`) sau khi kiểm tra danh sách `schema_migrations` thực tế và được người dùng phê duyệt.
 
-## 4. Hạn chế chưa kiểm thử live
+## 4. Hạn chế chưa kiểm thử
 
-- Chưa chạy SQL migration `0011` / `0012` / `0015` trên PostgreSQL Staging/Production thật.
-- Chưa kiểm thử đồng bộ Realtime thực tế trên 2 điện thoại vật lý (Android/iOS).
-- Push nền khi đóng hẳn ứng dụng yêu cầu cấu hình VAPID Web Push, Supabase Vault secrets, extensions `pg_cron`/`pg_net`, và deploy `send-push` (xem `docs/NOTIFICATION_ENGINE.md`).
+- Chưa kiểm thử đồng bộ Realtime thực tế trên 2 điện thoại vật lý (Android/iOS) — xem [docs/PHASE_1_DEVICE_QA.md](docs/PHASE_1_DEVICE_QA.md). (Đã thay thế tạm bằng live web Production QA 2 tài khoản thật.)
+- Supabase Production đã bật `pg_cron`, `pg_net` và Edge Function `send-push` (v8); chỉ còn khuyến nghị bật `auth_leaked_password_protection` trên Dashboard (xem [docs/PHASE_1_DATABASE_AUDIT.md](docs/PHASE_1_DATABASE_AUDIT.md)).
 
 ## 5. Cập nhật branch `feat/notification-engine-background`
 

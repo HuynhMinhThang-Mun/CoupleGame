@@ -425,7 +425,12 @@ export class YardScene extends Phaser.Scene {
       this.applySnapshot(this.latestSnapshot);
     }
 
-    this.onPageHideBound = () => this.emitPetCheckpoints(true);
+    this.onPageHideBound = () => {
+      this.emitPetCheckpoints(true);
+      if (this.teaDate.phase === 'active' || this.teaDate.phase === 'inviting') {
+        this.leaveTeaDate(true);
+      }
+    };
     if (typeof window !== 'undefined') {
       window.addEventListener('pagehide', this.onPageHideBound);
     }
@@ -5218,6 +5223,15 @@ export class YardScene extends Phaser.Scene {
     this.dropVisuals.clear();
     this.teaDate.partnerReplyTimer?.remove(false);
     this.teaDate.partnerReplyTimer = null;
+    if (this.teaDate.phase === 'active' || this.teaDate.phase === 'inviting') {
+      this.leaveTeaDate(true);
+    } else {
+      this.teaDate.phase = 'idle';
+      this.teaDate.sessionId = null;
+      this.teaDate.isHost = false;
+      this.teaDate.remainingSec = 0;
+      this.teaDate.inviteTimeoutMs = 0;
+    }
     this.teaDate.auraRing?.destroy();
     this.teaDate.auraRing = null;
     for (const g of this.twilightGlows) g.destroy();

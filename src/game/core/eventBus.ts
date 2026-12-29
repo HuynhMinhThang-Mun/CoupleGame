@@ -46,6 +46,10 @@ export function getLatestWorldSnapshot(): WorldSnapshotForEngine | null {
   return cachedSnapshot;
 }
 
+export function clearLatestWorldSnapshot(): void {
+  cachedSnapshot = null;
+}
+
 /**
  * Singleton bridges decoupling Phaser game loop from React UI shell.
  * React never runs inside requestAnimationFrame or renders individual game objects.

@@ -1,6 +1,6 @@
 import type { AppNotification, AppTab, NotificationMetadata, NotificationRoute } from '@/types/game';
 import type { FactoryId } from '@/game/core/catalogV3';
-import { getServerNowMs } from '@/lib/serverTime';
+import { getServerNowMs, parseServerUtcMs } from '@/lib/serverTime';
 
 export interface ResolvedNotificationTarget {
   tab: AppTab;
@@ -272,7 +272,7 @@ export function isSafeSameOriginUrl(rawUrl: string | undefined, currentOrigin: s
 }
 
 export function formatRelativeTimeVi(iso: string, nowMs: number = getServerNowMs()): string {
-  const ts = Date.parse(iso);
+  const ts = parseServerUtcMs(iso);
   if (!Number.isFinite(ts)) return '';
   const diffSec = Math.max(0, Math.floor((nowMs - ts) / 1000));
   if (diffSec < 45) return 'Vừa xong';

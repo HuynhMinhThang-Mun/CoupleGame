@@ -136,10 +136,10 @@ describe('Pre-Major Update Stabilization Regression Tests', () => {
     expect(store).toContain('set({ messages: prevMessages })');
   });
 
-  it('updates missing RPC error hint to mention migrations 0010–0020 and uses server time in relative timestamps', () => {
+  it('updates missing RPC error hint to mention migrations 0010–0023 and uses server time in relative timestamps', () => {
     const msg = formatErrorVi({ code: 'PGRST202', message: 'Could not find the function public.foo' });
     expect(msg).toContain('20261223000010_audit_security_fixes.sql');
-    expect(msg).toContain('0020');
+    expect(msg).toContain('0023');
 
     // Simulate device clock 1 hour behind server
     const serverNow = Date.parse('2026-12-23T12:00:00Z');

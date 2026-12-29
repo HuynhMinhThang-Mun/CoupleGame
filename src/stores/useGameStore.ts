@@ -14,7 +14,7 @@ import {
   updateOfflineMutation,
 } from '@/lib/db';
 import { createIdempotencyKey } from '@/lib/idempotency';
-import { syncServerTime } from '@/lib/serverTime';
+import { parseServerUtcMs, syncServerTime } from '@/lib/serverTime';
 import { isOnline, safeStorageGet, safeStorageSet, triggerHaptic } from '@/platform/adapter';
 import { resolveNotificationTarget, type ResolvedNotificationTarget } from '@/lib/notifications';
 import { deactivateWebPushOnSignOut } from '@/lib/push';
@@ -56,7 +56,7 @@ import type {
   ToastMessage,
   WorldBuildingRow,
 } from '@/types/game';
-import { uiEvents } from '@/game/core/eventBus';
+import { clearLatestWorldSnapshot, uiEvents } from '@/game/core/eventBus';
 import { FISH_CATALOG, type RolledCatch } from '@/game/core/catalogV3';
 import type {
   CoopActivityEvent,
@@ -334,12 +334,20 @@ let authUnsubscribe: (() => void) | null = null;
 let themeMqCleanup: (() => void) | null = null;
 let ordersRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 let presenceTrackTimer: ReturnType<typeof setTimeout> | null = null;
+let partnerStaleTimer: ReturnType<typeof setTimeout> | null = null;
 let lastPresenceTrackAt = 0;
 let lastPresenceTrackSig = '';
 let lastPosBroadcastAt = 0;
 let channelSubscribed = false;
 const PRESENCE_MIN_INTERVAL_MS = 2600;
 const POS_BROADCAST_MIN_INTERVAL_MS = 160;
+const PARTNER_STALE_TIMEOUT_MS = 45_000;
+const DEFAULT_PRESENCE = {
+  scene: 'yard' as const,
+  x: 665,
+  y: 575,
+  seq: 0,
+};
 let lastKnownPresence: {
   scene: 'yard' | 'house';
   x: number;
@@ -348,12 +356,7 @@ let lastKnownPresence: {
   isMoving?: boolean;
   sittingAt?: string | null;
   seq?: number;
-} = {
-  scene: 'yard',
-  x: 665,
-  y: 575,
-  seq: 0,
-};
+} = { ...DEFAULT_PRESENCE };
 let flushingQueue = false;
 
 export const useGameStore = create<GameStoreState>((set, get) => ({
@@ -488,7 +491,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       presenceTrackTimer = null;
       const curCh = get()._channel;
       const curU = get().user;
-      if (!curCh || !curU || get().demoMode) return;
+      if (!curCh || !curU || !channelSubscribed || get().demoMode) return;
       const latestPayload: RemotePresenceState = {
         userId: curU.id,
         displayName: get().profile?.display_name ?? 'Người yêu',
@@ -773,6 +776,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const { data: listener } = sb.auth.onAuthStateChange(async (event, session) => {
       if (event === 'SIGNED_OUT') {
         get().unsubscribeRealtime();
+        clearLatestWorldSnapshot();
         set({
           session: null,
           user: null,
@@ -984,6 +988,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const sb = getSupabase();
     const uid = get().user?.id;
     get().unsubscribeRealtime();
+    clearLatestWorldSnapshot();
     // Preserve unsynced offlineQueue by default so users never lose offline work on logout or account switch!
     await clearSnapshotsAndMeta().catch(() => {});
     if (options?.clearQueue && uid) {
@@ -1057,7 +1062,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       });
       if (error) return { ok: false, error: formatErrorVi(error) };
       const couple = (data as { couple: Couple }).couple;
-      await setMeta('last_couple_id', couple.id);
+      const uid = get().user?.id;
+      await Promise.all([
+        setMeta('last_couple_id', couple.id),
+        ...(uid ? [setMeta('last_user_id', uid)] : []),
+      ]);
       await get().refreshBootstrap(couple.id, false);
       get().subscribeRealtime(couple.id);
       return { ok: true };
@@ -1104,7 +1113,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       const { data, error } = await sb.rpc('join_couple_invite', { p_code: code });
       if (error) return { ok: false, error: formatErrorVi(error) };
       const res = data as { couple_id: string };
-      await setMeta('last_couple_id', res.couple_id);
+      const uid = get().user?.id;
+      await Promise.all([
+        setMeta('last_couple_id', res.couple_id),
+        ...(uid ? [setMeta('last_user_id', uid)] : []),
+      ]);
       await get().refreshBootstrap(res.couple_id, false);
       get().subscribeRealtime(res.couple_id);
       return { ok: true };
@@ -1150,6 +1163,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       if (error) return { ok: false, error: formatErrorVi(error) };
 
       get().unsubscribeRealtime();
+      clearLatestWorldSnapshot();
       await clearSnapshotsAndMeta().catch(() => {});
       if (uid) await clearOfflineQueueForUser(uid).catch(() => {});
       const remainingQueue = await getOfflineQueue().catch(() => []);
@@ -1207,6 +1221,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
       const prevStatus = (data as { previous_status?: string } | null)?.previous_status;
       get().unsubscribeRealtime();
+      clearLatestWorldSnapshot();
       await clearSnapshotsAndMeta().catch(() => {});
       if (uid) await clearOfflineQueueForUser(uid).catch(() => {});
       const remainingQueue = await getOfflineQueue().catch(() => []);
@@ -1305,6 +1320,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       .on('postgres_changes', { event: '*', schema: 'public', table: 'couples', filter: `id=eq.${coupleId}` }, (p) => {
         if (p.eventType === 'DELETE') {
           get().unsubscribeRealtime();
+          clearLatestWorldSnapshot();
           void clearSnapshotsAndMeta().catch(() => {});
           set({
             couple: null,
@@ -1352,6 +1368,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
             (p.eventType === 'DELETE' && oldRow?.user_id === myId));
         if (affectedSelfLeft) {
           get().unsubscribeRealtime();
+          clearLatestWorldSnapshot();
           void clearSnapshotsAndMeta().catch(() => {});
           set({
             couple: null,
@@ -1607,7 +1624,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           if (s.notifications.some((n) => n.id === row.id)) return s;
           isNew = true;
           const next = [row, ...s.notifications].sort(
-            (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)
+            (a, b) => parseServerUtcMs(b.created_at) - parseServerUtcMs(a.created_at)
           );
           return { notifications: next.slice(0, 40) };
         });
@@ -1642,6 +1659,24 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         if (!payload?.userId || payload.userId === get().user?.id) return;
         set({ partnerOnline: true });
         uiEvents.emit('remote:presence', { partners: [payload] });
+        if (partnerStaleTimer) clearTimeout(partnerStaleTimer);
+        partnerStaleTimer = setTimeout(() => {
+          partnerStaleTimer = null;
+          const activeCh = get()._channel;
+          const myId = get().user?.id;
+          if (!activeCh) return;
+          const state = activeCh.presenceState<RemotePresenceState>();
+          const alive: RemotePresenceState[] = [];
+          for (const list of Object.values(state)) {
+            for (const entry of list) {
+              if (entry?.userId && entry.userId !== myId) alive.push(entry);
+            }
+          }
+          if (alive.length === 0) {
+            set({ partnerOnline: false });
+            uiEvents.emit('remote:presence', { partners: [] });
+          }
+        }, PARTNER_STALE_TIMEOUT_MS);
       })
       .on('presence', { event: 'sync' }, () => {
         const state = channel.presenceState<RemotePresenceState>();
@@ -1720,8 +1755,14 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       clearTimeout(presenceTrackTimer);
       presenceTrackTimer = null;
     }
+    if (partnerStaleTimer) {
+      clearTimeout(partnerStaleTimer);
+      partnerStaleTimer = null;
+    }
     lastPresenceTrackAt = 0;
     lastPresenceTrackSig = '';
+    lastPosBroadcastAt = 0;
+    lastKnownPresence = { ...DEFAULT_PRESENCE };
     channelSubscribed = false;
     const sb = getSupabase();
     const ch = get()._channel;
@@ -1914,9 +1955,15 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       if (queue.length === 0) return;
 
       let synced = 0;
+      let hadSyncFailure = false;
+      const activeCoupleId = get().couple?.id ?? null;
       for (const mut of queue) {
         // Isolate queues on shared devices: never flush another account's pending mutations
         if (mut.ownerUserId && mut.ownerUserId !== currentUserId) {
+          continue;
+        }
+        // Avoid sending stale queued mutations from a previous couple space
+        if (activeCoupleId && mut.coupleId && mut.coupleId !== activeCoupleId) {
           continue;
         }
         try {
@@ -1934,11 +1981,14 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
             break; // Refresh token and retry queued mutation on next flush without losing work
           } else {
             // Authoritative server rejection (e.g. item already used by partner)
+            hadSyncFailure = true;
+            const errText = formatErrorVi(error);
             if (mut.retries >= 1) {
               await removeOfflineMutation(mut.id);
-              get().pushToast('error', `Bỏ qua "${mut.labelVi}": ${formatErrorVi(error)}`);
+              get().pushToast('error', `Bỏ qua "${mut.labelVi}": ${errText}`);
             } else {
-              await updateOfflineMutation({ ...mut, retries: mut.retries + 1, lastError: formatErrorVi(error) });
+              await updateOfflineMutation({ ...mut, retries: mut.retries + 1, lastError: errText });
+              get().pushToast('error', `Đồng bộ "${mut.labelVi}" thất bại: ${errText}`);
             }
           }
         } catch {
@@ -1947,7 +1997,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       }
 
       const remaining = await getOfflineQueue();
-      set({ offlineQueue: remaining });
+      set({
+        offlineQueue: remaining,
+        ...(hadSyncFailure ? { syncStatus: 'error' as SyncStatus } : {}),
+      });
       if (synced > 0) {
         get().pushToast('success', `Đã đồng bộ bù ${synced} thao tác ngoại tuyến ✓`);
         const cid = get().couple?.id;
@@ -2244,8 +2297,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       set((s) => (s.couple ? { couple: { ...s.couple, fishing_rod_uses: res.data!.fishing_rod_uses as number } } : {}));
     }
     const sessionId = String(res.data.session_id ?? '');
-    const biteAt = Date.parse(String(res.data.bite_ready_at ?? ''));
-    const srvNow = Date.parse(String(res.data.server_time ?? ''));
+    const biteAt = parseServerUtcMs(String(res.data.bite_ready_at ?? ''));
+    const srvNow = parseServerUtcMs(String(res.data.server_time ?? ''));
     const biteDelayMs = Number.isFinite(biteAt) && Number.isFinite(srvNow) ? Math.max(1500, biteAt - srvNow) : 2800;
     return { ok: true, sessionId, biteDelayMs };
   },

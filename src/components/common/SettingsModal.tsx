@@ -27,6 +27,7 @@ import {
 import { COUPLE_AVATARS } from '@/components/illustrations/GameArt';
 import { EmptyState, ModalSheet } from '@/components/common/StorybookUI';
 import { detectPlatform } from '@/platform/adapter';
+import { parseServerUtcMs } from '@/lib/serverTime';
 
 export const NotificationsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const notifications = useGameStore((s) => s.notifications);
@@ -43,7 +44,7 @@ export const NotificationsModal: React.FC<{ onClose: () => void }> = ({ onClose 
     () =>
       notifications
         .filter((n) => !(coupleComplete && n.kind === 'partner_join_requested'))
-        .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)),
+        .sort((a, b) => parseServerUtcMs(b.created_at) - parseServerUtcMs(a.created_at)),
     [notifications, coupleComplete]
   );
   const unreadCount = useMemo(

@@ -100,33 +100,43 @@ export const TopHeader: React.FC<{
                 ? 'bg-[var(--accent-mint-soft)] text-[var(--accent-mint)] border-[#b7e2c1] dark:border-[#346144]'
                 : syncStatus === 'offline'
                   ? 'bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] border-[#ebd09c] dark:border-[#6e552c]'
-                  : 'bg-[var(--bg-surface-soft)] text-[var(--text-secondary)] border-[var(--border-soft)]'
+                  : syncStatus === 'error'
+                    ? 'bg-[#fff1f2] dark:bg-rose-950/60 text-rose-700 dark:text-rose-200 border-rose-300 dark:border-rose-700'
+                    : 'bg-[var(--bg-surface-soft)] text-[var(--text-secondary)] border-[var(--border-soft)]'
             }`}
             title={
               syncStatus === 'live'
                 ? 'Đồng bộ trực tuyến'
                 : syncStatus === 'offline'
                   ? 'Ngoại tuyến — dữ liệu lưu cục bộ'
-                  : 'Đang đồng bộ'
+                  : syncStatus === 'error'
+                    ? 'Đồng bộ gặp lỗi — chạm "Đồng bộ ngay" trong Cài đặt để thử lại'
+                    : 'Đang đồng bộ'
             }
           >
             {syncStatus === 'offline' ? (
               <CloudOff className="w-3 h-3 shrink-0" />
+            ) : syncStatus === 'error' ? (
+              <AlertCircle className="w-3 h-3 shrink-0" />
             ) : syncStatus === 'syncing' || pendingCount > 0 ? (
               <RefreshCw className="w-3 h-3 animate-spin shrink-0" />
             ) : (
               <Wifi className="w-3 h-3 shrink-0" />
             )}
             <span>
-              {queueLen > 0
-                ? `${queueLen} chờ`
-                : pendingCount > 0
-                  ? 'Đang lưu'
-                  : syncStatus === 'live'
-                    ? 'Trực tuyến'
-                    : syncStatus === 'offline'
-                      ? 'Ngoại tuyến'
-                      : 'Đang nối'}
+              {syncStatus === 'error' && queueLen > 0
+                ? `${queueLen} lỗi`
+                : queueLen > 0
+                  ? `${queueLen} chờ`
+                  : pendingCount > 0
+                    ? 'Đang lưu'
+                    : syncStatus === 'live'
+                      ? 'Trực tuyến'
+                      : syncStatus === 'offline'
+                        ? 'Ngoại tuyến'
+                        : syncStatus === 'error'
+                          ? 'Lỗi đồng bộ'
+                          : 'Đang nối'}
             </span>
           </span>
 
