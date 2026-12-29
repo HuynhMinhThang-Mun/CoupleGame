@@ -21,6 +21,7 @@ import { PetEntity } from '../pets/PetEntity';
 import { CoupleAvatarEntity, COUPLE_EMOTE_META } from '../avatars/CoupleAvatarEntity';
 import { buildHouseInteriorTexture } from '../world/TerrainGenerator';
 import { registerShadowTextures } from '../world/ShadowSystem';
+import { registerEnvironmentTextures } from '../world/FarmTextures';
 import { computeWorldLighting, readInitialWorldTimeOverride, setWorldTimeOverride } from '../world/WorldTimeCycle';
 import { soundEngine } from '../audio/SoundEngine';
 import { computeDisplayPetStats } from '@/lib/serverTime';
@@ -39,7 +40,8 @@ interface FurnitureVisual {
   baseShadowW: number;
   baseShadowH: number;
   sprite: Phaser.GameObjects.Image;
-  shadow?: Phaser.GameObjects.Ellipse;
+  shadow?: Phaser.GameObjects.Image;
+  contactShadow?: Phaser.GameObjects.Image;
   selectionRing?: Phaser.GameObjects.Rectangle;
   selectionHandles?: Phaser.GameObjects.Graphics;
   baseScale: number;
@@ -70,6 +72,8 @@ export class HouseScene extends Phaser.Scene {
   private lastWorldPhase: WorldTimePhase | null = null;
   private worldTimeRefreshTimer = 0;
   private kitchenSteamTimer = 0;
+  private dustMoteTimer = 0;
+  private lowPerfMode = false;
   private lastPresenceEmitAt = 0;
   private presenceSeq = 0;
   private myAvatar: CoupleAvatarEntity | null = null;
@@ -115,8 +119,9 @@ export class HouseScene extends Phaser.Scene {
 
     this.navGrid = new NavigationGrid(HOUSE_WIDTH, HOUSE_HEIGHT, 28);
 
-    // 1. Cozy interior walls & honey-oak floor + soft radial glow texture
+    // 1. Cozy interior walls & honey-oak floor + soft radial glow & smoke/dust textures
     registerShadowTextures(this);
+    registerEnvironmentTextures(this);
     const bgKey = buildHouseInteriorTexture(this);
     this.add.image(0, 0, bgKey).setOrigin(0, 0).setDepth(-100);
 
@@ -243,18 +248,21 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private spawnFurniture(def: WorldObjectDef): void {
-    const baseShadowW = (def.shadow?.rx ?? 0) * 2;
-    const baseShadowH = (def.shadow?.ry ?? 0) * 2;
+    const baseShadowW = (def.shadow?.rx ?? 0) * 2.15;
+    const baseShadowH = (def.shadow?.ry ?? 0) * 2.15;
+    const isRectFurn = def.texture === 'furn_bed' || def.texture === 'furn_sofa' || def.texture === 'furn_wardrobe' || def.texture === 'furn_kitchen';
     const shadow = def.shadow
       ? this.add
-          .ellipse(
-            def.x,
-            def.y + (def.shadow.oy ?? 0),
-            baseShadowW,
-            baseShadowH,
-            0x3a2a1d,
-            def.shadow.alpha ?? 0.18
-          )
+          .image(def.x + 5, def.y + (def.shadow.oy ?? 0) + 3, isRectFurn ? 'tg_shadow_building' : 'tg_shadow_oval')
+          .setDisplaySize(baseShadowW, baseShadowH)
+          .setAlpha(Math.min(0.32, (def.shadow.alpha ?? 0.18) * 1.35))
+          .setDepth(def.y - 3)
+      : undefined;
+    const contactShadow = def.shadow
+      ? this.add
+          .image(def.x, def.y + (def.shadow.oy ?? 0) - 1, 'tg_shadow_contact')
+          .setDisplaySize(baseShadowW * 0.82, Math.max(8, baseShadowH * 0.42))
+          .setAlpha(Math.min(0.28, (def.shadow.alpha ?? 0.18) * 1.2))
           .setDepth(def.y - 2)
       : undefined;
 
@@ -293,6 +301,7 @@ export class HouseScene extends Phaser.Scene {
       baseShadowH,
       sprite,
       shadow,
+      contactShadow,
       selectionRing,
       selectionHandles,
       baseScale: def.scale ?? 1,
@@ -337,7 +346,8 @@ export class HouseScene extends Phaser.Scene {
         duration: 110,
         ease: 'Sine.easeOut',
       });
-      if (fv.shadow) fv.shadow.setAlpha((fv.def.shadow?.alpha ?? 0.18) * 1.45);
+      if (fv.shadow) fv.shadow.setAlpha(Math.min(0.45, (fv.def.shadow?.alpha ?? 0.18) * 1.75));
+      if (fv.contactShadow) fv.contactShadow.setAlpha(0.12);
       if (!fv.pendingSave) {
         fv.pendingSave = {
           requestId: '',
@@ -366,7 +376,8 @@ export class HouseScene extends Phaser.Scene {
         duration: 160,
         ease: 'Back.easeOut',
       });
-      if (fv.shadow) fv.shadow.setAlpha(fv.def.shadow?.alpha ?? 0.18);
+      if (fv.shadow) fv.shadow.setAlpha(Math.min(0.32, (fv.def.shadow?.alpha ?? 0.18) * 1.35));
+      if (fv.contactShadow) fv.contactShadow.setAlpha(Math.min(0.28, (fv.def.shadow?.alpha ?? 0.18) * 1.2));
       const nextX = Math.round(Phaser.Math.Clamp(sprite.x, HOUSE_FURNITURE_BOUNDS.minX, HOUSE_FURNITURE_BOUNDS.maxX));
       const nextY = Math.round(Phaser.Math.Clamp(sprite.y + fv.centerOffsetY, HOUSE_FURNITURE_BOUNDS.minY, HOUSE_FURNITURE_BOUNDS.maxY));
       const prev = fv.pendingSave ?? {
@@ -399,10 +410,17 @@ export class HouseScene extends Phaser.Scene {
     if (fv.shadow) {
       const shW = swap ? Math.max(fv.baseShadowH * 1.4, fv.baseShadowW * 0.52) : fv.baseShadowW;
       const shH = swap ? Math.min(fv.baseShadowW * 0.55, fv.baseShadowH * 1.7) : fv.baseShadowH;
+      const sy = visualY + (swap ? 14 : fv.centerOffsetY + (fv.def.shadow?.oy ?? 0));
       fv.shadow
-        .setPosition(anchorX, visualY + (swap ? 14 : fv.centerOffsetY + (fv.def.shadow?.oy ?? 0)))
-        .setSize(shW, shH)
-        .setDepth(anchorY - 2);
+        .setPosition(anchorX + 5, sy + 3)
+        .setDisplaySize(shW, shH)
+        .setDepth(anchorY - 3);
+      if (fv.contactShadow) {
+        fv.contactShadow
+          .setPosition(anchorX, sy - 1)
+          .setDisplaySize(shW * 0.82, Math.max(8, shH * 0.42))
+          .setDepth(anchorY - 2);
+      }
     }
     if (fv.selectionRing) {
       const rw = (swap ? fv.sprite.displayHeight : fv.sprite.displayWidth) + 12;
@@ -633,22 +651,23 @@ export class HouseScene extends Phaser.Scene {
     }
     if (this.windowTintOverlay) {
       this.windowTintOverlay.clear();
-      if (light.windowAlpha > 0.02) {
-        this.windowTintOverlay.fillStyle(light.windowColor, light.windowAlpha);
-        // Twin window diagonal light shafts across honey-oak floor
+      const gentleAlpha = Math.min(0.11, light.windowAlpha * 0.52);
+      if (gentleAlpha > 0.015) {
+        this.windowTintOverlay.fillStyle(light.windowColor, gentleAlpha);
+        // Twin window diagonal light shafts across honey-oak floor (softened to prevent tile/rug blowout!)
         this.windowTintOverlay.beginPath();
-        this.windowTintOverlay.moveTo(270, 195);
-        this.windowTintOverlay.lineTo(395, 195);
-        this.windowTintOverlay.lineTo(485, 360);
-        this.windowTintOverlay.lineTo(335, 360);
+        this.windowTintOverlay.moveTo(284, 212);
+        this.windowTintOverlay.lineTo(388, 212);
+        this.windowTintOverlay.lineTo(476, 378);
+        this.windowTintOverlay.lineTo(342, 378);
         this.windowTintOverlay.closePath();
         this.windowTintOverlay.fillPath();
 
         this.windowTintOverlay.beginPath();
-        this.windowTintOverlay.moveTo(640, 195);
-        this.windowTintOverlay.lineTo(765, 195);
-        this.windowTintOverlay.lineTo(845, 360);
-        this.windowTintOverlay.lineTo(695, 360);
+        this.windowTintOverlay.moveTo(644, 212);
+        this.windowTintOverlay.lineTo(748, 212);
+        this.windowTintOverlay.lineTo(836, 378);
+        this.windowTintOverlay.lineTo(702, 378);
         this.windowTintOverlay.closePath();
         this.windowTintOverlay.fillPath();
       }
@@ -1468,30 +1487,59 @@ export class HouseScene extends Phaser.Scene {
       }
     }
 
-    // Periodic WorldTimeCycle interior light refresh & gentle kitchen steam
+    // Periodic WorldTimeCycle interior light refresh, gentle kitchen steam & sunlit dust motes
     this.worldTimeRefreshTimer += delta;
     if (this.worldTimeRefreshTimer >= 500) {
       this.worldTimeRefreshTimer = 0;
       this.applyHouseLighting(false);
     }
-    this.kitchenSteamTimer += delta;
-    if (this.kitchenSteamTimer >= 2600) {
-      this.kitchenSteamTimer = 0;
-      const kitchen = this.furnVisuals.get('furn_kitchen');
-      if (kitchen) {
-        const puff = this.add
-          .text(kitchen.def.x - 8 + (Math.random() - 0.5) * 18, kitchen.def.y - 54, '☁️', { fontSize: '10px' })
-          .setOrigin(0.5, 0.5)
-          .setAlpha(0.45)
-          .setDepth(kitchen.def.y + 40);
+    this.lowPerfMode = Boolean(this.latestSnapshot?.lowPerfMode);
+    this.myAvatar?.setLowPerfMode(this.lowPerfMode);
+    this.partnerAvatar?.setLowPerfMode(this.lowPerfMode);
+    if (!this.lowPerfMode) {
+      this.kitchenSteamTimer += delta;
+      if (this.kitchenSteamTimer >= 1950) {
+        this.kitchenSteamTimer = 0;
+        const kitchen = this.furnVisuals.get('furn_kitchen');
+        if (kitchen && this.textures.exists('tg_smoke_puff')) {
+          const puff = this.add
+            .image(kitchen.def.x - 10 + (Math.random() - 0.5) * 14, kitchen.def.y - 62, 'tg_smoke_puff')
+            .setDisplaySize(22, 22)
+            .setAlpha(0.55)
+            .setDepth(kitchen.def.y + 40);
+          this.tweens.add({
+            targets: puff,
+            x: puff.x + 8 + Math.random() * 8,
+            y: puff.y - 38,
+            scaleX: puff.scaleX * 1.9,
+            scaleY: puff.scaleY * 1.8,
+            alpha: 0,
+            duration: 1650,
+            ease: 'Sine.easeOut',
+            onComplete: () => puff.destroy(),
+          });
+        }
+      }
+      this.dustMoteTimer += delta;
+      if (this.dustMoteTimer >= 1300 && this.textures.exists('tg_pollen_mote')) {
+        this.dustMoteTimer = 0;
+        const fromLeft = Math.random() > 0.5;
+        const mx = (fromLeft ? 320 : 680) + (Math.random() - 0.5) * 110;
+        const my = 240 + Math.random() * 140;
+        const mote = this.add
+          .image(mx, my, 'tg_pollen_mote')
+          .setDisplaySize(9, 9)
+          .setAlpha(0)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(1490);
         this.tweens.add({
-          targets: puff,
-          y: puff.y - 26,
-          alpha: 0,
-          scale: 1.25,
-          duration: 1400,
-          ease: 'Sine.easeOut',
-          onComplete: () => puff.destroy(),
+          targets: mote,
+          x: mx + 26 + Math.random() * 18,
+          y: my - 22 - Math.random() * 18,
+          alpha: { from: 0.62, to: 0 },
+          duration: 2400,
+          ease: 'Sine.easeInOut',
+          onComplete: () => mote.destroy(),
         });
       }
     }

@@ -1,8 +1,24 @@
 # PROJECT STATUS — TOGETHER GARDEN
 
-Cập nhật lần cuối: `2026-12-29` (Hoàn thiện **Phase 1 — Foundation Stabilization** trên nhánh `main`; **KHÔNG** đẩy migration/deploy lên Production)
+Cập nhật lần cuối: `2026-12-29` (Hoàn thiện **Phase 2 — Pure 2D Visual Overhaul** trên nhánh `main`; **KHÔNG** đẩy migration/deploy lên Production)
 
 > **Định hướng cố định:** Giữ vững **100% Pure 2D** (Phaser 4.3.0, React 19, TypeScript) — không dùng 2.5D, 3D hay Isometric. Mọi migration Production tuân theo quy trình 6 bước có người dùng duyệt.
+
+## 0.0a. Đã hoàn thành trong Phase 2 — Pure 2D Visual Overhaul (2026-12-29)
+
+- **Audit, Art Bible & Asset Pipeline**: Tạo [docs/PHASE_2_VISUAL_AUDIT.md](docs/PHASE_2_VISUAL_AUDIT.md), [docs/ART_BIBLE.md](docs/ART_BIBLE.md), [docs/ASSET_PIPELINE.md](docs/ASSET_PIPELINE.md), [docs/PHASE_2_VISUAL_QA.md](docs/PHASE_2_VISUAL_QA.md), [docs/PHASE_2_CHANGELOG.md](docs/PHASE_2_CHANGELOG.md), [docs/PHASE_2_PERFORMANCE_REPORT.md](docs/PHASE_2_PERFORMANCE_REPORT.md) và script `scripts/audit-assets.mjs` (`88 PNG`, `3.36 MB`, `0` trùng lặp, `0` unreferenced, `80.457` pixel mực nâu ấm `#624030`/`#5a3b2c` vs `11` pixel đen).
+- **Depth Sorting & Occlusion (`src/game/world/DepthSystem.ts`, `YardScene.ts`)**: Chuẩn hóa `DEPTH_LAYERS`, tách không phá hủy `13` cây lớn thành `trunk` + `canopy` (mờ peek-through `alpha = 0.56` khi nhân vật đi phía sau, áp dụng cho cả cổng hoa `deco_arch_flower`), unbundle `shadow`/`contactShadow`/`careStation`/`label`/`badge` khỏi Container công trình, thêm `camera.worldView` culling.
+- **ShadowSystem & Terrain (`ShadowSystem.ts`, `TerrainGenerator.ts`, `HouseScene.ts`)**: Thêm `SUN_LIGHT_DIR` (`NW → SE`), `createGroundedShadowPair()`, `computeDiurnalShadowFactor()`; tinh chỉnh sân đá nhà máy (`rows=8, cols=7`), viền gỗ sồi khu ruộng 4×4, AO chân hàng rào Bắc/Nam (`tg_yard_terrain_v12`); khử cháy sáng kép cửa sổ `HouseScene` (`tg_house_interior_v4`) và thay bóng `Ellipse` phẳng trên nội thất/`CoupleAvatarEntity` bằng texture mềm.
+- **Living Environment & Wind (`src/game/world/WindSystem.ts`, `FarmTextures.ts`)**: Bộ điều khiển gió tập trung + 3 mức hiệu năng `HIGH / MEDIUM / LOW` (trần particle `28/14/4`), 4 texture VFX mềm (`tg_pollen_mote`, `tg_water_drop`, `tg_dust_puff`, `tg_smoke_puff`), nâng cấp gợn nước/caustics/cá quẫy hồ sen (bọt mép elip khớp bờ), chỉnh khói ống khói `(584, 108)` và hơi nước bếp nhà.
+- **Character, Pet & VFX Polish (`CoupleAvatarEntity.ts`, `PetEntity.ts`, `YardScene.ts`)**: Thêm `playActionAnim('water'|'harvest'|'pickup'|'interact')`, AO contact shadow cho pet & avatar, dọn tint flicker ở `PetEntity`, bụi đất gieo hạt & vòng nước tưới cây.
+- **Kiểm thử thực tế (2026-12-29)**:
+  - `npm run typecheck`: **PASS (0 lỗi)**.
+  - `npm run test:sql`: **PASS (`38 tables, 38 RLS-enabled, 23 migrations, 0 secret leaks`)**.
+  - `npm run test`: **PASS (`20 test files / 147/147 passed`, gồm `phase2VisualSystems.test.ts`)**.
+  - `npm run build`: **PASS (`117 precache entries / 6689.60 KiB`)**.
+  - `node scripts/phase2-visual-qa.mjs before|after`: **0 lỗi**, Desktop `99 FPS` (`10.05 ms`), Overview `99 FPS` (`10.13 ms`), Mobile `390×844` `100 FPS` (`10.00 ms`), `activeTweens: 9–16`.
+  - Playwright E2E (4 specs, giữ nguyên `reports/couple-world/`): **17 passed, 4 skipped, 0 failed** (`mobile-android`, `mobile-ios`, `desktop-chrome`).
+  - **Chưa kiểm thử:** 2 điện thoại vật lý Android/iOS thực tế và đo GPU VRAM trực tiếp trên máy yếu.
 
 ## 0.0. Đã hoàn thành trong Phase 1 — Foundation Stabilization (2026-12-29)
 

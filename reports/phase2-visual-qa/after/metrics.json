@@ -1,0 +1,86 @@
+{
+  "tag": "after",
+  "capturedAt": "2026-12-29T14:12:45.007Z",
+  "shots": {
+    "01_default_yard": "default",
+    "02_overview_yard": "cam(1280,880,0.5)"
+  },
+  "perf": {
+    "desktopDefault": {
+      "frames": 179,
+      "avgFrameMs": 10.05,
+      "p95FrameMs": 10.4,
+      "fps": 99,
+      "dbg": {
+        "fps": 79,
+        "renderer": "WebGL",
+        "children": 421,
+        "textures": 192,
+        "activeTweens": 12,
+        "trees": 13,
+        "floraSwayers": 13,
+        "ambientParticles": 6,
+        "perfTier": "high",
+        "cam": {
+          "x": 1231,
+          "y": 720,
+          "zoom": 0.52
+        }
+      },
+      "mem": {
+        "usedMB": 52.5
+      }
+    },
+    "desktopOverview": {
+      "frames": 158,
+      "avgFrameMs": 10.13,
+      "p95FrameMs": 10.3,
+      "fps": 99,
+      "dbg": {
+        "fps": 88,
+        "renderer": "WebGL",
+        "children": 422,
+        "textures": 192,
+        "activeTweens": 16,
+        "trees": 13,
+        "floraSwayers": 13,
+        "ambientParticles": 6,
+        "perfTier": "high",
+        "cam": {
+          "x": 1280,
+          "y": 880,
+          "zoom": 0.5
+        }
+      },
+      "mem": {
+        "usedMB": 55.7
+      }
+    },
+    "mobilePortrait": {
+      "frames": 160,
+      "avgFrameMs": 10,
+      "p95FrameMs": 10.3,
+      "fps": 100,
+      "dbg": {
+        "fps": 78,
+        "renderer": "WebGL",
+        "children": 418,
+        "textures": 192,
+        "activeTweens": 9,
+        "trees": 13,
+        "floraSwayers": 13,
+        "ambientParticles": 3,
+        "perfTier": "high",
+        "cam": {
+          "x": 820,
+          "y": 861,
+          "zoom": 0.49
+        }
+      },
+      "mem": {
+        "usedMB": 54.4
+      }
+    }
+  },
+  "errors": []
+}

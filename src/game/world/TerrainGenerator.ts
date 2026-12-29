@@ -285,70 +285,64 @@ function createDirtSoilTile(size = 256): HTMLCanvasElement {
   return c;
 }
 
-/** Seamless 256×256 mossy limestone flagstone courtyard texture. */
+/** Seamless 256×256 refined mossy limestone flagstone courtyard texture (soft watercolor harmony). */
 function createCobblestoneTile(size = 256): HTMLCanvasElement {
   const c = makeOffscreen(size, size);
   const ctx = c.getContext('2d')!;
   const rand = makeRand(4909);
 
-  // Soft mossy earth base peeking cleanly between rounded flagstones
-  ctx.fillStyle = '#9aa668';
+  // Warm sandy-moss mortar bed (less stark contrast so workshops POP cleanly!)
+  ctx.fillStyle = '#c5ba9b';
   ctx.fillRect(0, 0, size, size);
-  for (let i = 0; i < 45; i++) {
+  for (let i = 0; i < 42; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const r = 14 + rand() * 24;
+    const r = 16 + rand() * 28;
     const g = ctx.createRadialGradient(x, y, 2, x, y, r);
-    g.addColorStop(0, i % 2 === 0 ? 'rgba(124, 152, 74, 0.45)' : 'rgba(176, 156, 120, 0.40)');
-    g.addColorStop(1, 'rgba(154, 166, 104, 0)');
+    g.addColorStop(0, i % 2 === 0 ? 'rgba(136, 158, 92, 0.30)' : 'rgba(182, 162, 128, 0.32)');
+    g.addColorStop(1, 'rgba(197, 186, 155, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  const palette = ['#e6d6bc', '#d8c2a1', '#eadcc4', '#ceba9a', '#dfd0b4', '#d4c0a4'];
+  const palette = ['#e4d5bc', '#dac8aa', '#e9dec8', '#d3c0a2', '#dfd1b6', '#d8c5a8'];
   const drawStone = (cx: number, cy: number, rx: number, ry: number, rot: number, col: string) => {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(rot);
-    // Soft ambient SE shadow in mortar groove
-    ctx.fillStyle = 'rgba(72, 62, 42, 0.28)';
-    roundRect(ctx, -rx + 1.8, -ry + 2.2, rx * 2, ry * 2, Math.min(rx, ry) * 0.72);
+    // Subtle warm mortar depression shadow
+    ctx.fillStyle = 'rgba(84, 72, 48, 0.16)';
+    roundRect(ctx, -rx + 1.2, -ry + 1.5, rx * 2, ry * 2, Math.min(rx, ry) * 0.48);
     ctx.fill();
-    // Main organic limestone stone (soft gentle stroke so buildings stand out clearly!)
+    // Main organic limestone paver (soft thin edge)
     ctx.fillStyle = col;
-    ctx.strokeStyle = 'rgba(104, 86, 62, 0.22)';
-    ctx.lineWidth = 1.1;
-    roundRect(ctx, -rx, -ry, rx * 2, ry * 2, Math.min(rx, ry) * 0.72);
+    ctx.strokeStyle = 'rgba(112, 92, 66, 0.18)';
+    ctx.lineWidth = 0.9;
+    roundRect(ctx, -rx, -ry, rx * 2, ry * 2, Math.min(rx, ry) * 0.48);
     ctx.fill();
     ctx.stroke();
-    // Warm sunlit NW bevel highlight
-    ctx.fillStyle = 'rgba(255, 250, 236, 0.42)';
-    roundRect(ctx, -rx * 0.72, -ry * 0.72, rx * 1.15, ry * 0.56, Math.min(rx, ry) * 0.35);
-    ctx.fill();
-    // Subtle speckle grain
-    ctx.fillStyle = 'rgba(116, 94, 68, 0.14)';
-    ctx.beginPath();
-    ctx.arc(rx * 0.25, ry * 0.22, 1.5, 0, Math.PI * 2);
-    ctx.arc(-rx * 0.2, ry * 0.1, 1.1, 0, Math.PI * 2);
+    // Gentle sunlit NW bevel highlight
+    ctx.fillStyle = 'rgba(255, 250, 236, 0.30)';
+    roundRect(ctx, -rx * 0.72, -ry * 0.70, rx * 1.12, ry * 0.50, Math.min(rx, ry) * 0.28);
     ctx.fill();
     ctx.restore();
   };
 
-  // Organic staggered rows wrapped across edges for seamlessness
-  const rows = 6;
-  const cols = 5;
+  // Tightly fitted staggered flagstones (eliminates oversized floating pebble dots!)
+  const rows = 8;
+  const cols = 7;
   const rowH = size / rows;
   const colW = size / cols;
   for (let r = 0; r < rows; r++) {
     const off = (r % 2) * (colW * 0.5);
     for (let k = 0; k < cols; k++) {
-      const cx = ((k * colW + off + (rand() - 0.5) * 7) + size) % size;
-      const cy = ((r * rowH + rowH * 0.5 + (rand() - 0.5) * 5) + size) % size;
-      const rx = colW * (0.37 + rand() * 0.08);
-      const ry = rowH * (0.34 + rand() * 0.08);
-      const rot = (rand() - 0.5) * 0.18;
+      const cx = ((k * colW + off + (rand() - 0.5) * 4) + size) % size;
+      const cy = ((r * rowH + rowH * 0.5 + (rand() - 0.5) * 3) + size) % size;
+      const rx = colW * (0.43 + rand() * 0.05);
+      const ry = rowH * (0.41 + rand() * 0.05);
+      const rot = (rand() - 0.5) * 0.1;
       const col = palette[(r * 3 + k + Math.floor(rand() * 2)) % palette.length]!;
       for (const dx of [-size, 0, size]) {
         for (const dy of [-size, 0, size]) {
@@ -363,10 +357,10 @@ function createCobblestoneTile(size = 256): HTMLCanvasElement {
   return c;
 }
 
-// ── Main Yard Terrain Builder (`tg_yard_terrain_v11`) ────────────────────────
+// ── Main Yard Terrain Builder (`tg_yard_terrain_v12`) ────────────────────────
 
 export function buildYardTerrainTexture(scene: Phaser.Scene): string {
-  const key = 'tg_yard_terrain_v11';
+  const key = 'tg_yard_terrain_v12';
   if (scene.textures.exists(key)) return key;
 
   const tex = scene.textures.createCanvas(key, YARD_WIDTH, YARD_HEIGHT);
@@ -436,7 +430,7 @@ export function buildYardTerrainTexture(scene: Phaser.Scene): string {
   // =========================================================================
   drawWoodlandValleyFraming(ctx, rand);
 
-  // Grassy meadow verge south of perimeter fence
+  // Grassy meadow verge south of perimeter fence + soft fence grounding AO strips
   ctx.save();
   const southVerge = ctx.createLinearGradient(0, YARD_SOUTH_FENCE_Y - 10, 0, YARD_HEIGHT);
   southVerge.addColorStop(0, 'rgba(98, 146, 62, 0.25)');
@@ -444,6 +438,21 @@ export function buildYardTerrainTexture(scene: Phaser.Scene): string {
   southVerge.addColorStop(1, 'rgba(72, 114, 52, 0.30)');
   ctx.fillStyle = southVerge;
   ctx.fillRect(0, YARD_SOUTH_FENCE_Y, YARD_WIDTH, YARD_HEIGHT - YARD_SOUTH_FENCE_Y);
+  // Subtle north perimeter fence shadow strip grounding posts firmly into grass
+  const nFenceAO = ctx.createLinearGradient(0, 112, 0, 140);
+  nFenceAO.addColorStop(0, 'rgba(54, 72, 34, 0.05)');
+  nFenceAO.addColorStop(0.42, 'rgba(48, 62, 28, 0.26)');
+  nFenceAO.addColorStop(1, 'rgba(48, 62, 28, 0)');
+  ctx.fillStyle = nFenceAO;
+  ctx.fillRect(90, 112, YARD_WIDTH - 180, 28);
+  // South perimeter fence shadow strip (skipping Main Gate opening!)
+  const sFenceAO = ctx.createLinearGradient(0, YARD_SOUTH_FENCE_Y - 12, 0, YARD_SOUTH_FENCE_Y + 18);
+  sFenceAO.addColorStop(0, 'rgba(48, 62, 28, 0)');
+  sFenceAO.addColorStop(0.48, 'rgba(48, 62, 28, 0.25)');
+  sFenceAO.addColorStop(1, 'rgba(48, 62, 28, 0)');
+  ctx.fillStyle = sFenceAO;
+  ctx.fillRect(80, YARD_SOUTH_FENCE_Y - 12, MAIN_GATE.x - MAIN_GATE.halfOpenWidth - 88, 30);
+  ctx.fillRect(MAIN_GATE.x + MAIN_GATE.halfOpenWidth + 8, YARD_SOUTH_FENCE_Y - 12, YARD_WIDTH - (MAIN_GATE.x + MAIN_GATE.halfOpenWidth + 88), 30);
   ctx.restore();
 
   // =========================================================================
@@ -1323,39 +1332,53 @@ function drawCottageKitchenGarden(
   }
   ctx.restore();
 
-  // Low natural mossy river-stone border hugging all 4 sides (NO heavy cardboard frame!)
-  const stoneCols = ['#c8bca6', '#b8ab95', '#d6cbb8', '#a89f8b'];
-  const drawBorderStone = (sx: number, sy: number) => {
-    const rx = 11 + rand() * 6;
-    const ry = 6.5 + rand() * 3.5;
+  // Gentle weathered garden edge sleepers (replaces uniform grey marble-bead ring!)
+  const drawTimberSleeper = (sx: number, sy: number, sw: number, sh: number, rot: number) => {
     ctx.save();
     ctx.translate(sx, sy);
-    ctx.rotate((rand() - 0.5) * 0.25);
-    ctx.fillStyle = 'rgba(52, 48, 28, 0.24)';
-    ctx.beginPath();
-    ctx.ellipse(2, 2.5, rx, ry, 0, 0, Math.PI * 2);
+    ctx.rotate(rot);
+    // Soft mossy SE drop shadow
+    ctx.fillStyle = 'rgba(48, 52, 28, 0.22)';
+    roundRect(ctx, -sw * 0.5 + 2, -sh * 0.5 + 2.5, sw, sh, 4);
     ctx.fill();
-    ctx.fillStyle = stoneCols[Math.floor(rand() * stoneCols.length)]!;
-    ctx.strokeStyle = 'rgba(92, 76, 54, 0.40)';
-    ctx.lineWidth = 1.3;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    // Warm aged oak timber beam
+    const g = ctx.createLinearGradient(0, -sh * 0.5, 0, sh * 0.5);
+    g.addColorStop(0, '#c89b6b');
+    g.addColorStop(0.55, '#a87849');
+    g.addColorStop(1, '#8a5f36');
+    ctx.fillStyle = g;
+    ctx.strokeStyle = 'rgba(84, 54, 30, 0.52)';
+    ctx.lineWidth = 1.4;
+    roundRect(ctx, -sw * 0.5, -sh * 0.5, sw, sh, 4);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = 'rgba(255, 250, 236, 0.44)';
+    // Subtle wood grain & sunlit edge highlight
+    ctx.strokeStyle = 'rgba(246, 222, 186, 0.42)';
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
-    ctx.ellipse(-rx * 0.26, -ry * 0.25, rx * 0.42, ry * 0.34, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(-sw * 0.42, -sh * 0.2);
+    ctx.lineTo(sw * 0.42, -sh * 0.2);
+    ctx.stroke();
     ctx.restore();
   };
 
-  for (let gx = minX + 18; gx <= minX + fW - 18; gx += 26) {
-    drawBorderStone(gx + (rand() - 0.5) * 6, minY - 6 + (rand() - 0.5) * 4);
-    drawBorderStone(gx + (rand() - 0.5) * 6, minY + fH + 6 + (rand() - 0.5) * 4);
+  for (let gx = minX + 34; gx <= minX + fW - 22; gx += 62) {
+    drawTimberSleeper(gx, minY - 7, 56, 11, (rand() - 0.5) * 0.025);
+    drawTimberSleeper(gx, minY + fH + 7, 56, 11, (rand() - 0.5) * 0.025);
   }
-  for (let gy = minY + 14; gy <= minY + fH - 14; gy += 24) {
-    drawBorderStone(minX - 6 + (rand() - 0.5) * 4, gy + (rand() - 0.5) * 5);
-    drawBorderStone(minX + fW + 6 + (rand() - 0.5) * 4, gy + (rand() - 0.5) * 5);
+  for (let gy = minY + 32; gy <= minY + fH - 22; gy += 58) {
+    drawTimberSleeper(minX - 7, gy, 11, 52, (rand() - 0.5) * 0.025);
+    drawTimberSleeper(minX + fW + 7, gy, 11, 52, (rand() - 0.5) * 0.025);
+  }
+  // Occasional mossy accent stones resting beside garden corners
+  const accentStones: ReadonlyArray<[number, number, number, number]> = [
+    [minX + 18, minY - 12, 11, 6.5],
+    [minX + fW - 24, minY - 11, 10, 6],
+    [minX - 13, minY + fH - 36, 9, 5.5],
+    [minX + fW + 14, minY + 42, 10, 6],
+  ];
+  for (const [ax, ay, arx, ary] of accentStones) {
+    drawSteppingStone(ctx, ax, ay, arx, ary, (rand() - 0.5) * 0.35);
   }
 
   // Sturdy rustic cedar corner posts with ivy leaves & tiny blossoms
@@ -1778,7 +1801,7 @@ function drawTinyFlower(ctx: CanvasRenderingContext2D, x: number, y: number, col
 // ── Cozy Hand-Painted Cottage Interior (`tg_house_interior_v3`) ──────────────
 
 export function buildHouseInteriorTexture(scene: Phaser.Scene): string {
-  const key = 'tg_house_interior_v3';
+  const key = 'tg_house_interior_v4';
   if (scene.textures.exists(key)) return key;
 
   const tex = scene.textures.createCanvas(key, HOUSE_WIDTH, HOUSE_HEIGHT);
@@ -2100,19 +2123,18 @@ export function buildHouseInteriorTexture(scene: Phaser.Scene): string {
   }
   ctx.restore();
 
-  // Warm diagonal morning sunbeams streaming through BOTH windows
+  // Subtle soft window sill daylight wash (dynamic directional sunbeams render ONCE in HouseScene to prevent white blowout!)
   ctx.save();
   for (const wx of [280, 640]) {
-    const beam = ctx.createLinearGradient(wx + 20, rY + 95, wx + 185, floorY + 260);
-    beam.addColorStop(0, 'rgba(255, 248, 204, 0.28)');
-    beam.addColorStop(0.55, 'rgba(255, 248, 204, 0.12)');
-    beam.addColorStop(1, 'rgba(255, 248, 204, 0)');
-    ctx.fillStyle = beam;
+    const sillWash = ctx.createLinearGradient(wx + 20, floorY, wx + 100, floorY + 70);
+    sillWash.addColorStop(0, 'rgba(255, 248, 212, 0.14)');
+    sillWash.addColorStop(1, 'rgba(255, 248, 212, 0)');
+    ctx.fillStyle = sillWash;
     ctx.beginPath();
     ctx.moveTo(wx + 4, floorY);
     ctx.lineTo(wx + 108, floorY);
-    ctx.lineTo(wx + 220, floorY + 275);
-    ctx.lineTo(wx + 90, floorY + 275);
+    ctx.lineTo(wx + 132, floorY + 70);
+    ctx.lineTo(wx + 16, floorY + 70);
     ctx.closePath();
     ctx.fill();
   }

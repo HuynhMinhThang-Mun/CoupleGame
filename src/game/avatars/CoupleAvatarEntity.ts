@@ -7,6 +7,7 @@ import {
   getAvatarPalette,
   type AvatarPalette,
 } from './coupleAvatarCatalog';
+import { registerShadowTextures } from '../world/ShadowSystem';
 
 export { AVATAR_PALETTES, COUPLE_EMOTE_META, getAvatarPalette, type AvatarPalette };
 
@@ -31,8 +32,8 @@ export class CoupleAvatarEntity extends Phaser.GameObjects.Container {
   private avatarKey: string;
   private displayName: string;
   private navGrid: NavigationGrid | null = null;
-  private shadow!: Phaser.GameObjects.Ellipse;
-  private contactShadow!: Phaser.GameObjects.Ellipse;
+  private shadow!: Phaser.GameObjects.Image;
+  private contactShadow!: Phaser.GameObjects.Image;
   private lanternGlow!: Phaser.GameObjects.Image | Phaser.GameObjects.Arc;
   private bodyGroup!: Phaser.GameObjects.Container;
   private leftLeg!: Phaser.GameObjects.Ellipse;
@@ -62,6 +63,7 @@ export class CoupleAvatarEntity extends Phaser.GameObjects.Container {
   private seatedCupVisible = false;
   private nightGlowAlpha = 0;
   private depthBias = 0;
+  private lowPerfMode = false;
   private lastRemoteSeq = -1;
   private lastRemoteTs = 0;
 
@@ -139,6 +141,72 @@ export class CoupleAvatarEntity extends Phaser.GameObjects.Container {
     this.setDepth(this.y + this.depthBias);
   }
 
+  public setLowPerfMode(enabled: boolean): void {
+    this.lowPerfMode = enabled;
+  }
+
+  /**
+   * Plays a crisp short interaction animation (watering, harvesting, pickup, interact)
+   * without shifting the ground anchor or interrupting A* position consistency.
+   */
+  public playActionAnim(action: 'water' | 'harvest' | 'pickup' | 'interact'): void {
+    if (this.isSeated) return;
+    this.scene.tweens.killTweensOf(this.bodyGroup);
+    this.scene.tweens.killTweensOf(this.rightArm);
+    if (action === 'water') {
+      this.scene.tweens.add({
+        targets: this.rightArm,
+        angle: -64,
+        duration: 140,
+        yoyo: true,
+        repeat: 1,
+        ease: 'Sine.easeInOut',
+        onComplete: () => this.rightArm.setAngle(0),
+      });
+      this.scene.tweens.add({
+        targets: this.bodyGroup,
+        y: 3,
+        duration: 160,
+        yoyo: true,
+        ease: 'Quad.easeOut',
+        onComplete: () => { if (!this.isWalking()) this.bodyGroup.y = 0; },
+      });
+    } else if (action === 'harvest' || action === 'pickup') {
+      this.scene.tweens.add({
+        targets: this.bodyGroup,
+        y: -8,
+        scaleY: 0.94,
+        duration: 120,
+        yoyo: true,
+        ease: 'Quad.easeOut',
+        onComplete: () => {
+          this.bodyGroup.setScale(this.facing === 'left' ? -1 : 1, 1);
+          if (!this.isWalking()) this.bodyGroup.y = 0;
+        },
+      });
+      this.scene.tweens.add({
+        targets: [this.leftArm, this.rightArm],
+        angle: -38,
+        duration: 140,
+        yoyo: true,
+        ease: 'Back.easeOut',
+        onComplete: () => {
+          this.leftArm.setAngle(0);
+          this.rightArm.setAngle(0);
+        },
+      });
+    } else {
+      this.scene.tweens.add({
+        targets: this.rightArm,
+        angle: -45,
+        duration: 150,
+        yoyo: true,
+        ease: 'Sine.easeOut',
+        onComplete: () => this.rightArm.setAngle(0),
+      });
+    }
+  }
+
   public setSeated(seated: boolean, showCup = false, faceDir?: FacingDir): void {
     this.isSeated = seated;
     this.seatedCupVisible = seated && showCup;
@@ -150,7 +218,7 @@ export class CoupleAvatarEntity extends Phaser.GameObjects.Container {
       this.rightLeg.setPosition(7, -1).setScale(1.08, 0.8);
       this.leftArm.setAngle(-18);
       this.rightArm.setAngle(showCup ? -42 : 18);
-      this.shadow.setScale(1.06, 0.92);
+      this.shadow.setDisplaySize(45, 15);
       if (faceDir) this.setFacing(faceDir);
     } else {
       this.bodyGroup.setY(0);
@@ -158,7 +226,7 @@ export class CoupleAvatarEntity extends Phaser.GameObjects.Container {
       this.rightLeg.setPosition(6, -2).setScale(1, 1);
       this.leftArm.setAngle(0);
       this.rightArm.setAngle(0);
-      this.shadow.setScale(1, 1);
+      this.shadow.setDisplaySize(42, 16);
     }
     this.cupBadge.setVisible(this.seatedCupVisible);
   }
@@ -213,8 +281,15 @@ export class CoupleAvatarEntity extends Phaser.GameObjects.Container {
     this.add(this.lanternGlow);
 
     // Directional soft ground shadow + tight AO contact line (matching ShadowSystem NW -> SE)
-    this.shadow = this.scene.add.ellipse(3, 3, 34, 12, 0x3b2c1d, 0.22);
-    this.contactShadow = this.scene.add.ellipse(0, 2, 22, 6, 0x2e2116, 0.24);
+    registerShadowTextures(this.scene);
+    this.shadow = this.scene.add
+      .image(4, 3, 'tg_shadow_oval')
+      .setDisplaySize(42, 16)
+      .setAlpha(0.28);
+    this.contactShadow = this.scene.add
+      .image(0, 1, 'tg_shadow_contact')
+      .setDisplaySize(28, 7.5)
+      .setAlpha(0.28);
     this.add([this.shadow, this.contactShadow]);
 
     this.bodyGroup = this.scene.add.container(0, 0);
@@ -635,7 +710,8 @@ export class CoupleAvatarEntity extends Phaser.GameObjects.Container {
           this.leftArm.setAngle(0);
           this.rightArm.setAngle(0);
           this.bodyGroup.setY(0);
-          this.shadow.setScale(1, 1);
+          this.shadow.setDisplaySize(42, 16);
+          this.contactShadow.setDisplaySize(28, 7.5);
           const cb = this.onArriveCallback;
           this.onArriveCallback = null;
           cb?.();
@@ -661,24 +737,30 @@ export class CoupleAvatarEntity extends Phaser.GameObjects.Container {
         this.rightLeg.setY(-2 - Math.sin(this.walkPhase) * 3.6);
         this.leftArm.setAngle(Math.sin(this.walkPhase) * 24);
         this.rightArm.setAngle(-Math.sin(this.walkPhase) * 24);
-        this.shadow.setScale(1 - bob * 0.025, 1);
-        this.contactShadow.setScale(1 - bob * 0.04, 1);
+        const shRatio = 1 - bob * 0.025;
+        this.shadow.setDisplaySize(42 * shRatio, 16 * shRatio);
+        this.contactShadow.setDisplaySize(28 * (1 - bob * 0.04), 7.5);
 
-        // Soft throttled footstep dust puff
-        this.dustTimer += rawDelta;
-        if (this.dustTimer > 260) {
-          this.dustTimer = 0;
-          const puff = this.scene.add
-            .circle(this.x + (Math.random() - 0.5) * 10, this.y + 2, 3.6, 0xf2e4d0, 0.52)
-            .setDepth(this.depth - 2);
-          this.scene.tweens.add({
-            targets: puff,
-            y: puff.y - 8,
-            scale: 1.85,
-            alpha: 0,
-            duration: 320,
-            onComplete: () => puff.destroy(),
-          });
+        // Soft throttled footstep dust puff (uses painterly tg_dust_puff & respects lowPerfMode)
+        if (!this.lowPerfMode) {
+          this.dustTimer += rawDelta;
+          if (this.dustTimer > 280) {
+            this.dustTimer = 0;
+            const px = this.x + (Math.random() - 0.5) * 10;
+            const py = this.y + 2;
+            const puff = this.scene.textures.exists('tg_dust_puff')
+              ? this.scene.add.image(px, py, 'tg_dust_puff').setDisplaySize(10, 10).setAlpha(0.55).setDepth(this.depth - 2)
+              : this.scene.add.circle(px, py, 3.6, 0xf2e4d0, 0.52).setDepth(this.depth - 2);
+            this.scene.tweens.add({
+              targets: puff,
+              y: py - 9,
+              scaleX: puff.scaleX * 1.75,
+              scaleY: puff.scaleY * 1.55,
+              alpha: 0,
+              duration: 340,
+              onComplete: () => puff.destroy(),
+            });
+          }
         }
       }
       this.setDepth(this.y + this.depthBias);
@@ -701,8 +783,8 @@ export class CoupleAvatarEntity extends Phaser.GameObjects.Container {
       this.bodyGroup.setY(breath * 1.35);
       this.leftArm.setAngle(breath * 3.8);
       this.rightArm.setAngle(-breath * 3.8);
-      this.shadow.setScale(1 + breath * 0.03, 1);
-      this.contactShadow.setScale(1 + breath * 0.02, 1);
+      this.shadow.setDisplaySize(42 * (1 + breath * 0.03), 16);
+      this.contactShadow.setDisplaySize(28 * (1 + breath * 0.02), 7.5);
     } else {
       // Excited arm wave while emoting
       const wave = Math.sin(time * 0.015) * 32;

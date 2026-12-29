@@ -17,6 +17,7 @@ export function registerEnvironmentTextures(scene: Phaser.Scene): void {
   registerForegroundBoughTexture(scene);
   registerScarecrowTexture(scene);
   registerCloudDappleTexture(scene);
+  registerAmbientVfxTextures(scene);
 }
 
 function registerSoilPlotTextures(scene: Phaser.Scene): void {
@@ -483,6 +484,90 @@ function registerCloudDappleTexture(scene: Phaser.Scene): void {
     ctx.restore();
   }
   tex.refresh();
+}
+
+function registerAmbientVfxTextures(scene: Phaser.Scene): void {
+  // Soft sunlit pollen / golden dust mote
+  if (!scene.textures.exists('tg_pollen_mote')) {
+    const tex = scene.textures.createCanvas('tg_pollen_mote', 24, 24);
+    if (tex) {
+      const ctx = tex.context;
+      const g = ctx.createRadialGradient(12, 12, 1, 12, 12, 11);
+      g.addColorStop(0, 'rgba(255, 252, 224, 0.96)');
+      g.addColorStop(0.45, 'rgba(255, 242, 182, 0.52)');
+      g.addColorStop(1, 'rgba(255, 242, 182, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(12, 12, 11, 0, Math.PI * 2);
+      ctx.fill();
+      tex.refresh();
+    }
+  }
+
+  // Soft watercolor water droplet for watering feedback & fish splashes
+  if (!scene.textures.exists('tg_water_drop')) {
+    const tex = scene.textures.createCanvas('tg_water_drop', 20, 24);
+    if (tex) {
+      const ctx = tex.context;
+      ctx.fillStyle = 'rgba(136, 212, 242, 0.92)';
+      ctx.strokeStyle = 'rgba(54, 128, 168, 0.55)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(10, 3);
+      ctx.quadraticCurveTo(17, 13, 10, 20);
+      ctx.quadraticCurveTo(3, 13, 10, 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+      ctx.beginPath();
+      ctx.ellipse(8, 12, 1.8, 3, -0.25, 0, Math.PI * 2);
+      ctx.fill();
+      tex.refresh();
+    }
+  }
+
+  // Feathered warm earth dust puff (footsteps, planting, building placement)
+  if (!scene.textures.exists('tg_dust_puff')) {
+    const tex = scene.textures.createCanvas('tg_dust_puff', 32, 32);
+    if (tex) {
+      const ctx = tex.context;
+      const g = ctx.createRadialGradient(16, 16, 2, 16, 16, 15);
+      g.addColorStop(0, 'rgba(244, 232, 208, 0.85)');
+      g.addColorStop(0.55, 'rgba(222, 204, 174, 0.42)');
+      g.addColorStop(1, 'rgba(222, 204, 174, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(16, 16, 15, 0, Math.PI * 2);
+      ctx.fill();
+      tex.refresh();
+    }
+  }
+
+  // Soft painterly smoke puff (cottage chimney, active factories, kitchen steam)
+  if (!scene.textures.exists('tg_smoke_puff')) {
+    const tex = scene.textures.createCanvas('tg_smoke_puff', 48, 48);
+    if (tex) {
+      const ctx = tex.context;
+      const blobs: ReadonlyArray<[number, number, number]> = [
+        [24, 24, 18],
+        [16, 22, 12],
+        [32, 25, 11],
+        [22, 16, 12],
+      ];
+      for (const [bx, by, br] of blobs) {
+        const g = ctx.createRadialGradient(bx, by, 2, bx, by, br);
+        g.addColorStop(0, 'rgba(255, 250, 242, 0.72)');
+        g.addColorStop(0.6, 'rgba(246, 240, 232, 0.34)');
+        g.addColorStop(1, 'rgba(246, 240, 232, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      tex.refresh();
+    }
+  }
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {

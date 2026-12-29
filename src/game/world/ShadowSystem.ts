@@ -1,6 +1,26 @@
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 
 export type ShadowKind = 'oval' | 'canopy' | 'building' | 'contact' | 'drop';
+
+/**
+ * Unified Pure 2D Morning Sunlight vector (Upper-Left NW -> Lower-Right SE).
+ * Every cast shadow in YardScene, HouseScene, CoupleAvatarEntity, and PetEntity
+ * derives its offset from this single directional constant.
+ */
+export const SUN_LIGHT_DIR = { x: 0.72, y: 0.45 } as const;
+
+export interface GroundedShadowPair {
+  cast: Phaser.GameObjects.Image;
+  contact: Phaser.GameObjects.Image;
+}
+
+/**
+ * Computes soft shadow alpha modulation across WorldTimeCycle phases.
+ * Bright day = full crisp soft shadow; Sunset = slightly warmer/softer; Night = gentle AO only.
+ */
+export function computeDiurnalShadowFactor(ambientAlpha: number): number {
+  return Math.max(0.35, Math.min(1.0, 1 - ambientAlpha * 1.45));
+}
 
 /**
  * Together Garden v0.9 — Reusable Directional Soft Shadow System
@@ -174,19 +194,46 @@ export function createDirectionalShadow(
   registerShadowTextures(scene);
   const key = getShadowTextureKey(kind);
   // Consistent light offset from NW -> SE
-  const offsetX = Math.min(22, rx * (kind === 'canopy' ? 0.22 : 0.14));
-  const offsetY = Math.min(10, ry * (kind === 'canopy' ? 0.18 : 0.1));
+  const offsetX = Math.min(22, rx * (kind === 'canopy' ? 0.22 : kind === 'contact' ? 0 : 0.14));
+  const offsetY = Math.min(10, ry * (kind === 'canopy' ? 0.18 : kind === 'contact' ? 0 : 0.1));
   const img = scene.add.image(x + offsetX, y + offsetY, key);
-  const baseW = kind === 'canopy' ? 192 : kind === 'building' ? 192 : kind === 'drop' ? 64 : 128;
-  const baseH = kind === 'canopy' ? 112 : kind === 'building' ? 96 : 64;
   const stretchX = kind === 'canopy' ? 2.45 : kind === 'building' ? 2.25 : 2.15;
   const stretchY = kind === 'canopy' ? 2.35 : kind === 'building' ? 2.25 : 2.15;
   img.setDisplaySize(rx * stretchX, ry * stretchY);
-  if (baseW && baseH) {
-    img.setAlpha(Phaser.Math.Clamp(alpha, 0.08, 0.55));
-  }
+  const clampedAlpha = Math.max(0.08, Math.min(0.55, alpha));
+  img.setAlpha(clampedAlpha);
+  img.setData('__baseShadowAlpha', clampedAlpha);
   img.setDepth(depth);
   return img;
+}
+
+/**
+ * Creates a grounded 2-layer shadow pair:
+ *   - `cast`: directional NW -> SE soft shadow (scales subtly with diurnal lighting)
+ *   - `contact`: tight ambient occlusion strip anchored directly at the ground foot line
+ */
+export function createGroundedShadowPair(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  rx: number,
+  ry: number,
+  footDepth: number,
+  alpha: number,
+  kind: Exclude<ShadowKind, 'contact'> = 'oval'
+): GroundedShadowPair {
+  const cast = createDirectionalShadow(scene, x, y, rx, ry, footDepth - 4, alpha, kind);
+  const contact = createDirectionalShadow(
+    scene,
+    x,
+    y - 1,
+    rx * (kind === 'canopy' ? 0.58 : 0.88),
+    Math.max(5, ry * 0.48),
+    footDepth - 3,
+    Math.min(0.32, alpha * 1.1),
+    'contact'
+  );
+  return { cast, contact };
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {

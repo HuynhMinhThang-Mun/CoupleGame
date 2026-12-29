@@ -47,9 +47,12 @@ export class PetEntity extends Phaser.GameObjects.Container {
 
   private sprite: Phaser.GameObjects.Sprite;
   private shadow: Phaser.GameObjects.Image;
+  private contactShadow: Phaser.GameObjects.Image;
   private readonly baseScale: number;
   private readonly shadowBaseSX = 0.56;
   private readonly shadowBaseSY = 0.42;
+  private readonly contactBaseSX = 0.36;
+  private readonly contactBaseSY = 0.34;
   private isSelected = false;
   private nameTag: Phaser.GameObjects.Text;
   private stateBubble: Phaser.GameObjects.Text;
@@ -98,11 +101,13 @@ export class PetEntity extends Phaser.GameObjects.Container {
     this.onArrivalActionCb = opts.onArrivalAction;
     this.onPositionBroadcastCb = opts.onPositionBroadcast;
 
-    // Soft directional contact shadow (consistent NW -> SE morning sunlight)
+    // Soft directional contact shadow + tight AO strip (consistent NW -> SE morning sunlight)
     registerShadowTextures(scene);
-    this.shadow = scene.add.image(5, 3, 'tg_shadow_oval');
+    this.shadow = scene.add.image(6, 3, 'tg_shadow_oval');
     this.shadow.setScale(this.shadowBaseSX, this.shadowBaseSY).setAlpha(0.28);
-    this.add(this.shadow);
+    this.contactShadow = scene.add.image(0, 1, 'tg_shadow_contact');
+    this.contactShadow.setScale(this.contactBaseSX, this.contactBaseSY).setAlpha(0.3);
+    this.add([this.shadow, this.contactShadow]);
 
     // Animated sprite (160x160 bottom-aligned frames -> shared registry config)
     this.baseScale = assetEntry.worldScale;
@@ -283,6 +288,7 @@ export class PetEntity extends Phaser.GameObjects.Container {
     const s = this.baseScale;
     this.sprite.setScale(s);
     this.shadow.setScale(this.shadowBaseSX, this.shadowBaseSY);
+    this.contactShadow.setScale(this.contactBaseSX, this.contactBaseSY);
 
     const animKey = `${this.sheetKey}_${state}`;
     if (this.scene.anims.exists(animKey)) {
@@ -337,9 +343,11 @@ export class PetEntity extends Phaser.GameObjects.Container {
           onUpdate: () => {
             const hRatio = Math.max(0.55, 1 + this.sprite.y / 65);
             this.shadow.setScale(this.shadowBaseSX * hRatio, this.shadowBaseSY * hRatio);
+            this.contactShadow.setScale(this.contactBaseSX * hRatio, this.contactBaseSY * hRatio);
           },
           onComplete: () => {
             this.shadow.setScale(this.shadowBaseSX, this.shadowBaseSY);
+            this.contactShadow.setScale(this.contactBaseSX, this.contactBaseSY);
           },
         });
         break;
@@ -421,7 +429,6 @@ export class PetEntity extends Phaser.GameObjects.Container {
 
       case 'sit':
         this.stateBubble.setVisible(false);
-        this.sprite.clearTint();
         // Gentle calm breathing while sitting
         this.scene.tweens.add({
           targets: this.sprite,
@@ -437,12 +444,10 @@ export class PetEntity extends Phaser.GameObjects.Container {
       case 'walk':
       case 'run':
         this.stateBubble.setVisible(false);
-        this.sprite.clearTint();
         break;
 
       default:
         this.stateBubble.setVisible(false);
-        this.sprite.clearTint();
         this.scene.tweens.add({
           targets: this.sprite,
           scaleY: s * 0.955,
@@ -514,6 +519,7 @@ export class PetEntity extends Phaser.GameObjects.Container {
       // Subtle dynamic contact shadow squash matching stride lift
       const shRatio = Math.max(0.76, 1 - lift * 0.018);
       this.shadow.setScale(this.shadowBaseSX * shRatio, this.shadowBaseSY * shRatio);
+      this.contactShadow.setScale(this.contactBaseSX * shRatio, this.contactBaseSY * shRatio);
       this.stepSoundTimer += delta;
       if (this.stepSoundTimer > (this.speed > 180 ? 220 : 320)) {
         this.stepSoundTimer = 0;
@@ -527,6 +533,7 @@ export class PetEntity extends Phaser.GameObjects.Container {
           this.isMoving = false;
           this.sprite.setY(0);
           this.shadow.setScale(this.shadowBaseSX, this.shadowBaseSY);
+          this.contactShadow.setScale(this.contactBaseSX, this.contactBaseSY);
           const pending = this.pendingAction;
           this.pendingAction = null;
           this.isPlayerControlled = false;

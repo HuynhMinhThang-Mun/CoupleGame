@@ -1,0 +1,41 @@
+{
+  "tag": "before",
+  "capturedAt": "2026-12-29T14:06:33.350Z",
+  "shots": {
+    "01_default_yard": "default",
+    "02_overview_yard": "zoomout-4x"
+  },
+  "perf": {
+    "desktopDefault": {
+      "frames": 179,
+      "avgFrameMs": 10.06,
+      "p95FrameMs": 10.3,
+      "fps": 99,
+      "dbg": null,
+      "mem": {
+        "usedMB": 48.7
+      }
+    },
+    "desktopOverview": {
+      "frames": 159,
+      "avgFrameMs": 10.06,
+      "p95FrameMs": 10.3,
+      "fps": 99,
+      "dbg": null,
+      "mem": {
+        "usedMB": 48.5
+      }
+    },
+    "mobilePortrait": {
+      "frames": 160,
+      "avgFrameMs": 10,
+      "p95FrameMs": 10.1,
+      "fps": 100,
+      "dbg": null,
+      "mem": {
+        "usedMB": 52.6
+      }
+    }
+  },
+  "errors": []
+}

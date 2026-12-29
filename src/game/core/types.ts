@@ -288,7 +288,7 @@ export interface UIToEngineEvents {
   'world:rotateActive': { flip?: boolean };
   'world:storeActive': { buildingId?: string };
   'settings:audio': { enabled: boolean };
-  'settings:perf': { lowPerfMode: boolean };
+  'settings:perf': { lowPerfMode: boolean; tier?: 'high' | 'medium' | 'low' };
   'settings:theme': { dark: boolean };
   'remote:petEvent': RemotePetEvent;
   'remote:presence': { partners: RemotePresenceState[] };

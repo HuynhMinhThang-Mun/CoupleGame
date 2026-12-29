@@ -246,7 +246,8 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
   const [selectedPetId, setSelectedPetId] = useState<string | null>(null);
   const [wheel, setWheel] = useState<InteractionWheelState | null>(null);
   const [soundOn, setSoundOn] = useState(true);
-  const [lowPerf, setLowPerf] = useState(false);
+  const [perfTier, setPerfTier] = useState<'high' | 'medium' | 'low'>('high');
+  const lowPerf = perfTier === 'low';
   const [editHouse, setEditHouse] = useState(false);
   const [selectedHouseFurn, setSelectedHouseFurn] = useState<{ furnId: string; label: string; flipped: boolean; rotation: number } | null>(null);
   const [buildEditYard, setBuildEditYard] = useState(false);
@@ -2409,15 +2410,29 @@ export const GameWorldScreen: React.FC<GameWorldScreenProps> = ({
 
               <button
                 onClick={() => {
-                  const next = !lowPerf;
-                  setLowPerf(next);
-                  uiEvents.emit('settings:perf', { lowPerfMode: next });
-                  notify('info', next ? 'Đã bật chế độ tiết kiệm pin.' : 'Đã bật hiệu ứng đầy đủ.');
+                  const next = perfTier === 'high' ? 'medium' : perfTier === 'medium' ? 'low' : 'high';
+                  setPerfTier(next);
+                  uiEvents.emit('settings:perf', { lowPerfMode: next === 'low', tier: next });
+                  const label =
+                    next === 'high'
+                      ? 'Hiệu ứng đồ họa: Cao (đầy đủ)'
+                      : next === 'medium'
+                        ? 'Hiệu ứng đồ họa: Trung bình (mượt & tiết kiệm)'
+                        : 'Hiệu ứng đồ họa: Thấp (tiết kiệm pin)';
+                  notify('info', label);
                 }}
                 className={`hidden md:grid shrink-0 w-9 h-9 rounded-full border shadow-sm place-items-center ${
-                  lowPerf ? 'bg-[var(--accent-mint-soft)] border-[var(--accent-mint)] text-[var(--accent-mint)]' : 'hud-pill'
+                  perfTier !== 'high'
+                    ? 'bg-[var(--accent-mint-soft)] border-[var(--accent-mint)] text-[var(--accent-mint)]'
+                    : 'hud-pill'
                 }`}
-                title={lowPerf ? 'Đang tiết kiệm pin (bấm để bật hiệu ứng đầy đủ)' : 'Bật chế độ tiết kiệm pin'}
+                title={
+                  perfTier === 'high'
+                    ? 'Chất lượng: Cao (bấm để giảm)'
+                    : perfTier === 'medium'
+                      ? 'Chất lượng: Trung bình (bấm để tiết kiệm pin)'
+                      : 'Chất lượng: Thấp (bấm để bật đầy đủ)'
+                }
                 aria-label="Chế độ tiết kiệm pin"
               >
                 <Leaf className="w-4 h-4" />
